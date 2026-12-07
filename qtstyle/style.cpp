@@ -5,18 +5,26 @@
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QCalendarWidget>
 #include <QComboBox>
 #include <QDir>
+#include <QFileInfo>
 #include <QLineEdit>
+#include <QMdiArea>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSlider>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QTabBar>
+#include <QTextCharFormat>
+#include <QToolBox>
+#include <QToolButton>
 #include <QTreeView>
 
 #include <algorithm>
@@ -219,6 +227,117 @@ QColor popupEdge(const Colors& c)
     return wash(c.accent, 0.5);
 }
 
+// --- popups ----------------------------------------------------------------
+//
+// Menus, tooltips and a combo box's list are windows of their own. Where
+// windows are composited they are see-through: a rounded card with a shadow
+// falling right and down, into room left for it at the window's right and
+// bottom edges, so the card's top left still meets what opened it. At under
+// full opacity, Hyprland's blur (Blur > Popups) shows through. Elsewhere an
+// X server with no compositor would show the clear parts black, so they
+// stay square and opaque.
+
+// As the app's dropdown stands out.
+constexpr qreal kPopupDepth = 3;
+const char* const kSeeThrough = "custard-see-through";
+
+int popupShadow()
+{
+    return reach(kPopupDepth);
+}
+
+// Wayland composites every window. Offscreen, for the gallery and the app's
+// previews, draws them as they would look there.
+bool translucentPopups()
+{
+    static const bool yes = [] {
+        const QString platform = QGuiApplication::platformName();
+        return platform.startsWith(QLatin1String("wayland")) || platform == QLatin1String("offscreen");
+    }();
+    return yes;
+}
+
+bool popupKind(const QWidget* w)
+{
+    return qobject_cast<const QMenu*>(w)
+           || (w && (w->inherits("QTipLabel") || w->inherits("QComboBoxPrivateContainer")));
+}
+
+// Whether this style made `w` a see-through popup.
+bool seeThrough(const QWidget* w)
+{
+    return w && w->property(kSeeThrough).toBool();
+}
+
+// ~/.config/hyprcustard/custard.conf, which the app's GTK and Qt page
+// writes, or what CUSTARD_STYLE_CONF names.
+QString styleConf()
+{
+    const QString named = qEnvironmentVariable("CUSTARD_STYLE_CONF");
+    if (!named.isEmpty())
+        return named;
+    QString config = qEnvironmentVariable("XDG_CONFIG_HOME");
+    if (config.isEmpty())
+        config = QDir::homePath() + QStringLiteral("/.config");
+    return config + QStringLiteral("/hyprcustard/custard.conf");
+}
+
+// How opaque a see-through popup's card is: [Popups] opacity, in percent,
+// 30 to 100. Read again whenever the file changes, so open apps follow it
+// from their next popup.
+qreal popupOpacity()
+{
+    static QString path;
+    static QDateTime stamp;
+    static qreal value = 1;
+    const QString now = styleConf();
+    const QFileInfo info(now);
+    const QDateTime changed = info.exists() ? info.lastModified() : QDateTime();
+    if (now != path || changed != stamp) {
+        path = now;
+        stamp = changed;
+        value = 1;
+        if (info.exists()) {
+            bool ok = false;
+            const int percent = QSettings(now, QSettings::IniFormat).value(QStringLiteral("Popups/opacity")).toInt(&ok);
+            if (ok)
+                value = std::clamp(percent, 30, 100) / 100.0;
+        }
+    }
+    return value;
+}
+
+// The card in a popup window `r`.
+QRect popupCard(const QWidget* w, const QRect& r)
+{
+    const int s = popupShadow();
+    return seeThrough(w) ? r.adjusted(0, 0, -s, -s) : r;
+}
+
+// A popup's card, filled with `fill`, and its edge.
+void popupPanel(QPainter* p, const QWidget* w, const QRect& r, const QColor& fill)
+{
+    if (!seeThrough(w)) {
+        p->fillRect(r, fill);
+        return;
+    }
+    Neu n;
+    n.depth = kPopupDepth;
+    n.radius = kRadius;
+    n.fill = wash(fill, popupOpacity());
+    // Under the 0.2 alpha below which Hyprland's popup blur leaves a pixel
+    // alone (popups_ignorealpha), so the shadow is not blurred.
+    n.dark = QColor::fromRgbF(0, 0, 0, 0.22f);
+    n.light = Qt::transparent;
+    n.ground = Qt::transparent;
+    draw(p, popupCard(w, r), n);
+}
+
+void popupRing(QPainter* p, const QWidget* w, const QRect& r, const QColor& edge)
+{
+    ring(p, popupCard(w, r), seeThrough(w) ? kRadius : 0, edge);
+}
+
 // Group box titles are in the weight of the app's card titles.
 QFont titleFont(const QWidget* w)
 {
@@ -270,6 +389,40 @@ QIcon moreIcon(const QColor& color, Qt::ArrowType dir)
             }
             p.drawPolyline(line);
         }
+    });
+}
+
+// One chevron, for the arrows Qt asks the style for (a calendar's month
+// buttons, among others).
+QIcon arrowIcon(const QColor& color, Qt::ArrowType dir)
+{
+    return drawnIcon([&](QPainter& p) { chevron(&p, QRect(0, 0, 16, 16), dir, color); });
+}
+
+// A window's title bar buttons: minimize, maximize, and the window itself
+// where an app has no icon.
+QIcon minIcon(const QColor& color)
+{
+    return drawnIcon([&](QPainter& p) {
+        p.setPen(iconPen(color));
+        p.drawLine(QPointF(4.5, 11.5), QPointF(11.5, 11.5));
+    });
+}
+
+QIcon maxIcon(const QColor& color)
+{
+    return drawnIcon([&](QPainter& p) {
+        p.setPen(QPen(color, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawRoundedRect(QRectF(4, 4, 8, 8), 1.5, 1.5);
+    });
+}
+
+QIcon windowIcon(const QColor& color)
+{
+    return drawnIcon([&](QPainter& p) {
+        p.setPen(QPen(color, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawRoundedRect(QRectF(2.5, 3.5, 11, 9), 2, 2);
+        p.drawLine(QPointF(2.5, 6.5), QPointF(13.5, 6.5));
     });
 }
 
@@ -416,8 +569,47 @@ void Style::polish(QWidget* w)
     // Hover shading needs hover events.
     if (qobject_cast<QAbstractButton*>(w) || qobject_cast<QComboBox*>(w)
         || qobject_cast<QAbstractSpinBox*>(w) || qobject_cast<QAbstractSlider*>(w)
-        || qobject_cast<QTabBar*>(w))
+        || qobject_cast<QTabBar*>(w) || qobject_cast<QToolBox*>(w) || w->inherits("QToolBoxButton"))
         w->setAttribute(Qt::WA_Hover);
+    // A tool box's pages, a calendar's month bar and its year field are
+    // given colors of their own (the button color, the selection) that sit
+    // apart from the window's; here they are the window's, as the rest is.
+    if (auto* area = qobject_cast<QScrollArea*>(w); area && qobject_cast<QToolBox*>(area->parentWidget())) {
+        area->viewport()->setBackgroundRole(QPalette::Window);
+        if (area->widget())
+            area->widget()->setBackgroundRole(QPalette::Window);
+    }
+    const QString name = w->objectName();
+    if (name == QLatin1String("qt_calendar_navigationbar") || name == QLatin1String("qt_calendar_yearedit"))
+        w->setBackgroundRole(QPalette::Window);
+    if (auto* cal = qobject_cast<QCalendarWidget*>(w)) {
+        // Weekends in the accent, in place of Qt's pure red, unless the app
+        // chose a color.
+        for (const Qt::DayOfWeek day : { Qt::Saturday, Qt::Sunday }) {
+            QTextCharFormat f = cal->weekdayTextFormat(day);
+            if (f.foreground().color() == QColor(Qt::red)) {
+                f.setForeground(Colors::from(cal->palette()).accent);
+                cal->setWeekdayTextFormat(day, f);
+            }
+        }
+    }
+    // The space behind windows in a window: a well, not Qt's darkest gray.
+    if (auto* mdi = qobject_cast<QMdiArea*>(w); mdi && mdi->background() == mdi->palette().brush(QPalette::Dark))
+        mdi->setBackground(Colors::from(mdi->palette()).well);
+
+    if (translucentPopups() && popupKind(w) && !w->testAttribute(Qt::WA_WState_Created)) {
+        // Before the window is made: its format is fixed then.
+        w->setAttribute(Qt::WA_TranslucentBackground);
+        w->setProperty(kSeeThrough, true);
+        const int s = popupShadow();
+        if (auto* f = qobject_cast<QFrame*>(w)) {
+            // Its frame widths come from SE_ShapedFrameContents.
+            f->setFrameStyle(f->frameStyle());
+        } else {
+            // A menu: its items stay on the card.
+            w->setContentsMargins(0, 0, s, s);
+        }
+    }
     if (auto* v = qobject_cast<QAbstractItemView*>(w); v && comboList(v)) {
         // See eventFilter. Installed after the combo box's own filter, so
         // it runs first.
@@ -429,13 +621,25 @@ void Style::polish(QWidget* w)
         if (!v->property("custard-margin").isValid())
             v->setProperty("custard-margin", v->autoScrollMargin());
         v->setAutoScrollMargin(0);
+        // On a see-through card the rows sit on the card, as a menu's do.
+        if (translucentPopups())
+            v->viewport()->setAutoFillBackground(false);
     }
 }
 
 void Style::unpolish(QWidget* w)
 {
+    if (seeThrough(w)) {
+        w->setProperty(kSeeThrough, QVariant());
+        if (auto* f = qobject_cast<QFrame*>(w))
+            f->setFrameStyle(f->frameStyle());
+        else
+            w->setContentsMargins(0, 0, 0, 0);
+    }
     if (auto* v = qobject_cast<QAbstractItemView*>(w); v && comboList(v)) {
         v->viewport()->removeEventFilter(this);
+        if (translucentPopups())
+            v->viewport()->setAutoFillBackground(true);
         const QVariant margin = v->property("custard-margin");
         if (margin.isValid()) {
             v->setAutoScrollMargin(margin.toInt());
@@ -493,6 +697,28 @@ QIcon Style::standardIcon(StandardPixmap sp, const QStyleOption* opt, const QWid
         return closeIcon(Colors::from(pal).muted);
     case SP_TitleBarNormalButton:
         return floatIcon(Colors::from(pal).muted);
+    case SP_TitleBarMinButton:
+        return minIcon(Colors::from(pal).muted);
+    case SP_TitleBarShadeButton:
+        return arrowIcon(Colors::from(pal).muted, Qt::UpArrow);
+    case SP_TitleBarUnshadeButton:
+        return arrowIcon(Colors::from(pal).muted, Qt::DownArrow);
+    case SP_TitleBarMaxButton:
+        return maxIcon(Colors::from(pal).muted);
+    case SP_TitleBarMenuButton:
+        if (!QApplication::windowIcon().isNull())
+            return QApplication::windowIcon();
+        return windowIcon(Colors::from(pal).muted);
+    case SP_ArrowLeft:
+    case SP_ArrowRight:
+    case SP_ArrowUp:
+    case SP_ArrowDown: {
+        const Qt::ArrowType dir = sp == SP_ArrowLeft    ? Qt::LeftArrow
+                                  : sp == SP_ArrowRight ? Qt::RightArrow
+                                  : sp == SP_ArrowUp    ? Qt::UpArrow
+                                                        : Qt::DownArrow;
+        return arrowIcon(pal.color(QPalette::WindowText), dir);
+    }
     default:
         break;
     }
@@ -692,13 +918,36 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
     // Menus, and a combo box's list: the window's color, edged as the
     // app's dropdown is. A popup window is opaque, so its corners are
     // square and no shadow falls outside it.
-    case PE_PanelMenu:
-        p->fillRect(opt->rect, Colors::from(opt->palette).bg);
+    case PE_PanelMenu: {
+        const Colors c = Colors::from(opt->palette);
+        popupPanel(p, w, opt->rect, c.bg);
+        // A menu draws its frame clipped to its window's outer edges, which
+        // a card inside a see-through window does not reach: its edge is
+        // drawn here instead.
+        if (seeThrough(w) && qobject_cast<const QMenu*>(w))
+            popupRing(p, w, opt->rect, popupEdge(c));
         return;
+    }
 
     case PE_FrameMenu:
-        ring(p, opt->rect, 0, popupEdge(Colors::from(opt->palette)));
+        if (seeThrough(w) && qobject_cast<const QMenu*>(w))
+            return;
+        popupRing(p, w, opt->rect, popupEdge(Colors::from(opt->palette)));
         return;
+
+    case PE_FrameWindow: {
+        // A window in a window: the window's color, edged in the accent
+        // while it is the active one.
+        const Colors c = Colors::from(opt->palette);
+        const int fw = pixelMetric(PM_MdiSubWindowFrameWidth, opt, w);
+        const QRect r = opt->rect;
+        p->fillRect(QRect(r.left(), r.top(), fw, r.height()), c.bg);
+        p->fillRect(QRect(r.right() + 1 - fw, r.top(), fw, r.height()), c.bg);
+        p->fillRect(QRect(r.left(), r.top(), r.width(), fw), c.bg);
+        p->fillRect(QRect(r.left(), r.bottom() + 1 - fw, r.width(), fw), c.bg);
+        ring(p, r, 0, on(opt, State_Active) ? popupEdge(c) : wash(c.fg, 0.15));
+        return;
+    }
 
     case PE_PanelMenuBar:
     case PE_PanelToolBar:
@@ -708,8 +957,8 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
     case PE_PanelTipLabel: {
         const QColor base = opt->palette.color(QPalette::ToolTipBase);
         const QColor ink = opt->palette.color(QPalette::ToolTipText);
-        p->fillRect(opt->rect, base);
-        ring(p, opt->rect, 0, mix(ink, base, 0.22));
+        popupPanel(p, w, opt->rect, base);
+        popupRing(p, w, opt->rect, mix(ink, base, 0.22));
         return;
     }
 
@@ -1003,6 +1252,57 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
     case CE_ToolBar:
         return;
 
+    case CE_ToolButtonLabel:
+        // A calendar's month and year buttons set their text to the
+        // selection's text color, for the bar they sit on, which here is
+        // the window's color: they are drawn in the window's text instead.
+        if (w && (w->objectName() == QLatin1String("qt_calendar_monthbutton")
+                  || w->objectName() == QLatin1String("qt_calendar_yearbutton"))) {
+            if (const auto* t = qstyleoption_cast<const QStyleOptionToolButton*>(opt)) {
+                QStyleOptionToolButton copy = *t;
+                copy.palette.setColor(QPalette::ButtonText, copy.palette.color(QPalette::WindowText));
+                QProxyStyle::drawControl(ce, &copy, p, w);
+                return;
+            }
+        }
+        break;
+
+    case CE_ToolBoxTabShape: {
+        // The open page's tab pressed in, as a chosen tab is; a chevron
+        // says which way each one opens.
+        const Colors c = Colors::from(opt->palette);
+        const QRect r = opt->rect.adjusted(2, 1, -2, -1);
+        const bool open = on(opt, State_Selected);
+        const bool enabled = on(opt, State_Enabled);
+        if (open) {
+            Neu n = Neu::pressed(c, 2, c.well);
+            n.radius = radiusFor(r, 6);
+            draw(p, r, n);
+        } else if (enabled && on(opt, State_MouseOver)) {
+            roundedSpan(p, r, radiusFor(r, 6), true, true, wash(c.fg, 0.06));
+        }
+        const bool rtl = opt->direction == Qt::RightToLeft;
+        const QRect at = visualRect(opt->direction, opt->rect, QRect(r.right() - 24, r.top(), 20, r.height()));
+        chevron(p, at, open ? Qt::DownArrow : rtl ? Qt::LeftArrow : Qt::RightArrow,
+                enabled ? (open ? c.accent : c.muted) : wash(c.muted, 0.5));
+        return;
+    }
+
+    case CE_ToolBoxTabLabel:
+        if (const auto* t = qstyleoption_cast<const QStyleOptionToolBox*>(opt)) {
+            const Colors c = Colors::from(opt->palette);
+            QStyleOptionToolBox copy = *t;
+            if (on(opt, State_Enabled)) {
+                const QColor ink = on(opt, State_Selected) ? c.accent : c.fg;
+                copy.palette.setColor(QPalette::ButtonText, ink);
+                copy.palette.setColor(QPalette::WindowText, ink);
+            }
+            copy.rect = t->rect.adjusted(8, 0, -28, 0);
+            QProxyStyle::drawControl(ce, &copy, p, w);
+            return;
+        }
+        break;
+
     case CE_HeaderEmptyArea: {
         const Colors c = Colors::from(opt->palette);
         const QRect r = opt->rect;
@@ -1068,6 +1368,8 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
             case QFrame::StyledPanel:
                 // A combo box's list is framed as a menu.
                 if (w && w->inherits("QComboBoxPrivateContainer")) {
+                    if (seeThrough(w))
+                        popupPanel(p, w, r, c.bg);
                     drawPrimitive(PE_FrameMenu, opt, p, w);
                     return;
                 }
@@ -1337,6 +1639,153 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
         }
         break;
 
+    case CC_Dial:
+        if (const auto* d = qstyleoption_cast<const QStyleOptionSlider*>(opt)) {
+            // A raised knob with an accent dot at its value, inside a
+            // track whose filled part runs from the minimum to the value.
+            const Colors c = Colors::from(opt->palette);
+            const QRectF r = d->rect;
+            const qreal side = std::min(r.width(), r.height());
+            const QPointF mid = r.center();
+            const qreal outer = side / 2 - 1;
+            // QDial asks for notches with SC_DialTickmarks alone.
+            const bool notches = d->subControls & SC_DialTickmarks;
+            const qreal arc = outer - (notches ? 7 : 3);
+            const qreal knob = std::max<qreal>(6, arc - 4 - reach(kHandleDepth));
+            const bool enabled = on(opt, State_Enabled);
+            // As QStyleHelper places a dial's handle.
+            const auto angle = [&](int value) {
+                const int at = d->upsideDown ? value : d->maximum - value + d->minimum;
+                const qreal span = qreal(d->maximum) - d->minimum;
+                if (span <= 0)
+                    return M_PI / 2;
+                if (d->dialWrapping)
+                    return M_PI * 3 / 2 - (at - d->minimum) * 2 * M_PI / span;
+                return (M_PI * 8 - (at - d->minimum) * 10 * M_PI / span) / 6;
+            };
+            const qreal a = angle(d->sliderPosition);
+            p->save();
+            if (!enabled)
+                p->setOpacity(kDisabled);
+            p->setRenderHint(QPainter::Antialiasing);
+
+            const QRect face = QRectF(mid.x() - knob, mid.y() - knob, 2 * knob, 2 * knob).toAlignedRect();
+            const bool held = on(opt, State_Sunken);
+            Neu n = Neu::raised(c, held ? 1 : kHandleDepth);
+            n.radius = face.width() / 2.0;
+            if (!held && on(opt, State_MouseOver) && enabled)
+                n.strength = kHover;
+            draw(p, face, n);
+
+            const QRectF ring_(mid.x() - arc, mid.y() - arc, 2 * arc, 2 * arc);
+            const auto deg = [](qreal rad) { return int(std::lround(rad * 180 / M_PI * 16)); };
+            p->setBrush(Qt::NoBrush);
+            p->setPen(QPen(wash(c.fg, 0.12), 3, Qt::SolidLine, Qt::RoundCap));
+            if (d->dialWrapping) {
+                p->drawEllipse(ring_);
+            } else {
+                p->drawArc(ring_, deg(M_PI * 8 / 6), -deg(M_PI * 10 / 6));
+                p->setPen(QPen(enabled ? c.accent : c.muted, 3, Qt::SolidLine, Qt::RoundCap));
+                const qreal from = angle(d->upsideDown ? d->minimum : d->maximum);
+                if (std::abs(a - from) > 1e-3)
+                    p->drawArc(ring_, deg(from), deg(a - from));
+            }
+
+            if (notches) {
+                // QDial::notchSize: a whole number of single steps, about
+                // notchTarget pixels apart along the arc.
+                int len = int(int(side / 2) * (d->dialWrapping ? 6 : 5) * M_PI / 6);
+                if (d->maximum > d->minimum + d->pageStep)
+                    len = int(0.5 + qreal(len) * d->pageStep / (d->maximum - d->minimum));
+                len = len * d->singleStep / (d->pageStep ? d->pageStep : 1);
+                len = std::max(1, len);
+                const int step = std::max(1, d->singleStep * std::max(1, int(0.5 + d->notchTarget / len)));
+                p->setPen(QPen(wash(c.fg, 0.35), 1));
+                for (int v = d->minimum; v <= d->maximum; v += step) {
+                    const qreal t = angle(v);
+                    const QPointF dir(std::cos(t), -std::sin(t));
+                    p->drawLine(mid + dir * (outer - 3), mid + dir * outer);
+                    if (d->dialWrapping && v + step > d->maximum)
+                        break;
+                }
+            }
+
+            p->setPen(Qt::NoPen);
+            p->setBrush(enabled ? c.accent : c.muted);
+            p->drawEllipse(mid + QPointF(std::cos(a), -std::sin(a)) * (knob - 6), 3, 3);
+            p->restore();
+            if (keyboardFocus(opt))
+                ring(p, face, face.width() / 2.0, wash(c.accent, 0.7));
+            return;
+        }
+        break;
+
+    case CC_TitleBar:
+        if (const auto* tb = qstyleoption_cast<const QStyleOptionTitleBar*>(opt)) {
+            // A window in a window's title bar: flat, its title muted while
+            // another window is active, and buttons drawn as the app's.
+            const Colors c = Colors::from(opt->palette);
+            const QRect r = tb->rect;
+            const bool active = tb->titleBarState & State_Active;
+            const auto flags = tb->titleBarFlags;
+            const auto state = tb->titleBarState;
+            p->fillRect(r, c.bg);
+            p->fillRect(QRect(r.left(), r.bottom(), r.width(), 1), wash(c.fg, 0.10));
+
+            if (tb->subControls & SC_TitleBarLabel) {
+                const QRect label = subControlRect(cc, opt, SC_TitleBarLabel, w);
+                QFont f = w ? w->font() : QApplication::font();
+                if (active)
+                    f.setWeight(QFont::DemiBold);
+                p->save();
+                p->setFont(f);
+                p->setPen(active ? c.fg : c.muted);
+                p->drawText(label, Qt::AlignCenter | Qt::TextSingleLine,
+                            QFontMetrics(f).elidedText(tb->text, Qt::ElideRight, label.width()));
+                p->restore();
+            }
+
+            const auto button = [&](SubControl sc, bool shown, StandardPixmap icon) {
+                if (!(tb->subControls & sc) || !shown)
+                    return;
+                const QRect at = subControlRect(cc, opt, sc, w);
+                if (!at.isValid())
+                    return;
+                const bool hot = (tb->activeSubControls & sc) && on(opt, State_MouseOver);
+                const bool down = (tb->activeSubControls & sc) && on(opt, State_Sunken);
+                if (down) {
+                    Neu n = Neu::pressed(c, 2, c.well);
+                    n.radius = radiusFor(at, 4);
+                    draw(p, at, n);
+                } else if (hot) {
+                    roundedSpan(p, at, radiusFor(at, 4), true, true, wash(c.fg, 0.10));
+                }
+                const int size = std::min({ at.width(), at.height(), 16 });
+                QIcon ico = standardIcon(icon, opt, w);
+                if (sc == SC_TitleBarSysMenu && !tb->icon.isNull())
+                    ico = tb->icon;
+                const QPixmap pm = ico.pixmap(QSize(size, size), p->device()->devicePixelRatioF(),
+                                              on(opt, State_Enabled) ? QIcon::Normal : QIcon::Disabled);
+                p->drawPixmap(alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(size, size), at), pm);
+            };
+            const bool min = flags & Qt::WindowMinimizeButtonHint;
+            const bool max = flags & Qt::WindowMaximizeButtonHint;
+            const bool shade = flags & Qt::WindowShadeButtonHint;
+            button(SC_TitleBarCloseButton, flags & Qt::WindowSystemMenuHint, SP_TitleBarCloseButton);
+            button(SC_TitleBarMaxButton, max && !(state & Qt::WindowMaximized), SP_TitleBarMaxButton);
+            button(SC_TitleBarMinButton, min && !(state & Qt::WindowMinimized), SP_TitleBarMinButton);
+            button(SC_TitleBarNormalButton,
+                   (min && (state & Qt::WindowMinimized)) || (max && (state & Qt::WindowMaximized)),
+                   SP_TitleBarNormalButton);
+            button(SC_TitleBarShadeButton, shade && !(state & Qt::WindowMinimized), SP_TitleBarShadeButton);
+            button(SC_TitleBarUnshadeButton, shade && (state & Qt::WindowMinimized), SP_TitleBarUnshadeButton);
+            button(SC_TitleBarContextHelpButton, flags & Qt::WindowContextHelpButtonHint,
+                   SP_TitleBarContextHelpButton);
+            button(SC_TitleBarSysMenu, flags & Qt::WindowSystemMenuHint, SP_TitleBarMenuButton);
+            return;
+        }
+        break;
+
     case CC_GroupBox:
         if (const auto* gb = qstyleoption_cast<const QStyleOptionGroupBox*>(opt)) {
             // A card, raised as the app's are, its title above it.
@@ -1404,8 +1853,10 @@ QRect Style::subControlRect(ComplexControl cc, const QStyleOptionComplex* opt, S
                     : face.adjusted(10, 1, -kArrowWidth, -1);
                 break;
             case SC_ComboBoxListBoxPopup:
-                // The list opens under the face, as wide as it.
-                out = face;
+                // The list opens under the face, as wide as it; a
+                // see-through list's window is wider by its shadow's room
+                // and the inset from its card's corners.
+                out = translucentPopups() ? face.adjusted(0, 0, popupShadow() + 2, 0) : face;
                 break;
             default:
                 return QProxyStyle::subControlRect(cc, opt, sc, w);
@@ -1578,6 +2029,14 @@ QRect Style::subElementRect(SubElement se, const QStyleOption* opt, const QWidge
     }
     case SE_PushButtonFocusRect:
         return raisedFace(opt->rect).rect;
+    case SE_ShapedFrameContents:
+        // A see-through popup's contents stay on its card; a combo box's
+        // list clear of the card's rounded corners.
+        if (seeThrough(w)) {
+            const QRect card = popupCard(w, opt->rect);
+            return w->inherits("QComboBoxPrivateContainer") ? card.adjusted(4, 4, -4, -4) : card;
+        }
+        break;
     default:
         break;
     }

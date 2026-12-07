@@ -425,7 +425,10 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
 * **Qt apps (Custard)**: hyprcustard's own Qt 6 style, installed with it. Buttons and closed
   combo boxes are raised, and fields, checks, scrollbars and held buttons are pressed in, with
   the same soft shading as this app; group boxes are cards, and menus are edged and highlighted as
-  this app's dropdowns are. Nothing moves under the pointer: hover only shades, scrollbars keep
+  this app's dropdowns are. On Wayland, menus, tooltips and combo box lists are rounded cards with
+  a soft shadow; the card's **opacity** slider lets what is behind them show through, blurred
+  when Hyprland's "Blur popups" is on (Qt apps running through XWayland keep opaque, square
+  ones). Nothing moves under the pointer: hover only shades, scrollbars keep
   their size, and an open list or menu never scrolls itself because the pointer is on it. It
   draws in the palette qt6ct gives it, which the Colors page makes your
   color scheme, so applying a scheme recolors it. **Use** makes it the style in qt6ct. It needs

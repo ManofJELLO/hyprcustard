@@ -13,7 +13,9 @@
 #include <QAbstractItemView>
 #include <QActionGroup>
 #include <QApplication>
+#include <QCalendarWidget>
 #include <QCheckBox>
+#include <QDial>
 #include <QComboBox>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
@@ -24,6 +26,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
+#include <QMdiArea>
+#include <QMdiSubWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPainter>
@@ -40,6 +44,7 @@
 #include <QTableWidget>
 #include <QTextEdit>
 #include <QToolBar>
+#include <QToolBox>
 #include <QToolButton>
 #include <QToolTip>
 #include <QTreeWidget>
@@ -321,6 +326,43 @@ int main(int argc, char** argv)
     main->setFixedSize(560, 220);
     grid->addWidget(group(QStringLiteral("Menu bar, toolbar, dock, status bar"), { main }), 5, 0, 1, 2);
 
+    // Dials, a tool box, a calendar, windows in a window
+    auto dial = [](int value, bool notches) {
+        auto* d = new QDial;
+        d->setValue(value);
+        d->setNotchesVisible(notches);
+        d->setFixedSize(80, 80);
+        return d;
+    };
+    auto* box = new QToolBox;
+    box->addItem(new QLabel(QStringLiteral("  The open page.")), QStringLiteral("Open page"));
+    box->addItem(new QWidget, QStringLiteral("Another page"));
+    box->addItem(new QWidget, QStringLiteral("Disabled page"));
+    box->setItemEnabled(2, false);
+    box->setMinimumSize(200, 140);
+    box->setMaximumHeight(150);
+    auto* calendar = new QCalendarWidget;
+    calendar->setSelectedDate(QDate(2026, 12, 7));
+    calendar->setCurrentPage(2026, 12);
+    calendar->setMaximumHeight(240);
+    auto* mdi = new QMdiArea;
+    for (int i = 0; i < 2; ++i) {
+        auto* sub = mdi->addSubWindow(new QLabel(QStringLiteral("  Window %1").arg(i + 1)));
+        sub->setWindowTitle(i ? QStringLiteral("Active") : QStringLiteral("Inactive"));
+        sub->setGeometry(12 + i * 90, 10 + i * 40, 200, 110);
+        sub->show();
+    }
+    mdi->setActiveSubWindow(mdi->subWindowList().last());
+    mdi->setMinimumSize(320, 180);
+    mdi->setMaximumHeight(240);
+    auto* more = new QWidget;
+    auto* ml = new QGridLayout(more);
+    ml->addWidget(row({ dial(30, false), dial(70, true), disabled(dial(50, true)) }), 0, 0);
+    ml->addWidget(box, 1, 0);
+    ml->addWidget(calendar, 0, 1, 2, 1);
+    ml->addWidget(mdi, 0, 2, 2, 1);
+    grid->addWidget(group(QStringLiteral("Dials, tool box, calendar, windows in a window"), { more }), 6, 0, 1, 2);
+
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.resize(window.sizeHint().expandedTo(QSize(760, 0)));
     window.show();
@@ -440,6 +482,12 @@ int main(int argc, char** argv)
     sheet.setDevicePixelRatio(window.devicePixelRatio());
     sheet.fill(window.palette().color(QPalette::Window));
     QPainter painter(&sheet);
+    // Stripes behind the popups, so a see-through one shows it.
+    QColor stripe = window.palette().color(QPalette::WindowText);
+    stripe.setAlphaF(0.12f);
+    painter.setPen(QPen(stripe, 6));
+    for (int d = -height - 32; d < width; d += 24)
+        painter.drawLine(d, height + 32, d + height + 32, 0);
     int x = 16;
     for (const QPixmap& pm : shots) {
         painter.drawPixmap(x, 16, pm);

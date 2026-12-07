@@ -412,6 +412,36 @@ pub fn palette_swatches(path: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Custard's own settings: `~/.config/hyprcustard/custard.conf`, which the
+/// style reads itself (qtstyle/style.cpp, `styleConf`).
+pub fn custard_conf(config_home: &Path) -> PathBuf {
+    config_home.join("hyprcustard/custard.conf")
+}
+
+/// How opaque Custard draws menus, tooltips and combo box lists, in
+/// percent: 100 unless set, and never under 30, as the style reads it.
+pub fn custard_popup_opacity(config_home: &Path) -> u8 {
+    let text = std::fs::read_to_string(custard_conf(config_home)).unwrap_or_default();
+    ini_get(&text, "Popups", "opacity")
+        .and_then(|v| v.trim().parse::<u8>().ok())
+        .map_or(100, |v| v.clamp(30, 100))
+}
+
+/// Set that opacity. Open Qt apps use it from their next popup.
+pub fn set_custard_popup_opacity(config_home: &Path, percent: u8, keep: usize) -> Result<()> {
+    let path = custard_conf(config_home);
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let value = percent.clamp(30, 100).to_string();
+    if ini_get(&text, "Popups", "opacity").as_deref() == Some(value.as_str()) {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
+    }
+    paths::backup(&path, keep)?;
+    paths::write_atomic(&path, &ini_set(&text, "Popups", &[("opacity", &value)]))
+}
+
 /// Make Custard the style in qt6ct, if qt6ct is set up and has another.
 /// Returns the qt6ct config when it changed.
 pub fn use_custard(config_home: &Path, keep: usize) -> Result<Vec<String>> {
@@ -1007,6 +1037,20 @@ style=kvantum
         let by_env = QtNow { style_override: Some("custard".into()), ..now.clone() };
         assert!(by_env.uses_custard(), "the key is case-insensitive, as Qt's is");
         assert!(!QtNow { platform: None, ..now }.uses_custard(), "qt6ct's settings unread");
+    }
+
+    #[test]
+    fn custards_popup_opacity_is_kept_in_its_own_file() {
+        let home = scratch();
+        assert_eq!(custard_popup_opacity(&home), 100, "opaque until set");
+        set_custard_popup_opacity(&home, 85, 0).unwrap();
+        assert_eq!(custard_popup_opacity(&home), 85);
+        let text = std::fs::read_to_string(custard_conf(&home)).unwrap();
+        assert!(text.contains("[Popups]") && text.contains("opacity=85"), "{text}");
+        set_custard_popup_opacity(&home, 5, 0).unwrap();
+        assert_eq!(custard_popup_opacity(&home), 30, "never so clear it cannot be read");
+        std::fs::write(custard_conf(&home), "[Popups]\nopacity=nonsense\n").unwrap();
+        assert_eq!(custard_popup_opacity(&home), 100);
     }
 
     #[test]

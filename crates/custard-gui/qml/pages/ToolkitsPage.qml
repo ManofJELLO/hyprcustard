@@ -267,6 +267,28 @@ Item {
                     }
                     onUse: App.run("toolkits.useCustard")
                 }
+
+                LabeledSlider {
+                    width: parent.width
+                    label: "Menus and tooltips: opacity (%)"
+                    from: 30
+                    to: 100
+                    stepSize: 1
+                    integer: true
+                    value: page.custard.popupOpacity || 100
+                    markValue: (page.custard.popupOpacity || 100) !== 100 ? 100 : null
+                    onSettled: function (v) { App.run("toolkits.custardPopups", { opacity: Math.round(v) }) }
+                }
+
+                Text {
+                    width: parent.width
+                    text: "Under 100%, what is behind a menu shows through, and Hyprland blurs it while "
+                          + "\"Blur popups\" is on, on the Look page. Open Qt apps use it from their next "
+                          + "menu. Qt apps running through XWayland keep opaque, square menus."
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                }
             }
 
             // ---------------------------------------------------------------

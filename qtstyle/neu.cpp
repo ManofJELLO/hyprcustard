@@ -208,7 +208,9 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
                     // bottom right, the light one to the top left.
                     const Px shadows = over(scale(light, soft(box(px + o, py + o, hx, hy, r))),
                                             scale(dark, soft(box(px - o, py - o, hx, hy, r))));
-                    c = over(scale(fill, cover), shadows);
+                    // A see-through face does not show its own shadow
+                    // through it.
+                    c = over(scale(fill, cover), fill.a < 1 ? scale(shadows, 1 - cover) : shadows);
                 } else {
                     // The rim stands over the floor: its top and left edges
                     // shade it, and light comes back off its bottom and right.

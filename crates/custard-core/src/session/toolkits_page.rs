@@ -171,6 +171,20 @@ impl Session {
                 }
                 Ok(Some(msg))
             }
+            "toolkits.custardPopups" => {
+                let percent = payload
+                    .get("opacity")
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| Error::other(format!("{name} needs an opacity")))?;
+                tt::set_custard_popup_opacity(
+                    &home,
+                    percent.round().clamp(0.0, 100.0) as u8,
+                    keep,
+                )?;
+                Ok(Some(
+                    "Saved. Qt apps using Custard draw their next menu or tooltip with it".into(),
+                ))
+            }
             "toolkits.takePins" => {
                 let files = self.take_out_pins(&["gtk-theme"])?;
                 if files.is_empty() {
@@ -320,6 +334,7 @@ impl Session {
                 "ours": scan.custard_palette.as_deref()
                     == Some(toolkits::qt_palette_file(&paths::apps_config_home()).as_path()),
                 "swatches": scan.custard_palette.as_deref().map(tt::palette_swatches).unwrap_or_default(),
+                "popupOpacity": tt::custard_popup_opacity(&paths::apps_config_home()),
             },
         })
     }
