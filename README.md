@@ -423,8 +423,11 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
   color scheme is; the page says which themes follow the scheme. GTK 4 apps built on libadwaita
   take no theme, so they follow the Colors page instead.
 * **Qt apps (Custard)**: hyprcustard's own Qt 6 style, installed with it. Buttons and closed
-  combo boxes are raised, and fields, checks and held buttons are pressed in, with the same soft
-  shading as this app. It draws in the palette qt6ct gives it, which the Colors page makes your
+  combo boxes are raised, and fields, checks, scrollbars and held buttons are pressed in, with
+  the same soft shading as this app; group boxes are cards, and menus are edged and highlighted as
+  this app's dropdowns are. Nothing moves under the pointer: hover only shades, scrollbars keep
+  their size, and an open list or menu never scrolls itself because the pointer is on it. It
+  draws in the palette qt6ct gives it, which the Colors page makes your
   color scheme, so applying a scheme recolors it. **Use** makes it the style in qt6ct. It needs
   only `qt6-base`: no KDE Frameworks and no Kvantum. Qt 5 apps cannot load it and keep qt5ct's
   style. Without qt6ct you can still pick it with `QT_STYLE_OVERRIDE=Custard`; it then reads

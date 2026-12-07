@@ -4,28 +4,44 @@
 //
 //   gallery <out.png> [style]
 //
+// Popups (a menu, a combo box's list, a tooltip) are windows of their own;
+// they go to <out>-popups.png.
+//
 // Run with QT_QPA_PLATFORM=offscreen and QT_PLUGIN_PATH at the built
 // plugin; CUSTARD_QT_PALETTE picks a palette file.
 
+#include <QAbstractItemView>
+#include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMainWindow>
 #include <QMenu>
+#include <QMenuBar>
+#include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollBar>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStatusBar>
+#include <QStyleOption>
 #include <QStyleFactory>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTextEdit>
+#include <QToolBar>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -204,6 +220,8 @@ int main(int argc, char** argv)
         new QTreeWidgetItem(tree, { QStringLiteral("Item %1").arg(i + 1), QStringLiteral("%1 kB").arg(i * 12),
                                     QStringLiteral("File") });
     tree->topLevelItem(1)->setSelected(true);
+    tree->setSortingEnabled(true);
+    tree->sortByColumn(0, Qt::AscendingOrder);
     tree->setMinimumHeight(110);
     auto* tabs = new QTabWidget;
     tabs->addTab(new QTextEdit(QStringLiteral("A text area in a tab.")), QStringLiteral("Chosen"));
@@ -212,9 +230,223 @@ int main(int argc, char** argv)
     tabs->setTabEnabled(2, false);
     grid->addWidget(group(QStringLiteral("Views and tabs"), { tree, tabs }), 3, 1);
 
+    // Scrollbars, frames and lines
+    auto scrollBar = [](Qt::Orientation o, int value) {
+        auto* b = new QScrollBar(o);
+        b->setRange(0, 100);
+        b->setPageStep(30);
+        b->setValue(value);
+        if (o == Qt::Horizontal)
+            b->setMinimumWidth(160);
+        else
+            b->setMinimumHeight(110);
+        return b;
+    };
+    auto frame = [](QFrame::Shape shape, QFrame::Shadow shadow, const QString& text) {
+        auto* f = new QLabel(text);
+        f->setFrameShape(shape);
+        f->setFrameShadow(shadow);
+        f->setMargin(6);
+        return f;
+    };
+    auto line = [](QFrame::Shape shape) {
+        auto* f = new QFrame;
+        f->setFrameShape(shape);
+        f->setFrameShadow(QFrame::Sunken);
+        return f;
+    };
+    auto* bars = new QWidget;
+    auto* bl = new QGridLayout(bars);
+    bl->addWidget(scrollBar(Qt::Horizontal, 0), 0, 0);
+    bl->addWidget(hovered(scrollBar(Qt::Horizontal, 40)), 1, 0);
+    bl->addWidget(disabled(scrollBar(Qt::Horizontal, 100)), 2, 0);
+    bl->addWidget(line(QFrame::HLine), 3, 0);
+    bl->addWidget(row({ frame(QFrame::StyledPanel, QFrame::Sunken, QStringLiteral("Sunken")),
+                        frame(QFrame::StyledPanel, QFrame::Raised, QStringLiteral("Raised")),
+                        frame(QFrame::Box, QFrame::Plain, QStringLiteral("Box")) }),
+                  4, 0);
+    bl->addWidget(scrollBar(Qt::Vertical, 70), 0, 1, 5, 1);
+    bl->addWidget(line(QFrame::VLine), 0, 2, 5, 1);
+    auto* table = new QTableWidget(3, 2);
+    table->setHorizontalHeaderLabels({ QStringLiteral("Key"), QStringLiteral("Value") });
+    for (int i = 0; i < 3; ++i) {
+        table->setItem(i, 0, new QTableWidgetItem(QStringLiteral("key%1").arg(i)));
+        table->setItem(i, 1, new QTableWidgetItem(QString::number(i * 7)));
+    }
+    table->setMinimumSize(200, 120);
+    bl->addWidget(table, 0, 3, 5, 1);
+    grid->addWidget(group(QStringLiteral("Scrollbars, frames and lines"), { bars }), 4, 0);
+
+    // Group boxes
+    auto* checkable = new QGroupBox(QStringLiteral("Checkable"));
+    checkable->setCheckable(true);
+    (new QVBoxLayout(checkable))->addWidget(new QPushButton(QStringLiteral("Inside")));
+    auto* off = new QGroupBox(QStringLiteral("Checkable, off"));
+    off->setCheckable(true);
+    off->setChecked(false);
+    (new QVBoxLayout(off))->addWidget(new QPushButton(QStringLiteral("Inside")));
+    auto* flatBox = new QGroupBox(QStringLiteral("Flat"));
+    flatBox->setFlat(true);
+    (new QVBoxLayout(flatBox))->addWidget(new QCheckBox(QStringLiteral("Inside")));
+    auto* boxes = new QWidget;
+    auto* gl = new QHBoxLayout(boxes);
+    gl->setContentsMargins(0, 0, 0, 0);
+    gl->addWidget(checkable);
+    gl->addWidget(off);
+    gl->addWidget(flatBox);
+    grid->addWidget(group(QStringLiteral("Group boxes"), { boxes }), 4, 1);
+
+    // A main window: menu bar, toolbar, dock, status bar
+    auto* main = new QMainWindow;
+    main->setWindowFlags(Qt::Widget);
+    auto* file = main->menuBar()->addMenu(QStringLiteral("&File"));
+    file->addAction(QStringLiteral("Open"));
+    main->menuBar()->addMenu(QStringLiteral("&Edit"));
+    main->menuBar()->addMenu(QStringLiteral("&View"));
+    auto* tools = main->addToolBar(QStringLiteral("Tools"));
+    tools->addAction(QStringLiteral("New"));
+    tools->addAction(QStringLiteral("Save"));
+    tools->addSeparator();
+    auto* toggled = tools->addAction(QStringLiteral("Bold"));
+    toggled->setCheckable(true);
+    toggled->setChecked(true);
+    for (int i = 0; i < 8; ++i)
+        tools->addAction(QStringLiteral("More %1").arg(i + 1));
+    auto* dock = new QDockWidget(QStringLiteral("Dock"));
+    dock->setWidget(new QLabel(QStringLiteral("  A docked panel")));
+    main->addDockWidget(Qt::LeftDockWidgetArea, dock);
+    main->setCentralWidget(new QTextEdit(QStringLiteral("The central area.")));
+    main->statusBar()->showMessage(QStringLiteral("A status message"));
+    main->statusBar()->addPermanentWidget(new QLabel(QStringLiteral("Permanent")));
+    main->setFixedSize(560, 220);
+    grid->addWidget(group(QStringLiteral("Menu bar, toolbar, dock, status bar"), { main }), 5, 0, 1, 2);
+
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.resize(window.sizeHint().expandedTo(QSize(760, 0)));
     window.show();
     QApplication::processEvents();
-    return window.grab().save(QString::fromUtf8(argv[1])) ? 0 : 1;
+    const QString out = QString::fromUtf8(argv[1]);
+    if (!window.grab().save(out))
+        return 1;
+
+    // Popups, each grabbed and laid side by side.
+    QList<QPixmap> shots;
+
+    QMenu menu;
+    menu.addSection(QStringLiteral("Section"));
+    menu.addAction(QStringLiteral("Plain"));
+    auto* withKeys = menu.addAction(QStringLiteral("With shortcut"));
+    withKeys->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+S")));
+    withKeys->setShortcutVisibleInContextMenu(true);
+    auto* chosen = menu.addAction(QStringLiteral("Selected"));
+    menu.addAction(QStringLiteral("Disabled"))->setEnabled(false);
+    menu.addSeparator();
+    auto* check = menu.addAction(QStringLiteral("Check, on"));
+    check->setCheckable(true);
+    check->setChecked(true);
+    menu.addAction(QStringLiteral("Check, off"))->setCheckable(true);
+    auto* radios = new QActionGroup(&menu);
+    for (int i = 0; i < 2; ++i) {
+        auto* a = menu.addAction(i ? QStringLiteral("Radio, off") : QStringLiteral("Radio, on"));
+        a->setCheckable(true);
+        a->setChecked(i == 0);
+        radios->addAction(a);
+    }
+    menu.addSeparator();
+    menu.addMenu(QStringLiteral("Submenu"))->addAction(QStringLiteral("Inside"));
+    menu.popup(QPoint(0, 0));
+    QApplication::processEvents();
+    menu.setActiveAction(chosen);
+    QApplication::processEvents();
+    shots << menu.grab();
+    menu.close();
+
+    QComboBox list;
+    for (int i = 0; i < 12; ++i)
+        list.addItem(QStringLiteral("Choice %1").arg(i + 1));
+    list.setCurrentIndex(3);
+    list.setAttribute(Qt::WA_DontShowOnScreen);
+    list.show();
+    QApplication::processEvents();
+    list.showPopup();
+    QApplication::processEvents();
+    shots << list.view()->parentWidget()->grab();
+    list.hidePopup();
+
+    QToolTip::showText(QPoint(0, 0), QStringLiteral("A tooltip, in the palette's tooltip colors"));
+    QApplication::processEvents();
+    for (QWidget* top : QApplication::topLevelWidgets())
+        if (top->inherits("QTipLabel") && top->isVisible())
+            shots << top->grab();
+
+    // States no widget here can be put in: drawn through the style.
+    {
+        QStyle* st = QApplication::style();
+        QPixmap states(QSize(300, 150) * window.devicePixelRatio());
+        states.setDevicePixelRatio(window.devicePixelRatio());
+        states.fill(window.palette().color(QPalette::Window));
+        QPainter sp(&states);
+        auto barItem = [&](int x, const QString& text, QStyle::State state) {
+            QStyleOptionMenuItem o;
+            o.initFrom(&window);
+            o.rect = QRect(x, 4, 70, 28);
+            o.text = text;
+            o.menuItemType = QStyleOptionMenuItem::Normal;
+            o.state = QStyle::State_Enabled | state;
+            st->drawControl(QStyle::CE_MenuBarItem, &o, &sp);
+        };
+        barItem(4, QStringLiteral("Rest"), {});
+        barItem(78, QStringLiteral("Hover"), QStyle::State_Selected);
+        barItem(152, QStringLiteral("Open"), QStyle::State_Selected | QStyle::State_Sunken);
+        auto scroll = [&](int y, QStyle::State state, QStyle::SubControls active) {
+            QStyleOptionSlider o;
+            o.initFrom(&window);
+            o.rect = QRect(4, y, 220, 14);
+            o.orientation = Qt::Horizontal;
+            o.minimum = 0;
+            o.maximum = 100;
+            o.pageStep = 30;
+            o.sliderPosition = o.sliderValue = 40;
+            o.subControls = QStyle::SC_All;
+            o.activeSubControls = active;
+            o.state = QStyle::State_Enabled | QStyle::State_Horizontal | state;
+            st->drawComplexControl(QStyle::CC_ScrollBar, &o, &sp);
+        };
+        scroll(44, QStyle::State_MouseOver, QStyle::SC_ScrollBarSlider);
+        scroll(64, QStyle::State_MouseOver | QStyle::State_Sunken, QStyle::SC_ScrollBarSlider);
+        auto header = [&](int x, const QString& text, QStyle::State state) {
+            QStyleOptionHeader o;
+            o.initFrom(&window);
+            o.rect = QRect(x, 92, 90, 26);
+            o.text = text;
+            o.orientation = Qt::Horizontal;
+            o.position = QStyleOptionHeader::Middle;
+            o.state = QStyle::State_Enabled | QStyle::State_Raised | state;
+            st->drawControl(QStyle::CE_Header, &o, &sp);
+        };
+        header(4, QStringLiteral("Rest"), {});
+        header(94, QStringLiteral("Hover"), QStyle::State_MouseOver);
+        header(184, QStringLiteral("Pressed"), QStyle::State_Sunken);
+        sp.end();
+        shots << states;
+    }
+
+    int width = 16, height = 0;
+    for (const QPixmap& pm : shots) {
+        width += int(pm.width() / pm.devicePixelRatio()) + 16;
+        height = std::max(height, int(pm.height() / pm.devicePixelRatio()));
+    }
+    QPixmap sheet(QSize(width, height + 32) * window.devicePixelRatio());
+    sheet.setDevicePixelRatio(window.devicePixelRatio());
+    sheet.fill(window.palette().color(QPalette::Window));
+    QPainter painter(&sheet);
+    int x = 16;
+    for (const QPixmap& pm : shots) {
+        painter.drawPixmap(x, 16, pm);
+        x += int(pm.width() / pm.devicePixelRatio()) + 16;
+    }
+    painter.end();
+    QString popups = out;
+    popups.replace(QStringLiteral(".png"), QStringLiteral("-popups.png"));
+    return sheet.save(popups) ? 0 : 1;
 }

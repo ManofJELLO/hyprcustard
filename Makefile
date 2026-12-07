@@ -10,7 +10,7 @@ QMLLINT ?= qmllint
 QML_FILES := $(shell find crates/custard-gui/qml -name '*.qml')
 
 .PHONY: all build release test check install uninstall clean shots aur-bin icons shaders local-pkg \
-	upstream-check bump style style-gallery
+	upstream-check bump style style-gallery style-test
 
 all: release
 
@@ -56,6 +56,14 @@ style-gallery: $(STYLE_SO) qtstyle/gallery.cpp qtstyle/gallery-light.conf
 	env -u QT_QPA_PLATFORMTHEME -u QT_STYLE_OVERRIDE QT_QPA_PLATFORM=offscreen \
 		QT_PLUGIN_PATH=$(CURDIR)/$(STYLE_DIR) CUSTARD_QT_PALETTE=$(CURDIR)/qtstyle/gallery-light.conf \
 		$(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-light.png
+
+# Checks the style against the no-motion rule: a pointer passing over an
+# open list or menu never scrolls it. Offscreen.
+style-test: $(STYLE_SO) qtstyle/motion.cpp
+	$(CXX) $(STYLE_CXXFLAGS) -std=c++17 -fPIC $(shell pkg-config --cflags Qt6Widgets Qt6Test) \
+		qtstyle/motion.cpp $(shell pkg-config --libs Qt6Widgets Qt6Test) -o $(STYLE_DIR)/motion
+	env -u QT_QPA_PLATFORMTHEME -u QT_STYLE_OVERRIDE QT_QPA_PLATFORM=offscreen \
+		QT_PLUGIN_PATH=$(CURDIR)/$(STYLE_DIR) $(STYLE_DIR)/motion
 
 # The engine is where the decisions live, and it needs no display to test.
 test:

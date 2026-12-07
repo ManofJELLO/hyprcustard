@@ -10,6 +10,8 @@
 // Nothing moves unless the user moves it: hover changes color and shading,
 // never geometry; a pressed control sinks where it is; no popup or
 // scrollbar scrolls, grows or appears on a pointer passing over it.
+// qtstyle/motion.cpp (`make style-test`) checks the parts Qt would
+// otherwise move.
 #pragma once
 
 #include <QProxyStyle>
@@ -39,10 +41,18 @@ public:
     int styleHint(StyleHint sh, const QStyleOption* opt = nullptr, const QWidget* w = nullptr,
                   QStyleHintReturn* ret = nullptr) const override;
 
+    QIcon standardIcon(StandardPixmap sp, const QStyleOption* opt = nullptr,
+                       const QWidget* w = nullptr) const override;
+
     QPalette standardPalette() const override;
     using QProxyStyle::polish;
     void polish(QPalette& palette) override;
     void polish(QWidget* w) override;
+    using QProxyStyle::unpolish;
+    void unpolish(QWidget* w) override;
+
+protected:
+    bool eventFilter(QObject* o, QEvent* e) override;
 };
 
 } // namespace custard

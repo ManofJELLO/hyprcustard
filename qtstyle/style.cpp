@@ -4,9 +4,11 @@
 
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
+#include <QApplication>
 #include <QComboBox>
 #include <QDir>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
@@ -49,6 +51,21 @@ constexpr int kHandle = 16;
 constexpr qreal kHandleDepth = 2;
 
 constexpr qreal kDisabled = 0.45;
+
+// Scrollbars: a pressed-in track, the handle a bar inside it. The same
+// width whether or not the pointer is near.
+constexpr int kScrollBar = 14;
+constexpr int kScrollBarMin = 32;
+
+// Menus: the space at a row's ends, the check column, the arrow column,
+// and the gap between a row's text and its shortcut.
+constexpr int kMenuPad = 8;
+constexpr int kMenuCheck = 16;
+constexpr int kMenuArrow = 16;
+constexpr int kMenuKeysGap = 24;
+constexpr int kMenuRow = 28;
+
+constexpr int kCardRadius = 12; // Theme.radius
 
 int room()
 {
@@ -190,6 +207,125 @@ void roundedSpan(QPainter* p, const QRect& r, qreal radius, bool roundLeft, bool
     p->restore();
 }
 
+// The list a combo box opens: an item view in Qt's popup for it.
+bool comboList(const QWidget* w)
+{
+    return w && w->parentWidget() && w->parentWidget()->inherits("QComboBoxPrivateContainer");
+}
+
+// The edge of a popup, as the app's dropdown has.
+QColor popupEdge(const Colors& c)
+{
+    return wash(c.accent, 0.5);
+}
+
+// Group box titles are in the weight of the app's card titles.
+QFont titleFont(const QWidget* w)
+{
+    QFont f = w ? w->font() : QApplication::font();
+    f.setWeight(QFont::DemiBold);
+    return f;
+}
+
+// An icon drawn at 16 and 32 pixels by `paint`, on a 16-unit square.
+template <typename Paint>
+QIcon drawnIcon(Paint paint)
+{
+    QIcon icon;
+    for (const int size : { 16, 32 }) {
+        QPixmap pm(size, size);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.scale(size / 16.0, size / 16.0);
+        paint(p);
+        p.end();
+        icon.addPixmap(pm);
+    }
+    return icon;
+}
+
+QPen iconPen(const QColor& color)
+{
+    return QPen(color, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+}
+
+// Two chevrons: the button for a toolbar's buttons that do not fit.
+QIcon moreIcon(const QColor& color, Qt::ArrowType dir)
+{
+    return drawnIcon([&](QPainter& p) {
+        p.setPen(iconPen(color));
+        for (const qreal at : { 5.5, 10.0 }) {
+            QPolygonF line;
+            switch (dir) {
+            case Qt::LeftArrow:
+                line << QPointF(16 - at + 2, 4) << QPointF(16 - at - 2, 8) << QPointF(16 - at + 2, 12);
+                break;
+            case Qt::DownArrow:
+                line << QPointF(4, at - 2) << QPointF(8, at + 2) << QPointF(12, at - 2);
+                break;
+            default:
+                line << QPointF(at - 2, 4) << QPointF(at + 2, 8) << QPointF(at - 2, 12);
+                break;
+            }
+            p.drawPolyline(line);
+        }
+    });
+}
+
+// A dock's title bar buttons: close, and float (two windows).
+QIcon closeIcon(const QColor& color)
+{
+    return drawnIcon([&](QPainter& p) {
+        p.setPen(iconPen(color));
+        p.drawLine(QPointF(4.5, 4.5), QPointF(11.5, 11.5));
+        p.drawLine(QPointF(11.5, 4.5), QPointF(4.5, 11.5));
+    });
+}
+
+QIcon floatIcon(const QColor& color)
+{
+    return drawnIcon([&](QPainter& p) {
+        p.setPen(QPen(color, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawRoundedRect(QRectF(3.5, 6.5, 6, 6), 1.5, 1.5);
+        p.drawPolyline(QPolygonF() << QPointF(6.5, 4.5) << QPointF(6.5, 3.5) << QPointF(12.5, 3.5)
+                                   << QPointF(12.5, 9.5) << QPointF(11.5, 9.5));
+    });
+}
+
+// A progress bar's track: inside its well.
+QRect progressTrack(const QStyleOptionProgressBar* b)
+{
+    return b->rect.adjusted(3, 3, -3, -3);
+}
+
+// The part of a progress bar's track that is filled.
+QRect progressFill(const QStyleOptionProgressBar* b)
+{
+    const QRect track = progressTrack(b);
+    const qreal span = qreal(b->maximum) - b->minimum;
+    if (span <= 0)
+        return {};
+    const qreal done = std::clamp((qreal(b->progress) - b->minimum) / span, 0.0, 1.0);
+    if (done <= 0)
+        return {};
+    QRect bar = track;
+    if (b->state & QStyle::State_Horizontal) {
+        const int len = std::max(track.height(), int(std::lround(track.width() * done)));
+        const bool fromRight = b->invertedAppearance != (b->direction == Qt::RightToLeft);
+        bar.setWidth(std::min(len, track.width()));
+        if (fromRight)
+            bar.moveRight(track.right());
+    } else {
+        const int len = std::max(track.width(), int(std::lround(track.height() * done)));
+        bar.setHeight(std::min(len, track.height()));
+        // Upward unless inverted, as Qt fills a vertical bar.
+        if (!b->invertedAppearance)
+            bar.moveBottom(track.bottom());
+    }
+    return bar;
+}
+
 // --- the palette file ------------------------------------------------------
 
 // ~/.config/qt6ct/colors/hyprcustard.conf, or what CUSTARD_QT_PALETTE names.
@@ -282,6 +418,85 @@ void Style::polish(QWidget* w)
         || qobject_cast<QAbstractSpinBox*>(w) || qobject_cast<QAbstractSlider*>(w)
         || qobject_cast<QTabBar*>(w))
         w->setAttribute(Qt::WA_Hover);
+    if (auto* v = qobject_cast<QAbstractItemView*>(w); v && comboList(v)) {
+        // See eventFilter. Installed after the combo box's own filter, so
+        // it runs first.
+        v->viewport()->installEventFilter(this);
+        // With the button held, an item view scrolls by itself while the
+        // pointer is within this margin of its edge: in a combo box's list
+        // that is the top edge a pointer crosses coming down from the box,
+        // pressed. At 0 it scrolls only once dragged past the edge.
+        if (!v->property("custard-margin").isValid())
+            v->setProperty("custard-margin", v->autoScrollMargin());
+        v->setAutoScrollMargin(0);
+    }
+}
+
+void Style::unpolish(QWidget* w)
+{
+    if (auto* v = qobject_cast<QAbstractItemView*>(w); v && comboList(v)) {
+        v->viewport()->removeEventFilter(this);
+        const QVariant margin = v->property("custard-margin");
+        if (margin.isValid()) {
+            v->setAutoScrollMargin(margin.toInt());
+            v->setProperty("custard-margin", QVariant());
+        }
+    }
+    QProxyStyle::unpolish(w);
+}
+
+// A combo box's open list highlights the row under the pointer by making it
+// the current row, and an item view scrolls its current row fully into
+// view. So a pointer coming into the list across a row its edge cuts in
+// half scrolled the list, the next row slid under the pointer, and the
+// list ran on to its end. Here the row is made current with that scrolling
+// off; the combo box then finds it current already and does nothing. Keys
+// still scroll to the row they move to.
+bool Style::eventFilter(QObject* o, QEvent* e)
+{
+    if (e->type() == QEvent::MouseMove) {
+        auto* port = qobject_cast<QWidget*>(o);
+        auto* view = port ? qobject_cast<QAbstractItemView*>(port->parentWidget()) : nullptr;
+        auto* combo = view && comboList(view)
+            ? qobject_cast<QComboBox*>(view->parentWidget()->parentWidget())
+            : nullptr;
+        if (combo && view->viewport() == port
+            && styleHint(SH_ComboBox_ListMouseTracking, nullptr, combo)) {
+            const auto* m = static_cast<QMouseEvent*>(e);
+            const QModelIndex i = view->indexAt(m->position().toPoint());
+            const bool separator
+                = i.data(Qt::AccessibleDescriptionRole).toString() == QLatin1String("separator");
+            if (i.isValid() && !separator && i != view->currentIndex()) {
+                const bool scrolls = view->hasAutoScroll();
+                view->setAutoScroll(false);
+                view->setCurrentIndex(i);
+                view->setAutoScroll(scrolls);
+            }
+        }
+    }
+    return QProxyStyle::eventFilter(o, e);
+}
+
+QIcon Style::standardIcon(StandardPixmap sp, const QStyleOption* opt, const QWidget* w) const
+{
+    const QPalette pal = opt ? opt->palette : w ? w->palette() : QApplication::palette();
+    switch (sp) {
+    case SP_ToolBarHorizontalExtensionButton:
+        return moreIcon(pal.color(QPalette::WindowText),
+                        (opt ? opt->direction : QApplication::layoutDirection()) == Qt::RightToLeft
+                            ? Qt::LeftArrow
+                            : Qt::RightArrow);
+    case SP_ToolBarVerticalExtensionButton:
+        return moreIcon(pal.color(QPalette::WindowText), Qt::DownArrow);
+    case SP_TitleBarCloseButton:
+    case SP_DockWidgetCloseButton:
+        return closeIcon(Colors::from(pal).muted);
+    case SP_TitleBarNormalButton:
+        return floatIcon(Colors::from(pal).muted);
+    default:
+        break;
+    }
+    return QProxyStyle::standardIcon(sp, opt, w);
 }
 
 // ---------------------------------------------------------------------------
@@ -461,8 +676,9 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
                                || pos == QStyleOptionViewItem::OnlyOne
                                || pos == QStyleOptionViewItem::Invalid;
             const bool ltr = v->direction != Qt::RightToLeft;
-            const QBrush brush = selected ? opt->palette.brush(QPalette::Highlight)
-                                          : QBrush(wash(c.fg, 0.07));
+            const QBrush brush = !selected   ? QBrush(wash(c.fg, 0.07))
+                                 : comboList(w) ? QBrush(wash(c.accent, 0.16))
+                                                : opt->palette.brush(QPalette::Highlight);
             roundedSpan(p, v->rect, radiusFor(v->rect, 6), ltr ? left : right, ltr ? right : left,
                         brush);
             return;
@@ -472,6 +688,72 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
     case PE_FrameTabWidget:
     case PE_FrameTabBarBase:
         return;
+
+    // Menus, and a combo box's list: the window's color, edged as the
+    // app's dropdown is. A popup window is opaque, so its corners are
+    // square and no shadow falls outside it.
+    case PE_PanelMenu:
+        p->fillRect(opt->rect, Colors::from(opt->palette).bg);
+        return;
+
+    case PE_FrameMenu:
+        ring(p, opt->rect, 0, popupEdge(Colors::from(opt->palette)));
+        return;
+
+    case PE_PanelMenuBar:
+    case PE_PanelToolBar:
+    case PE_FrameStatusBarItem:
+        return;
+
+    case PE_PanelTipLabel: {
+        const QColor base = opt->palette.color(QPalette::ToolTipBase);
+        const QColor ink = opt->palette.color(QPalette::ToolTipText);
+        p->fillRect(opt->rect, base);
+        ring(p, opt->rect, 0, mix(ink, base, 0.22));
+        return;
+    }
+
+    case PE_IndicatorHeaderArrow:
+        if (const auto* h = qstyleoption_cast<const QStyleOptionHeader*>(opt)) {
+            const Colors c = Colors::from(opt->palette);
+            if (h->sortIndicator == QStyleOptionHeader::SortUp)
+                chevron(p, opt->rect, Qt::UpArrow, c.fg);
+            else if (h->sortIndicator == QStyleOptionHeader::SortDown)
+                chevron(p, opt->rect, Qt::DownArrow, c.fg);
+            return;
+        }
+        break;
+
+    case PE_IndicatorToolBarHandle: {
+        // A grip of six dots.
+        const Colors c = Colors::from(opt->palette);
+        const bool across = on(opt, State_Horizontal);
+        const QPointF m = QRectF(opt->rect).center();
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        p->setPen(Qt::NoPen);
+        p->setBrush(wash(c.fg, 0.35));
+        for (int i = -1; i <= 1; ++i) {
+            for (int j = 0; j < 2; ++j) {
+                const qreal along = i * 5.0, aside = j * 5.0 - 2.5;
+                p->drawEllipse(across ? QPointF(m.x() + aside, m.y() + along)
+                                      : QPointF(m.x() + along, m.y() + aside),
+                               1.2, 1.2);
+            }
+        }
+        p->restore();
+        return;
+    }
+
+    case PE_IndicatorToolBarSeparator: {
+        const Colors c = Colors::from(opt->palette);
+        const QRect r = opt->rect;
+        if (on(opt, State_Horizontal))
+            p->fillRect(QRect(r.center().x(), r.top() + 4, 1, r.height() - 8), wash(c.fg, 0.12));
+        else
+            p->fillRect(QRect(r.left() + 4, r.center().y(), r.width() - 8, 1), wash(c.fg, 0.12));
+        return;
+    }
 
     default:
         break;
@@ -574,35 +856,294 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
     case CE_ProgressBarContents:
         if (const auto* b = qstyleoption_cast<const QStyleOptionProgressBar*>(opt)) {
             const Colors c = Colors::from(opt->palette);
-            const QRect track = b->rect.adjusted(3, 3, -3, -3);
-            const bool horizontal = b->state & State_Horizontal;
-            const qreal rad = radiusFor(track, 6);
             const QColor color = on(opt, State_Enabled) ? c.accent : c.muted;
             if (b->minimum == b->maximum) {
                 // Busy, with no measure of how far: a still wash. Nothing
                 // slides back and forth.
-                roundedSpan(p, track, rad, true, true, wash(color, 0.35));
+                const QRect track = progressTrack(b);
+                roundedSpan(p, track, radiusFor(track, 6), true, true, wash(color, 0.35));
                 return;
             }
-            const qreal span = qreal(b->maximum) - b->minimum;
-            const qreal done = std::clamp((qreal(b->progress) - b->minimum) / span, 0.0, 1.0);
-            if (done <= 0)
+            const QRect bar = progressFill(b);
+            if (!bar.isEmpty())
+                roundedSpan(p, bar, radiusFor(bar, 6), true, true, color);
+            return;
+        }
+        break;
+
+    case CE_ProgressBarLabel:
+        // A vertical bar's label runs along it, turned, as Fusion's does;
+        // on the fill it is in the color that reads on the accent.
+        if (const auto* b = qstyleoption_cast<const QStyleOptionProgressBar*>(opt);
+            b && !(b->state & State_Horizontal)) {
+            if (!b->textVisible || b->text.isEmpty())
                 return;
-            QRect bar = track;
-            if (horizontal) {
-                const int len = std::max(track.height(), int(std::lround(track.width() * done)));
-                const bool fromRight = b->invertedAppearance != (b->direction == Qt::RightToLeft);
-                bar.setWidth(std::min(len, track.width()));
-                if (fromRight)
-                    bar.moveRight(track.right());
+            const Colors c = Colors::from(opt->palette);
+            const QRect r = b->rect;
+            const QRect fill = b->minimum == b->maximum ? QRect() : progressFill(b);
+            const auto label = [&](const QColor& color, const QRegion& clip) {
+                p->save();
+                p->setClipRegion(clip);
+                p->translate(QRectF(r).center());
+                p->rotate(b->bottomToTop ? -90 : 90);
+                p->setPen(color);
+                p->drawText(QRectF(-r.height() / 2.0, -r.width() / 2.0, r.height(), r.width()),
+                            Qt::AlignCenter | Qt::TextSingleLine, b->text);
+                p->restore();
+            };
+            const bool enabled = on(opt, State_Enabled);
+            label(enabled ? c.fg : c.muted, QRegion(r).subtracted(QRegion(fill)));
+            if (!fill.isEmpty())
+                label(enabled ? c.onAccent : c.bg, QRegion(fill));
+            return;
+        }
+        break;
+
+    case CE_MenuItem:
+        if (const auto* mi = qstyleoption_cast<const QStyleOptionMenuItem*>(opt)) {
+            const Colors c = Colors::from(opt->palette);
+            const QRect r = mi->rect;
+            const Qt::LayoutDirection dir = mi->direction;
+            const bool enabled = on(opt, State_Enabled);
+            const bool selected = enabled && on(opt, State_Selected);
+
+            if (mi->menuItemType == QStyleOptionMenuItem::EmptyArea)
+                return;
+            if (mi->menuItemType == QStyleOptionMenuItem::Separator) {
+                if (mi->text.isEmpty()) {
+                    p->fillRect(QRect(r.left() + kMenuPad, r.center().y(), r.width() - 2 * kMenuPad, 1),
+                                wash(c.fg, 0.10));
+                } else {
+                    // A section's title.
+                    p->save();
+                    p->setFont(titleFont(w));
+                    p->setPen(c.muted);
+                    p->drawText(visualRect(dir, r, r.adjusted(kMenuPad, 0, -kMenuPad, 0)),
+                                Qt::AlignVCenter | Qt::TextSingleLine | visualAlignment(dir, Qt::AlignLeft),
+                                mi->text);
+                    p->restore();
+                }
+                return;
+            }
+
+            // The row under the pointer or the keys, as the app's dropdown
+            // shows it.
+            if (selected)
+                roundedSpan(p, r, radiusFor(r, 6), true, true, wash(c.accent, 0.16));
+            const QColor ink = !enabled ? c.muted : selected ? c.accent : c.fg;
+            int x = r.left() + kMenuPad;
+            const int right = r.right() + 1 - kMenuPad;
+
+            if (mi->menuHasCheckableItems) {
+                if (mi->checkType != QStyleOptionMenuItem::NotCheckable) {
+                    QStyleOptionButton box;
+                    box.QStyleOption::operator=(*mi);
+                    box.rect = visualRect(dir, r,
+                                          QRect(x, r.top() + (r.height() - kMenuCheck) / 2, kMenuCheck,
+                                                kMenuCheck));
+                    box.state = (mi->state & State_Enabled) | (mi->checked ? State_On : State_Off);
+                    drawPrimitive(mi->checkType == QStyleOptionMenuItem::Exclusive ? PE_IndicatorRadioButton
+                                                                                   : PE_IndicatorCheckBox,
+                                  &box, p, w);
+                }
+                x += kMenuCheck + 8;
+            }
+
+            if (mi->maxIconWidth > 0) {
+                if (!mi->icon.isNull()) {
+                    const int s = pixelMetric(PM_SmallIconSize, opt, w);
+                    const QIcon::Mode mode = !enabled ? QIcon::Disabled
+                                             : selected ? QIcon::Active
+                                                        : QIcon::Normal;
+                    const QPixmap pm = mi->icon.pixmap(QSize(s, s), p->device()->devicePixelRatioF(), mode,
+                                                       mi->checked ? QIcon::On : QIcon::Off);
+                    const QRect slot(x, r.top(), mi->maxIconWidth, r.height());
+                    p->drawPixmap(visualRect(dir, r, alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(s, s), slot)),
+                                  pm);
+                }
+                x += mi->maxIconWidth + 6;
+            }
+
+            QString label = mi->text;
+            QString keys;
+            if (const int tab = label.indexOf(QLatin1Char('\t')); tab >= 0) {
+                keys = label.mid(tab + 1);
+                label = label.left(tab);
+            }
+            const bool sub = mi->menuItemType == QStyleOptionMenuItem::SubMenu;
+            int textRight = right - (sub ? kMenuArrow : 0);
+            int flags = Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextShowMnemonic | Qt::TextDontClip;
+            if (!styleHint(SH_UnderlineShortcut, mi, w))
+                flags |= Qt::TextHideMnemonic;
+            QFont font = mi->font;
+            if (mi->menuItemType == QStyleOptionMenuItem::DefaultItem)
+                font.setBold(true);
+            p->save();
+            p->setFont(font);
+            if (!keys.isEmpty()) {
+                const int width = std::max(mi->reservedShortcutWidth, QFontMetrics(font).horizontalAdvance(keys));
+                const QRect at(textRight - width, r.top(), width, r.height());
+                p->setPen(selected ? c.accent : c.muted);
+                p->drawText(visualRect(dir, r, at), flags | visualAlignment(dir, Qt::AlignRight), keys);
+                textRight = at.left() - kMenuKeysGap;
+            }
+            p->setPen(ink);
+            p->drawText(visualRect(dir, r, QRect(x, r.top(), textRight - x, r.height())),
+                        flags | visualAlignment(dir, Qt::AlignLeft), label);
+            p->restore();
+            if (sub)
+                chevron(p, visualRect(dir, r, QRect(right - kMenuArrow, r.top(), kMenuArrow, r.height())),
+                        dir == Qt::RightToLeft ? Qt::LeftArrow : Qt::RightArrow, ink);
+            return;
+        }
+        break;
+
+    case CE_MenuEmptyArea:
+    case CE_MenuBarEmptyArea:
+    case CE_ToolBar:
+        return;
+
+    case CE_HeaderEmptyArea: {
+        const Colors c = Colors::from(opt->palette);
+        const QRect r = opt->rect;
+        p->fillRect(r, c.base);
+        if (on(opt, State_Horizontal))
+            p->fillRect(QRect(r.left(), r.bottom(), r.width(), 1), wash(c.fg, 0.10));
+        else
+            p->fillRect(QRect(opt->direction == Qt::RightToLeft ? r.left() : r.right(), r.top(), 1, r.height()),
+                        wash(c.fg, 0.10));
+        return;
+    }
+
+    case CE_MenuBarItem:
+        if (const auto* mi = qstyleoption_cast<const QStyleOptionMenuItem*>(opt)) {
+            const Colors c = Colors::from(opt->palette);
+            const bool enabled = on(opt, State_Enabled);
+            const bool selected = enabled && on(opt, State_Selected);
+            const bool open = selected && on(opt, State_Sunken);
+            const QRect r = mi->rect.adjusted(1, 2, -1, -2);
+            // Pressed in while its menu is open, washed under the pointer.
+            if (open) {
+                Neu n = Neu::pressed(c, 2, c.well);
+                n.radius = radiusFor(r, 6);
+                draw(p, r, n);
+            } else if (selected) {
+                roundedSpan(p, r, radiusFor(r, 6), true, true, wash(c.fg, 0.07));
+            }
+            if (mi->text.isEmpty() && !mi->icon.isNull()) {
+                const int s = pixelMetric(PM_SmallIconSize, opt, w);
+                const QPixmap pm = mi->icon.pixmap(QSize(s, s), p->device()->devicePixelRatioF(),
+                                                   enabled ? QIcon::Normal : QIcon::Disabled);
+                p->drawPixmap(alignedRect(Qt::LeftToRight, Qt::AlignCenter, QSize(s, s), mi->rect), pm);
+                return;
+            }
+            int flags = Qt::AlignCenter | Qt::TextShowMnemonic | Qt::TextDontClip | Qt::TextSingleLine;
+            if (!styleHint(SH_UnderlineShortcut, mi, w))
+                flags |= Qt::TextHideMnemonic;
+            p->save();
+            p->setPen(!enabled ? c.muted : open ? c.accent : c.fg);
+            p->drawText(mi->rect, flags, mi->text);
+            p->restore();
+            return;
+        }
+        break;
+
+    case CE_ShapedFrame:
+        if (const auto* f = qstyleoption_cast<const QStyleOptionFrame*>(opt)) {
+            const Colors c = Colors::from(opt->palette);
+            const QRect r = f->rect;
+            switch (f->frameShape) {
+            case QFrame::NoFrame:
+                return;
+            case QFrame::HLine:
+            case QFrame::VLine: {
+                // A groove: a shadow line with a lit one beside it.
+                const bool across = f->frameShape == QFrame::HLine;
+                const QRect line = across ? QRect(r.left(), r.center().y(), r.width(), 1)
+                                          : QRect(r.center().x(), r.top(), 1, r.height());
+                p->fillRect(line, wash(c.shadowDark, c.dark ? 0.6 : 0.35));
+                p->fillRect(line.translated(across ? 0 : 1, across ? 1 : 0), c.shadowLight);
+                return;
+            }
+            case QFrame::StyledPanel:
+                // A combo box's list is framed as a menu.
+                if (w && w->inherits("QComboBoxPrivateContainer")) {
+                    drawPrimitive(PE_FrameMenu, opt, p, w);
+                    return;
+                }
+                Q_FALLTHROUGH();
+            case QFrame::Panel:
+            case QFrame::WinPanel:
+                if (on(opt, State_Sunken)) {
+                    field(p, opt, r, kFrame);
+                    return;
+                }
+                Q_FALLTHROUGH();
+            case QFrame::Box:
+                // Raised or plain: a hairline, as there is no room for a
+                // shadow inside a frame this thin.
+                ring(p, r, radiusFor(r, 6), wash(c.fg, 0.12));
+                return;
+            default:
+                break;
+            }
+        }
+        break;
+
+    case CE_HeaderSection:
+        if (const auto* h = qstyleoption_cast<const QStyleOptionHeader*>(opt)) {
+            // Flat on the list's own color; a thin rule under the row and a
+            // short one between sections. Pressed in while clicked.
+            const Colors c = Colors::from(opt->palette);
+            const QRect r = h->rect;
+            const bool across = h->orientation == Qt::Horizontal;
+            p->fillRect(r, c.base);
+            if (on(opt, State_Sunken)) {
+                Neu n = Neu::pressed(c, 2, c.base);
+                n.radius = radiusFor(r.adjusted(1, 1, -1, -1), 4);
+                draw(p, r.adjusted(1, 1, -1, -1), n);
+            } else if (on(opt, State_MouseOver) && on(opt, State_Enabled)) {
+                p->fillRect(r, wash(c.fg, 0.05));
+            }
+            const QColor rule = wash(c.fg, 0.10);
+            if (across) {
+                p->fillRect(QRect(r.left(), r.bottom(), r.width(), 1), rule);
+                const bool last = h->position == QStyleOptionHeader::End
+                                  || h->position == QStyleOptionHeader::OnlyOneSection;
+                if (!last) {
+                    const int x = h->direction == Qt::RightToLeft ? r.left() : r.right();
+                    p->fillRect(QRect(x, r.top() + r.height() / 4, 1, r.height() / 2), rule);
+                }
             } else {
-                const int len = std::max(track.width(), int(std::lround(track.height() * done)));
-                bar.setHeight(std::min(len, track.height()));
-                // Upward unless inverted, as Qt fills a vertical bar.
-                if (!b->invertedAppearance)
-                    bar.moveBottom(track.bottom());
+                const int x = h->direction == Qt::RightToLeft ? r.left() : r.right();
+                p->fillRect(QRect(x, r.top(), 1, r.height()), rule);
             }
-            roundedSpan(p, bar, radiusFor(bar, 6), true, true, color);
+            return;
+        }
+        break;
+
+    case CE_HeaderLabel:
+        if (const auto* h = qstyleoption_cast<const QStyleOptionHeader*>(opt)) {
+            // Muted, but for the column the list is sorted by, or a
+            // section that is selected.
+            const Colors c = Colors::from(opt->palette);
+            QStyleOptionHeader copy = *h;
+            const bool strong = on(opt, State_Enabled)
+                                && (on(opt, State_On) || h->sortIndicator != QStyleOptionHeader::None);
+            copy.palette.setColor(QPalette::ButtonText, strong ? c.fg : c.muted);
+            copy.palette.setColor(QPalette::WindowText, strong ? c.fg : c.muted);
+            QProxyStyle::drawControl(ce, &copy, p, w);
+            return;
+        }
+        break;
+
+    case CE_ItemViewItem:
+        // A combo box's list marks its current row as the app's dropdown
+        // does: an accent wash and accent text (PE_PanelItemViewItem).
+        if (const auto* v = qstyleoption_cast<const QStyleOptionViewItem*>(opt); v && comboList(w)) {
+            QStyleOptionViewItem copy = *v;
+            copy.palette.setColor(QPalette::HighlightedText, Colors::from(opt->palette).accent);
+            QProxyStyle::drawControl(ce, &copy, p, w);
             return;
         }
         break;
@@ -769,6 +1310,72 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
         }
         break;
 
+    case CC_ScrollBar:
+        if (const auto* sb = qstyleoption_cast<const QStyleOptionSlider*>(opt)) {
+            // A pressed-in track and a bar inside it. Under the pointer the
+            // bar darkens; held, it takes the accent. Its size never changes.
+            const Colors c = Colors::from(opt->palette);
+            const QRect track = subControlRect(cc, opt, SC_ScrollBarGroove, w).adjusted(1, 1, -1, -1);
+            const QRect handle = subControlRect(cc, opt, SC_ScrollBarSlider, w).adjusted(3, 3, -3, -3);
+            p->save();
+            if (!on(opt, State_Enabled))
+                p->setOpacity(kDisabled);
+            Neu n = Neu::pressed(c, 1, c.base);
+            n.radius = radiusFor(track);
+            draw(p, track, n);
+            if ((sb->subControls & SC_ScrollBarSlider) && sb->maximum > sb->minimum && handle.isValid()) {
+                const bool held = (sb->activeSubControls & SC_ScrollBarSlider) && on(opt, State_Sunken);
+                const bool over = (sb->activeSubControls & SC_ScrollBarSlider) && on(opt, State_MouseOver);
+                const QColor color = held ? c.accent
+                                     : over ? wash(c.fg, 0.55)
+                                     : on(opt, State_MouseOver) ? wash(c.fg, 0.42)
+                                                                : wash(c.fg, 0.30);
+                roundedSpan(p, handle, radiusFor(handle), true, true, color);
+            }
+            p->restore();
+            return;
+        }
+        break;
+
+    case CC_GroupBox:
+        if (const auto* gb = qstyleoption_cast<const QStyleOptionGroupBox*>(opt)) {
+            // A card, raised as the app's are, its title above it.
+            const Colors c = Colors::from(opt->palette);
+            const bool enabled = on(opt, State_Enabled);
+            if ((gb->subControls & SC_GroupBoxFrame) && !(gb->features & QStyleOptionFrame::Flat)) {
+                const QRect frame = subControlRect(cc, opt, SC_GroupBoxFrame, w);
+                const Face f = raisedFace(frame);
+                if (f.depth > 0) {
+                    Neu n = Neu::raised(c, f.depth);
+                    n.radius = radiusFor(f.rect, kCardRadius);
+                    draw(p, f.rect, n);
+                }
+            }
+            if ((gb->subControls & SC_GroupBoxLabel) && !gb->text.isEmpty()) {
+                const QRect label = subControlRect(cc, opt, SC_GroupBoxLabel, w);
+                // The label's rect is the title's own width.
+                int flags = Qt::AlignCenter | Qt::TextShowMnemonic | Qt::TextSingleLine | Qt::TextDontClip;
+                if (!styleHint(SH_UnderlineShortcut, opt, w))
+                    flags |= Qt::TextHideMnemonic;
+                p->save();
+                p->setFont(titleFont(w));
+                p->setPen(enabled ? c.fg : c.muted);
+                p->drawText(label, flags, gb->text);
+                p->restore();
+            }
+            if (gb->subControls & SC_GroupBoxCheckBox) {
+                QStyleOptionButton box;
+                box.QStyleOption::operator=(*gb);
+                box.rect = subControlRect(cc, opt, SC_GroupBoxCheckBox, w);
+                box.state &= ~State_MouseOver;
+                if ((gb->activeSubControls & (SC_GroupBoxCheckBox | SC_GroupBoxLabel)) && on(opt, State_MouseOver))
+                    box.state |= State_MouseOver;
+                drawPrimitive(PE_IndicatorCheckBox, &box, p, w);
+            }
+            return;
+        }
+        break;
+
     default:
         break;
     }
@@ -836,6 +1443,96 @@ QRect Style::subControlRect(ComplexControl cc, const QStyleOptionComplex* opt, S
                 return QProxyStyle::subControlRect(cc, opt, sc, w);
             }
             return visualRect(sb->direction, r, out);
+        }
+        break;
+
+    case CC_ScrollBar:
+        if (const auto* sb = qstyleoption_cast<const QStyleOptionSlider*>(opt)) {
+            // No arrow buttons: the track is the whole bar. The handle's
+            // length and place are worked out as QCommonStyle does.
+            const QRect r = sb->rect;
+            const bool across = sb->orientation == Qt::Horizontal;
+            const int full = across ? r.width() : r.height();
+            int len = full;
+            if (sb->maximum != sb->minimum) {
+                const qint64 range = qint64(sb->maximum) - sb->minimum;
+                len = int(qint64(sb->pageStep) * full / (range + sb->pageStep));
+                const int least = pixelMetric(PM_ScrollBarSliderMin, opt, w);
+                if (len < least || range > INT_MAX / 2)
+                    len = least;
+                len = std::min(len, full);
+            }
+            const int start = sliderPositionFromValue(sb->minimum, sb->maximum, sb->sliderPosition, full - len,
+                                                      sb->upsideDown);
+            const auto span = [&](int from, int length) {
+                return across ? QRect(r.x() + from, r.y(), length, r.height())
+                              : QRect(r.x(), r.y() + from, r.width(), length);
+            };
+            QRect out;
+            switch (sc) {
+            case SC_ScrollBarGroove:
+                out = r;
+                break;
+            case SC_ScrollBarSlider:
+                out = span(start, len);
+                break;
+            case SC_ScrollBarSubPage:
+                out = span(0, start);
+                break;
+            case SC_ScrollBarAddPage:
+                out = span(start + len, full - start - len);
+                break;
+            default:
+                // SubLine, AddLine, First, Last: none.
+                return {};
+            }
+            return visualRect(sb->direction, r, out);
+        }
+        break;
+
+    case CC_GroupBox:
+        if (const auto* gb = qstyleoption_cast<const QStyleOptionGroupBox*>(opt)) {
+            // The title on a row of its own, in line with the card's face;
+            // the card under it, with room for its shadows.
+            const QRect r = gb->rect;
+            const int R = room();
+            const bool checkable = gb->subControls & SC_GroupBoxCheckBox;
+            const QFontMetrics fm(titleFont(w));
+            const int ind = pixelMetric(PM_IndicatorHeight, opt, w);
+            const bool titled = !gb->text.isEmpty() || checkable;
+            const int th = titled ? std::max(fm.height(), checkable ? ind : 0) : 0;
+            const int textWidth = gb->text.isEmpty() ? 0 : fm.horizontalAdvance(gb->text) + 2;
+            const int boxWidth = checkable ? ind + (textWidth ? 6 : 0) : 0;
+            const int titleWidth = boxWidth + textWidth;
+            int x = r.left() + R + 4;
+            if (gb->textAlignment & Qt::AlignHCenter)
+                x = r.left() + (r.width() - titleWidth) / 2;
+            else if (gb->textAlignment & Qt::AlignRight)
+                x = r.right() + 1 - R - 4 - titleWidth;
+            const bool flat = gb->features & QStyleOptionFrame::Flat;
+            const QRect frame = titled ? r.adjusted(0, th + 2, 0, 0) : r;
+            QRect out;
+            switch (sc) {
+            case SC_GroupBoxCheckBox:
+                if (!checkable)
+                    return {};
+                out = QRect(x, r.top() + (th - ind) / 2, ind, ind);
+                break;
+            case SC_GroupBoxLabel:
+                out = QRect(x + boxWidth, r.top(), textWidth, th);
+                break;
+            case SC_GroupBoxFrame:
+                out = frame;
+                break;
+            case SC_GroupBoxContents:
+                // A flat box has no card: its children's own shadows are
+                // all the room they need.
+                out = flat ? frame : frame.adjusted(R, R, -R, -R);
+                break;
+            default:
+                return QProxyStyle::subControlRect(cc, opt, sc, w);
+            }
+            return visualRect(gb->direction, r, out);
         }
         break;
 
@@ -932,6 +1629,49 @@ QSize Style::sizeFromContents(ContentsType ct, const QStyleOption* opt, const QS
         return { s.width(), std::max(s.height(), 30) };
     }
 
+    case CT_MenuItem:
+        if (const auto* mi = qstyleoption_cast<const QStyleOptionMenuItem*>(opt)) {
+            if (mi->menuItemType == QStyleOptionMenuItem::Separator) {
+                if (mi->text.isEmpty())
+                    return { 2 * kMenuPad, 9 };
+                const QFontMetrics fm(titleFont(w));
+                return { fm.horizontalAdvance(mi->text) + 2 * kMenuPad, fm.height() + 10 };
+            }
+            int width = contents.width() + 2 * kMenuPad;
+            if (mi->menuHasCheckableItems)
+                width += kMenuCheck + 8;
+            if (mi->maxIconWidth > 0)
+                width += mi->maxIconWidth + 6;
+            // QMenu adds the widest shortcut's width itself.
+            if (mi->text.contains(QLatin1Char('\t')))
+                width += kMenuKeysGap;
+            if (mi->menuItemType == QStyleOptionMenuItem::SubMenu)
+                width += kMenuArrow;
+            return { width, std::max(contents.height() + 10, kMenuRow) };
+        }
+        break;
+
+    case CT_MenuBarItem: {
+        const QSize s = QProxyStyle::sizeFromContents(ct, opt, contents, w);
+        return { s.width() + 8, std::max(s.height(), kMenuRow) };
+    }
+
+    case CT_HeaderSection: {
+        const QSize s = QProxyStyle::sizeFromContents(ct, opt, contents, w);
+        return { s.width() + 8, std::max(s.height(), 26) };
+    }
+
+    case CT_ItemViewItem:
+        // A combo box's list has rows as tall as a menu's.
+        if (comboList(w)) {
+            const QSize s = QProxyStyle::sizeFromContents(ct, opt, contents, w);
+            return { s.width() + 8, std::max(s.height() + 8, kMenuRow) };
+        }
+        break;
+
+    case CT_GroupBox:
+        return { contents.width() + 2 * R + 16, contents.height() + 2 * R + 8 };
+
     default:
         break;
     }
@@ -960,6 +1700,21 @@ int Style::pixelMetric(PixelMetric pm, const QStyleOption* opt, const QWidget* w
     case PM_SliderLength:
     case PM_SliderControlThickness:
         return kHandle + 2 * reach(kHandleDepth);
+    case PM_ScrollBarExtent:
+        return kScrollBar;
+    case PM_ScrollBarSliderMin:
+        return kScrollBarMin;
+    case PM_MenuPanelWidth:
+        return 1;
+    case PM_MenuHMargin:
+    case PM_MenuVMargin:
+        return 4;
+    case PM_MenuBarPanelWidth:
+        return 0;
+    case PM_ToolTipLabelFrameWidth:
+        return 6;
+    case PM_ToolBarExtensionExtent:
+        return 22;
     case PM_TabBarTabHSpace:
         return 28;
     case PM_TabBarTabVSpace:
@@ -980,8 +1735,16 @@ int Style::styleHint(StyleHint sh, const QStyleOption* opt, const QWidget* w,
     // Scrollbars stay as they are: none that appear, grow or hide as the
     // pointer passes.
     case SH_ScrollBar_Transient:
+    // A menu longer than the screen is laid out in columns, not given
+    // arrows that scroll it while the pointer rests on them.
+    case SH_Menu_Scrollable:
+    case SH_Menu_FadeOutOnHide:
     case SH_EtchDisabledText:
         return 0;
+    case SH_Menu_SupportsSections:
+        return 1;
+    case SH_ToolTipLabel_Opacity:
+        return 255;
     default:
         break;
     }
