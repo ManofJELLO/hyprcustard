@@ -41,7 +41,9 @@ jobs:
         run: cargo test --locked -p custard-core
 
       - name: Build
-        run: cargo build --release --locked
+        run: |
+          cargo build --release --locked
+          make style
 
       - name: Stage the tarball
         run: |
@@ -50,6 +52,7 @@ jobs:
           dir="hyprcustard-$version-x86_64"
           mkdir "$dir"
           cp target/release/hyprcustard target/release/custard-watch "$dir/"
+          cp target/qtstyle/styles/libcustard-style.so "$dir/"
           cp packaging/hyprcustard.desktop LICENSE README.md "$dir/"
           cp crates/custard-gui/icons/hyprcustard.svg "$dir/"
           tar -czf "$dir.tar.gz" "$dir"

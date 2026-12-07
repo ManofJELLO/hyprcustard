@@ -114,8 +114,8 @@ struct Desk {
     /// the lines that start bars at login.
     bar_scan: Option<bar_page::BarScan>,
     toolkit_scan: Option<toolkits_page::ToolkitScan>,
-    /// Whether GTK 3 and Kvantum are installed, for the nav.
-    toolkits_found: (bool, bool),
+    /// Whether GTK 3, Kvantum and Custard are installed, for the nav.
+    toolkits_found: toolkits_page::Found,
     bar_installed: bool,
     bar_version: Option<String>,
     bar_running: bool,

@@ -10,15 +10,52 @@ QMLLINT ?= qmllint
 QML_FILES := $(shell find crates/custard-gui/qml -name '*.qml')
 
 .PHONY: all build release test check install uninstall clean shots aur-bin icons shaders local-pkg \
-	upstream-check bump
+	upstream-check bump style style-gallery
 
 all: release
 
-build:
+build: style
 	$(CARGO) build
 
-release:
+release: style
 	$(CARGO) build --release
+
+# Custard, the app's Qt 6 style: a style plugin in plain C++ against
+# qt6-base alone, built with qt6-base's own moc. Public Qt API only, so a
+# qt6-base update does not need it rebuilt. Built under target/ in a
+# styles/ folder, so QT_PLUGIN_PATH=$(STYLE_DIR) loads it without installing.
+STYLE_DIR := target/qtstyle
+STYLE_SO := $(STYLE_DIR)/styles/libcustard-style.so
+STYLE_SRC := qtstyle/plugin.cpp qtstyle/style.cpp qtstyle/neu.cpp
+STYLE_HDR := qtstyle/style.h qtstyle/neu.h qtstyle/custard.json
+CXX ?= g++
+MOC ?= $(shell pkg-config --variable=libexecdir Qt6Core)/moc
+QT_WIDGETS_FLAGS = $(shell pkg-config --cflags Qt6Widgets)
+QT_WIDGETS_LIBS = $(shell pkg-config --libs Qt6Widgets)
+STYLE_CXXFLAGS ?= -O2 -g0
+style: $(STYLE_SO)
+$(STYLE_SO): $(STYLE_SRC) $(STYLE_HDR)
+	@mkdir -p $(STYLE_DIR)/styles
+	$(MOC) $(QT_WIDGETS_FLAGS) qtstyle/style.h -o $(STYLE_DIR)/moc_style.cpp
+	$(MOC) $(QT_WIDGETS_FLAGS) qtstyle/plugin.cpp -o $(STYLE_DIR)/plugin.moc
+	$(CXX) $(CPPFLAGS) $(STYLE_CXXFLAGS) $(CXXFLAGS) -std=c++17 -fPIC -shared -fvisibility=hidden \
+		-Wall -Wextra -DQT_NO_DEBUG -I$(STYLE_DIR) -Iqtstyle $(QT_WIDGETS_FLAGS) \
+		$(STYLE_SRC) $(STYLE_DIR)/moc_style.cpp $(LDFLAGS) $(QT_WIDGETS_LIBS) -o $@
+
+# A sheet of every widget the style draws, in every state, as a PNG:
+# target/qtstyle/gallery.png (and gallery-light.png, on a light palette).
+# Offscreen; nothing is put on screen. GALLERY_PALETTE picks the palette
+# file for the first, which is otherwise yours from qt6ct.
+GALLERY_PALETTE ?=
+style-gallery: $(STYLE_SO) qtstyle/gallery.cpp qtstyle/gallery-light.conf
+	$(CXX) $(STYLE_CXXFLAGS) -std=c++17 -fPIC $(QT_WIDGETS_FLAGS) qtstyle/gallery.cpp \
+		$(QT_WIDGETS_LIBS) -o $(STYLE_DIR)/gallery
+	env -u QT_QPA_PLATFORMTHEME -u QT_STYLE_OVERRIDE QT_QPA_PLATFORM=offscreen \
+		QT_PLUGIN_PATH=$(CURDIR)/$(STYLE_DIR) $(if $(GALLERY_PALETTE),CUSTARD_QT_PALETTE=$(GALLERY_PALETTE)) \
+		$(STYLE_DIR)/gallery $(STYLE_DIR)/gallery.png
+	env -u QT_QPA_PLATFORMTHEME -u QT_STYLE_OVERRIDE QT_QPA_PLATFORM=offscreen \
+		QT_PLUGIN_PATH=$(CURDIR)/$(STYLE_DIR) CUSTARD_QT_PALETTE=$(CURDIR)/qtstyle/gallery-light.conf \
+		$(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-light.png
 
 # The engine is where the decisions live, and it needs no display to test.
 test:
@@ -37,11 +74,12 @@ check:
 # build as root leaves root-owned artifacts in target/ that the next ordinary
 # `cargo build` cannot clean. Build first, as yourself, then install.
 install:
-	@for b in $(BIN) $(WATCH); do test -x target/release/$$b || { \
-		echo "target/release/$$b is missing - run \`make release\` first"; \
+	@for b in target/release/$(BIN) target/release/$(WATCH) $(STYLE_SO); do test -f $$b || { \
+		echo "$$b is missing - run \`make release\` first"; \
 		exit 1; }; done
 	install -Dm755 target/release/$(BIN) $(DESTDIR)$(PREFIX)/bin/$(BIN)
 	install -Dm755 target/release/$(WATCH) $(DESTDIR)$(PREFIX)/bin/$(WATCH)
+	install -Dm755 $(STYLE_SO) $(DESTDIR)$(PREFIX)/lib/qt6/plugins/styles/libcustard-style.so
 	install -Dm644 packaging/$(BIN).desktop \
 		$(DESTDIR)$(PREFIX)/share/applications/$(BIN).desktop
 	install -Dm644 crates/custard-gui/icons/$(BIN).svg \
@@ -52,6 +90,7 @@ install:
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(BIN)
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(WATCH)
+	rm -f $(DESTDIR)$(PREFIX)/lib/qt6/plugins/styles/libcustard-style.so
 	rm -f $(DESTDIR)$(PREFIX)/share/applications/$(BIN).desktop
 	rm -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/$(BIN).svg
 	rm -rf $(DESTDIR)$(PREFIX)/share/licenses/$(BIN)

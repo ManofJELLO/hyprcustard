@@ -63,6 +63,10 @@ package() {
     if [ -f "$_pkgname.svg" ]; then
         install -Dm644 "$_pkgname.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$_pkgname.svg"
     fi
+    # The Custard Qt style, in releases from the one that added it.
+    if [ -f libcustard-style.so ]; then
+        install -Dm755 libcustard-style.so "$pkgdir/usr/lib/qt6/plugins/styles/libcustard-style.so"
+    fi
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

@@ -1,5 +1,6 @@
-//! The GTK and Qt page: installed GTK 3 and Kvantum themes, set from the
-//! app, with a preview of each drawn by the toolkit itself.
+//! The GTK and Qt page: installed GTK 3 and Kvantum themes, and Custard,
+//! hyprcustard's own Qt style, set from the app, with a preview of each
+//! drawn by the toolkit itself.
 //!
 //! - **GTK**: a theme is a folder in a themes folder with a
 //!   `gtk-3.0/gtk.css`. Setting one writes gsettings and each GTK
@@ -11,6 +12,10 @@
 //!   `kvantum.kvconfig`, and makes Kvantum the style in qt6ct and qt5ct.
 //!   With the Colors page's scheme, the theme becomes the one hyprcustard's
 //!   recolored copy is made from instead.
+//! - **Custard**: hyprcustard's own Qt 6 style (`qtstyle/` in the source),
+//!   installed with the app as a Qt style plugin. Setting it makes it the
+//!   style in qt6ct; it draws in the palette qt6ct gives, which the Colors
+//!   page makes the color scheme. Qt 5 cannot load it, so qt5ct is left be.
 //! - **Previews** are real widgets, drawn offscreen by a child process of
 //!   this program ([`GTK_PREVIEW_FLAG`], [`QT_PREVIEW_FLAG`]; the renderers
 //!   are the GUI's, in its `render` module), so neither
@@ -56,9 +61,27 @@ pub fn gtk_installed() -> bool {
 /// Whether Kvantum is installed for Qt 6, which is what the preview and
 /// most Qt apps today are drawn with.
 pub fn kvantum_installed() -> bool {
+    qt6_style_plugin("libkvantum.so")
+}
+
+/// Custard's key, as qt6ct's `style=` and `QStyleFactory` take it.
+pub const CUSTARD: &str = "Custard";
+
+/// Whether the Custard style is installed where Qt 6 finds style plugins.
+pub fn custard_installed() -> bool {
+    qt6_style_plugin("libcustard-style.so")
+}
+
+/// Whether a Qt 6 style plugin called `file` is in a folder Qt 6 loads
+/// style plugins from: `QT_PLUGIN_PATH`, then the distributions' own.
+fn qt6_style_plugin(file: &str) -> bool {
     if cfg!(test) {
         return false;
     }
+    qt6_plugin_dirs().iter().any(|d| d.join("styles").join(file).exists())
+}
+
+fn qt6_plugin_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::var("QT_PLUGIN_PATH")
         .unwrap_or_default()
         .split(':')
@@ -74,7 +97,7 @@ pub fn kvantum_installed() -> bool {
         ]
         .map(PathBuf::from),
     );
-    dirs.iter().any(|d| d.join("styles/libkvantum.so").exists())
+    dirs
 }
 
 /// An installed GTK 3 theme.
@@ -339,13 +362,67 @@ pub fn qt_now(config_home: &Path, desk: &Desktop) -> QtNow {
 impl QtNow {
     /// Whether Qt apps draw with Kvantum now.
     pub fn uses_kvantum(&self) -> bool {
-        let is_kv = |s: &str| s.to_ascii_lowercase().starts_with("kvantum");
+        self.uses(|s| s.to_ascii_lowercase().starts_with("kvantum"))
+    }
+
+    /// Whether Qt apps draw with Custard now.
+    pub fn uses_custard(&self) -> bool {
+        self.uses(|s| s.eq_ignore_ascii_case(CUSTARD))
+    }
+
+    /// Whether Qt 6 apps' style is one `is` accepts: `QT_STYLE_OVERRIDE`'s,
+    /// or else qt6ct's while Qt reads qt6ct's settings.
+    fn uses(&self, is: impl Fn(&str) -> bool) -> bool {
         if let Some(o) = &self.style_override {
-            return is_kv(o);
+            return is(o);
         }
         matches!(self.platform.as_deref(), Some("qt5ct" | "qt6ct"))
-            && self.styles.iter().any(|(ct, s)| ct == "qt6ct" && is_kv(s))
+            && self.styles.iter().any(|(ct, s)| ct == "qt6ct" && is(s))
     }
+}
+
+/// The palette file Custard draws in, as qt6ct is set up: qt6ct's own color
+/// scheme while it has one on, or else hyprcustard's, which the style reads
+/// itself. `None` when there is neither.
+pub fn custard_palette(config_home: &Path) -> Option<PathBuf> {
+    let ct = std::fs::read_to_string(config_home.join("qt6ct/qt6ct.conf")).unwrap_or_default();
+    let path = if ini_get(&ct, "Appearance", "custom_palette").as_deref() == Some("true") {
+        PathBuf::from(ini_get(&ct, "Appearance", "color_scheme_path")?)
+    } else {
+        toolkits::qt_palette_file(config_home)
+    };
+    path.is_file().then_some(path)
+}
+
+/// The main colors of a qt6ct color scheme: window, base, text and
+/// selection, as `#rrggbb`.
+pub fn palette_swatches(path: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let Some(active) = ini_get(&text, "ColorScheme", "active_colors") else { return Vec::new() };
+    let roles: Vec<&str> = active.split(',').map(str::trim).collect();
+    // QPalette::ColorRole: Window, Base, WindowText, Highlight.
+    [10, 9, 0, 12]
+        .iter()
+        .filter_map(|&i| roles.get(i))
+        .map(|c| {
+            let hex = c.trim_start_matches('#');
+            // #aarrggbb, as qt6ct writes them, or #rrggbb.
+            format!("#{}", if hex.len() == 8 { &hex[2..] } else { hex }).to_ascii_lowercase()
+        })
+        .collect()
+}
+
+/// Make Custard the style in qt6ct, if qt6ct is set up and has another.
+/// Returns the qt6ct config when it changed.
+pub fn use_custard(config_home: &Path, keep: usize) -> Result<Vec<String>> {
+    let conf = config_home.join("qt6ct/qt6ct.conf");
+    let Ok(text) = std::fs::read_to_string(&conf) else { return Ok(Vec::new()) };
+    if ini_get(&text, "Appearance", "style").is_some_and(|s| s.eq_ignore_ascii_case(CUSTARD)) {
+        return Ok(Vec::new());
+    }
+    paths::backup(&conf, keep)?;
+    paths::write_atomic(&conf, &ini_set(&text, "Appearance", &[("style", CUSTARD)]))?;
+    Ok(vec![paths::contract(&conf)])
 }
 
 /// Set GTK 3's theme everywhere it is read from.
@@ -426,6 +503,13 @@ pub enum Source {
         /// Its dark version.
         dark: bool,
     },
+    /// Custard, in the palette it would draw in.
+    Custard {
+        /// That palette's file; `None` for Fusion's own.
+        palette: Option<PathBuf>,
+        /// Qt's font, as qt6ct sets it; empty for Qt's own.
+        font: String,
+    },
     /// A Kvantum theme.
     Qt {
         /// Its files.
@@ -475,13 +559,26 @@ impl PreviewJob {
         }
     }
 
+    /// Custard's preview, in the palette and font qt6ct gives it.
+    pub fn custard(config_home: &Path) -> PreviewJob {
+        let font = qt6ct_font(config_home);
+        let palette = custard_palette(config_home);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        ("custard", &font, &palette).hash(&mut h);
+        // A new build of the style draws a new preview.
+        let plugins: Vec<PathBuf> =
+            qt6_plugin_dirs().iter().map(|d| d.join("styles/libcustard-style.so")).collect();
+        stamp(&plugins, &mut h);
+        stamp(&palette.iter().cloned().collect::<Vec<_>>(), &mut h);
+        PreviewJob {
+            out: preview_dir().join(format!("custard-{:016x}.png", h.finish())),
+            source: Source::Custard { palette, font },
+        }
+    }
+
     /// A Kvantum theme's preview, recolored with `recolor` when given.
     pub fn qt(config_home: &Path, base: KvantumBase, recolor: Option<Scheme>) -> PreviewJob {
-        let ct = std::fs::read_to_string(config_home.join("qt6ct/qt6ct.conf")).unwrap_or_default();
-        let font = ini_get(&ct, "Fonts", "general")
-            .map(|f| f.trim_matches('"').to_string())
-            .filter(|f| !f.starts_with('@'))
-            .unwrap_or_default();
+        let font = qt6ct_font(config_home);
         let mut h = std::collections::hash_map::DefaultHasher::new();
         ("qt", &base.name, &font).hash(&mut h);
         if let Some(s) = &recolor {
@@ -531,6 +628,14 @@ impl PreviewJob {
                     cmd.env("GDK_BACKEND", "wayland");
                 }
             }
+            Source::Custard { palette, font } => {
+                cmd.arg(QT_PREVIEW_FLAG).arg(&part).arg(CUSTARD).arg(font);
+                cmd.env("QT_QPA_PLATFORM", "offscreen");
+                // Without qt6ct, the style takes its palette from this file
+                // itself; a name that is no file leaves it Fusion's.
+                cmd.env("CUSTARD_QT_PALETTE", palette.clone().unwrap_or_default());
+                cmd.env_remove("QT_QPA_PLATFORMTHEME").env_remove("QT_STYLE_OVERRIDE");
+            }
             Source::Qt { base, recolor, font } => {
                 let home = qt_scratch(&dir, base, recolor.as_ref())?;
                 cmd.arg(QT_PREVIEW_FLAG).arg(&part).arg("kvantum").arg(font);
@@ -555,6 +660,15 @@ impl PreviewJob {
         prune(&dir);
         Ok(self.out.clone())
     }
+}
+
+/// Qt's font as qt6ct sets it, in QFont's string form; empty for Qt's own.
+fn qt6ct_font(config_home: &Path) -> String {
+    let ct = std::fs::read_to_string(config_home.join("qt6ct/qt6ct.conf")).unwrap_or_default();
+    ini_get(&ct, "Fonts", "general")
+        .map(|f| f.trim_matches('"').to_string())
+        .filter(|f| !f.starts_with('@'))
+        .unwrap_or_default()
 }
 
 /// Each file's size and time, so an edited theme gets a new preview.
@@ -847,5 +961,81 @@ mod tests {
         );
         let light = PreviewJob::gtk(&home, "Plain", None, false);
         assert_ne!(light.out, PreviewJob::gtk(&home, "Plain", None, true).out);
+    }
+    #[test]
+    fn using_custard_makes_it_qt6cts_style_and_leaves_qt5ct_be() {
+        let home = scratch();
+        assert_eq!(
+            use_custard(&home, 0).unwrap(),
+            Vec::<String>::new(),
+            "no qt6ct, nothing to set"
+        );
+        std::fs::create_dir_all(home.join("qt6ct")).unwrap();
+        std::fs::write(
+            home.join("qt6ct/qt6ct.conf"),
+            "[Appearance]
+style=kvantum-dark
+icon_theme=X
+",
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.join("qt5ct")).unwrap();
+        std::fs::write(
+            home.join("qt5ct/qt5ct.conf"),
+            "[Appearance]
+style=kvantum
+",
+        )
+        .unwrap();
+        assert_eq!(use_custard(&home, 0).unwrap().len(), 1);
+        let ct = std::fs::read_to_string(home.join("qt6ct/qt6ct.conf")).unwrap();
+        assert_eq!(ini_get(&ct, "Appearance", "style").as_deref(), Some(CUSTARD));
+        assert_eq!(ini_get(&ct, "Appearance", "icon_theme").as_deref(), Some("X"), "the rest kept");
+        let q5 = std::fs::read_to_string(home.join("qt5ct/qt5ct.conf")).unwrap();
+        assert_eq!(
+            ini_get(&q5, "Appearance", "style").as_deref(),
+            Some("kvantum"),
+            "Qt 5 cannot load it"
+        );
+        assert!(use_custard(&home, 0).unwrap().is_empty(), "already set: nothing written");
+
+        let desk = Desktop { qt_platform: Some("qt6ct".into()), ..Default::default() };
+        let now = qt_now(&home, &desk);
+        assert!(now.uses_custard() && !now.uses_kvantum());
+        let overridden = QtNow { style_override: Some("Fusion".into()), ..now.clone() };
+        assert!(!overridden.uses_custard());
+        let by_env = QtNow { style_override: Some("custard".into()), ..now.clone() };
+        assert!(by_env.uses_custard(), "the key is case-insensitive, as Qt's is");
+        assert!(!QtNow { platform: None, ..now }.uses_custard(), "qt6ct's settings unread");
+    }
+
+    #[test]
+    fn custard_draws_in_qt6cts_scheme_or_else_hyprcustards() {
+        let home = scratch();
+        std::fs::create_dir_all(home.join("qt6ct/colors")).unwrap();
+        assert_eq!(custard_palette(&home), None, "no scheme anywhere");
+        let ours = toolkits::qt_palette_file(&home);
+        let scheme =
+            crate::colors::named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+        std::fs::write(&ours, toolkits::qt_palette(&scheme, 22)).unwrap();
+        assert_eq!(custard_palette(&home).as_deref(), Some(ours.as_path()));
+
+        let other = home.join("qt6ct/colors/darker.conf");
+        std::fs::write(&other, "[ColorScheme]\nactive_colors=#ff111111, #ff222222, #ff333333, #ff444444, #ff555555, #ff666666, #ff777777, #ff888888, #ff999999, #ffaaaaaa, #ffbbbbbb, #ffcccccc, #ffdddddd\n").unwrap();
+        let conf =
+            format!("[Appearance]\ncolor_scheme_path={}\ncustom_palette=true\n", other.display());
+        std::fs::write(home.join("qt6ct/qt6ct.conf"), &conf).unwrap();
+        assert_eq!(custard_palette(&home).as_deref(), Some(other.as_path()), "qt6ct's own wins");
+        // Window, Base, WindowText, Highlight.
+        assert_eq!(palette_swatches(&other), ["#bbbbbb", "#aaaaaa", "#111111", "#dddddd"]);
+        std::fs::write(home.join("qt6ct/qt6ct.conf"), conf.replace("=true", "=false")).unwrap();
+        assert_eq!(custard_palette(&home).as_deref(), Some(ours.as_path()), "qt6ct's is off");
+        assert_eq!(palette_swatches(&ours).len(), 4);
+
+        let a = PreviewJob::custard(&home);
+        std::fs::write(home.join("qt6ct/qt6ct.conf"), &conf).unwrap();
+        let b = PreviewJob::custard(&home);
+        assert_ne!(a.out, b.out, "another palette, another preview");
+        assert!(matches!(b.source, Source::Custard { palette: Some(ref p), .. } if *p == other));
     }
 }

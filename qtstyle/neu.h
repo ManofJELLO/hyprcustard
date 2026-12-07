@@ -1,0 +1,77 @@
+// The Custard Qt style's shading: the same raised and pressed-in shapes as
+// the hyprcustard app, whose shaders/neu.frag this is a port of, drawn with
+// QPainter into cached images.
+#pragma once
+
+#include <QColor>
+#include <QRect>
+
+class QPainter;
+class QPalette;
+
+namespace custard {
+
+// The colors the style draws with, worked out from a palette the way the
+// app's Theme.qml works its own out, so the two look alike.
+struct Colors {
+    bool dark = true;
+    QColor bg; // QPalette::Window
+    QColor fg; // QPalette::WindowText
+    QColor base; // QPalette::Base: what text is entered on
+    QColor muted;
+    QColor accent;
+    QColor onAccent;
+    QColor well; // the floor of a pressed-in shape
+    QColor shadowDark;
+    QColor shadowLight;
+    QColor innerDark;
+    QColor innerLight;
+
+    static Colors from(const QPalette& palette);
+};
+
+qreal luma(const QColor& c);
+// `amount` of `a` against `b`: 0 is all `b`, 1 is all `a`. Opaque.
+QColor mix(const QColor& a, const QColor& b, qreal amount);
+// Toward white (positive) or black (negative).
+QColor shade(const QColor& c, qreal amount);
+// `c` with alpha `alpha`.
+QColor wash(const QColor& c, qreal alpha);
+
+// One shape.
+struct Neu {
+    qreal radius = 8;
+    // How far a raised shape stands out, or a pressed one goes in.
+    qreal depth = 2;
+    bool sunk = false;
+    QColor fill;
+    QColor dark;
+    QColor light;
+    // What the shadows fall on.
+    QColor ground;
+    // Shadows' strength; above 1 reads as lifted, for hover.
+    qreal strength = 1;
+
+    // Raised, in the window's colors.
+    static Neu raised(const Colors& c, qreal depth);
+    // Pressed in, floored with `fill`.
+    static Neu pressed(const Colors& c, qreal depth, const QColor& fill);
+};
+
+// How far a raised shape's shadows reach past its face before they are
+// under half an 8-bit level: the app's Theme.shadowReach.
+int reach(qreal depth);
+
+// The deepest raised shape whose shadows fit in `room` pixels, at most
+// `wanted`. 0 when none does.
+qreal depthFor(int room, qreal wanted);
+
+// Draw a shape whose face is `face`. A raised shape's shadows fall up to
+// reach(depth) outside it, so the face must be inset by that much from
+// anything that clips.
+void draw(QPainter* p, const QRect& face, const Neu& n);
+
+// A one-pixel hairline just inside `face`, for keyboard focus.
+void ring(QPainter* p, const QRect& face, qreal radius, const QColor& color);
+
+} // namespace custard

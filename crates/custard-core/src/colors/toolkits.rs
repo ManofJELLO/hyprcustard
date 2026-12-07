@@ -324,6 +324,12 @@ pub fn gtk_follow(config_home: &Path, dark: bool) -> Option<String> {
 // Qt: qt5ct and qt6ct
 // ---------------------------------------------------------------------------
 
+/// The color scheme the Colors page writes for qt6ct, which the Custard
+/// style also reads itself when qt6ct is not the platform theme.
+pub fn qt_palette_file(config_home: &Path) -> PathBuf {
+    config_home.join("qt6ct/colors/hyprcustard.conf")
+}
+
 /// A qt5ct/qt6ct color scheme. Qt 5 has 21 palette roles; Qt 6.6 added a
 /// 22nd, the accent.
 pub fn qt_palette(s: &Scheme, roles: usize) -> String {

@@ -26,7 +26,7 @@ optdepends=('hyprland: the compositor this configures'
             'mpvpaper: video wallpapers and whole folders on the Wallpaper page'
             'quickshell: the bar on the Bar page'
             'gtk3: GTK themes and their previews on the GTK and Qt page'
-            'kvantum: Qt themes and their previews on the GTK and Qt page'
+            'kvantum: Kvantum themes on the GTK and Qt page (the Custard Qt style ships with hyprcustard and needs nothing more)'
             'kitty: a terminal for the preview window and "Run in a terminal" (foot, alacritty, ghostty, wezterm, konsole or xterm will do as well)')
 # The AUR's binary package and the local checkout's build are the same app:
 # installing one replaces the other.
@@ -52,6 +52,8 @@ build() {
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
     cargo build --release --frozen
+    # Custard, the Qt style: C++ against qt6-base, built with its moc.
+    make style
 }
 
 check() {

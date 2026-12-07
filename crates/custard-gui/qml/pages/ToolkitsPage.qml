@@ -3,9 +3,9 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import dev.hyprcustard.gui
 
-// GTK 3 and Kvantum themes, each shown first as a preview drawn by the
-// toolkit itself, offscreen, then set with one button. Only the toolkits
-// that are installed get a card.
+// GTK 3 and Kvantum themes, and Custard, hyprcustard's own Qt style, each
+// shown first as a preview drawn by the toolkit itself, offscreen, then set
+// with one button. Only what is installed gets a card.
 Item {
     id: page
 
@@ -13,6 +13,7 @@ Item {
     readonly property var found: App.state.toolkitsFound || ({})
     readonly property var gtk: page.view.gtk || ({ themes: [], pins: [] })
     readonly property var qt: page.view.qt || ({ themes: [], styles: [] })
+    readonly property var custard: page.view.custard || ({ swatches: [] })
 
     // The theme on show in each preview: picked by a click, the one in use
     // until then.
@@ -37,6 +38,11 @@ Item {
     property string qtRequest: ""
     property var gtkShown: ({ path: "", error: "", busy: false })
     property var qtShown: ({ path: "", error: "", busy: false })
+    property string custardRequest: ""
+    property var custardShown: ({ path: "", error: "", busy: false })
+    // What Custard's preview was last drawn for: its palette, and whether
+    // it is in use. A new scheme from the Colors page draws it again.
+    property string custardFor: ""
 
     Component.onCompleted: App.run("toolkits.refresh")
     onVisibleChanged: if (visible) App.run("toolkits.refresh")
@@ -47,8 +53,19 @@ Item {
             return
         if (page.gtkPick === "" && page.found.gtk && page.gtk.now)
             page.previewGtk(page.gtk.now)
-        if (page.qtPick === "" && page.found.qt && page.qtNow !== "")
+        if (page.qtPick === "" && page.found.kvantum && page.qtNow !== "")
             page.previewQt(page.qtNow)
+        var key = JSON.stringify([page.custard.palette || "", page.custard.swatches || []])
+        if (page.found.custard && key !== page.custardFor) {
+            page.custardFor = key
+            page.previewCustard()
+        }
+    }
+
+    function previewCustard() {
+        page.custardRequest = JSON.stringify({ kind: "custard", at: page.custardFor })
+        page.custardShown = { path: page.custardShown.path, error: "", busy: true }
+        App.backend.toolkitPreview(page.custardRequest)
     }
 
     function previewGtk(id) {
@@ -82,6 +99,8 @@ Item {
                 page.gtkShown = { path: path, error: error, busy: false }
             else if (request === page.qtRequest)
                 page.qtShown = { path: path, error: error, busy: false }
+            else if (request === page.custardRequest)
+                page.custardShown = { path: path, error: error, busy: false }
         }
     }
 
@@ -104,9 +123,9 @@ Item {
             EmptyState {
                 Layout.fillWidth: true
                 visible: !page.found.any
-                title: "Neither GTK 3 nor Kvantum is installed"
-                body: "This page shows when one is: GTK 3 for GTK themes (the gtk3 package), "
-                      + "Kvantum for Qt themes (the kvantum package)."
+                title: "Nothing to theme here"
+                body: "This page shows when GTK 3 (the gtk3 package), Kvantum (the kvantum package) "
+                      + "or hyprcustard's own Qt style, Custard, is installed."
             }
 
             // ---------------------------------------------------------------
@@ -206,11 +225,56 @@ Item {
             }
 
             // ---------------------------------------------------------------
-            // Qt
+            // Qt: Custard
             // ---------------------------------------------------------------
             Card {
                 Layout.fillWidth: true
-                visible: page.found.qt === true
+                visible: page.found.custard === true
+                title: "Qt apps: Custard"
+                subtitle: "hyprcustard's own Qt style: raised and pressed-in shapes like this app's, "
+                          + "drawn in your color scheme. Made the style in qt6ct. Qt 6 apps only; "
+                          + "Qt apps that are open keep their look until they restart."
+
+                Text {
+                    width: parent.width
+                    visible: page.view.scanned === true && page.custard.inUse === false
+                             && (!!page.qt.styleOverride || (page.qt.platform !== "qt6ct"
+                                                              && page.qt.platform !== "qt5ct"))
+                    text: page.qt.styleOverride
+                          ? "QT_STYLE_OVERRIDE is set to " + page.qt.styleOverride + ", which Qt follows "
+                            + "over qt6ct, so Qt apps do not draw with Custard. The Colors page can take it out."
+                          : "Qt apps are not reading qt6ct's settings (QT_QPA_PLATFORMTHEME is "
+                            + (page.qt.platform ? page.qt.platform : "not set") + "), so they will not "
+                            + "draw with Custard until it is set to qt6ct in your Hyprland environment."
+                    color: Theme.warn
+                    font.pixelSize: Theme.fontSize
+                    wrapMode: Text.WordWrap
+                }
+
+                PreviewRow {
+                    width: parent.width
+                    shown: page.custardShown
+                    theme: ({ id: "Custard", name: "Custard", swatches: page.custard.swatches || [] })
+                    inUse: page.custard.inUse === true
+                    notes: {
+                        if (!page.custard.palette)
+                            return ["In Qt's default colors: no color scheme has been applied on the "
+                                    + "Colors page yet."]
+                        if (!page.custard.ours)
+                            return ["In qt6ct's color scheme, " + page.custard.palette + ". The Colors "
+                                    + "page's Qt 6 row puts your scheme there instead."]
+                        return ["In your color scheme, from " + page.custard.palette + "."]
+                    }
+                    onUse: App.run("toolkits.useCustard")
+                }
+            }
+
+            // ---------------------------------------------------------------
+            // Qt: Kvantum
+            // ---------------------------------------------------------------
+            Card {
+                Layout.fillWidth: true
+                visible: page.found.kvantum === true
                 title: "Qt apps: Kvantum themes"
                 subtitle: "Set in Kvantum's settings, with Kvantum made the style in qt6ct and qt5ct. "
                           + "Qt apps that are open keep their look until they restart."
@@ -228,6 +292,7 @@ Item {
                 Text {
                     width: parent.width
                     visible: page.view.scanned === true && page.qt.usesKvantum === false
+                             && page.custard.inUse !== true
                     text: page.qt.styleOverride
                           ? "QT_STYLE_OVERRIDE is set to " + page.qt.styleOverride + ", which Qt follows "
                             + "over qt6ct, so Qt apps do not draw with Kvantum. The Colors page can take it out."

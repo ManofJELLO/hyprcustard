@@ -1,4 +1,5 @@
-//! The GTK and Qt page's half of the session: GTK 3 and Kvantum themes.
+//! The GTK and Qt page's half of the session: GTK 3 and Kvantum themes,
+//! and Custard, hyprcustard's own Qt style.
 //!
 //! Finding the themes reads every theme folder, so it happens when the page
 //! asks. Setting one writes at once. Previews are drawn by the GUI on a
@@ -25,17 +26,36 @@ pub(super) struct ToolkitScan {
     pub prefer_dark: bool,
     /// What Qt draws with.
     pub qt_now: tt::QtNow,
+    /// The palette Custard draws in.
+    pub custard_palette: Option<std::path::PathBuf>,
 }
 
-/// Whether GTK 3 and Kvantum are installed: `(gtk, qt)`. Read with the rest
-/// of the desk's facts, not on every state.
-pub(super) fn installed() -> (bool, bool) {
-    (tt::gtk_installed(), tt::kvantum_installed())
+/// What the page has cards for, as installed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Found {
+    pub gtk: bool,
+    pub kvantum: bool,
+    pub custard: bool,
+}
+
+/// What is installed. Read with the rest of the desk's facts, not on every
+/// state.
+pub(super) fn installed() -> Found {
+    Found {
+        gtk: tt::gtk_installed(),
+        kvantum: tt::kvantum_installed(),
+        custard: tt::custard_installed(),
+    }
 }
 
 /// The page's entry in the state's `toolkitsFound`.
-pub(super) fn found_view((gtk, qt): (bool, bool)) -> Value {
-    json!({ "gtk": gtk, "qt": qt, "any": gtk || qt })
+pub(super) fn found_view(f: Found) -> Value {
+    json!({
+        "gtk": f.gtk,
+        "kvantum": f.kvantum,
+        "custard": f.custard,
+        "any": f.gtk || f.kvantum || f.custard,
+    })
 }
 
 impl Session {
@@ -114,6 +134,43 @@ impl Session {
                 }
                 Ok(Some(msg))
             }
+            "toolkits.useCustard" => {
+                let desk = toolkits::Desktop::read(&home);
+                let changed = tt::use_custard(&home, keep)?;
+                let now = tt::qt_now(&home, &desk);
+                let mut msg =
+                    String::from("Qt apps now use Custard, from the next time each one starts");
+                if !changed.is_empty() {
+                    msg.push_str(&format!(". It is now the style in {}", changed.join(" and ")));
+                }
+                if let Some(o) =
+                    now.style_override.as_deref().filter(|o| !o.eq_ignore_ascii_case(tt::CUSTARD))
+                {
+                    msg.push_str(&format!(
+                        ". But QT_STYLE_OVERRIDE is set to {o}, which Qt follows over qt6ct: the \
+                         Colors page can take it out"
+                    ));
+                } else if !now.uses_custard() {
+                    if !now.styles.iter().any(|(ct, _)| ct == "qt6ct") {
+                        msg = "qt6ct is not set up, so there is nowhere to make Custard the \
+                               style: run qt6ct once, or set QT_STYLE_OVERRIDE=Custard in your \
+                               Hyprland environment"
+                            .into();
+                    } else {
+                        msg.push_str(&format!(
+                            ". But Qt apps are not reading qt6ct's settings (QT_QPA_PLATFORMTHEME \
+                             is {}), so they will not draw with Custard until it is set to qt6ct",
+                            now.platform.as_deref().map_or("not set".into(), |p| format!("{p:?}"))
+                        ));
+                    }
+                }
+                if tt::custard_palette(&home).is_none() {
+                    msg.push_str(
+                        ". It draws in your color scheme once one is applied on the Colors page",
+                    );
+                }
+                Ok(Some(msg))
+            }
             "toolkits.takePins" => {
                 let files = self.take_out_pins(&["gtk-theme"])?;
                 if files.is_empty() {
@@ -148,6 +205,7 @@ impl Session {
             kvantum: tt::kvantum_themes(&home, &desk),
             gtk_pins: pins::find(&sources).into_iter().filter(|p| p.key == "gtk-theme").collect(),
             qt_now: tt::qt_now(&home, &desk),
+            custard_palette: tt::custard_palette(&home),
             gtk_now: desk.gtk_theme,
             prefer_dark,
         });
@@ -186,6 +244,9 @@ impl Session {
     /// for. Drawing it is slow: see [`PreviewJob::run`].
     pub fn toolkit_preview_job(&self, payload: &Value) -> Result<PreviewJob> {
         let home = paths::apps_config_home();
+        if payload.get("kind").and_then(Value::as_str) == Some("custard") {
+            return Ok(PreviewJob::custard(&home));
+        }
         let theme = payload
             .get("theme")
             .and_then(Value::as_str)
@@ -251,6 +312,14 @@ impl Session {
                 "styleOverride": qt.style_override,
                 "styles": qt.styles.iter().map(|(ct, s)| json!({ "ct": ct, "style": s })).collect::<Vec<_>>(),
                 "scheme": self.kvantum_scheme().map(|s| s.name),
+            },
+            "custard": {
+                "inUse": qt.uses_custard(),
+                "palette": scan.custard_palette.as_deref().map(paths::contract),
+                // Whether that palette is the one the Colors page writes.
+                "ours": scan.custard_palette.as_deref()
+                    == Some(toolkits::qt_palette_file(&paths::apps_config_home()).as_path()),
+                "swatches": scan.custard_palette.as_deref().map(tt::palette_swatches).unwrap_or_default(),
             },
         })
     }

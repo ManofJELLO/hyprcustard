@@ -23,7 +23,9 @@ What you can do with it:
   following your wallpaper as it changes.
 * **Icons and cursors**: choose an icon theme and a cursor theme for every app at once.
 * **GTK and Qt themes**: preview the GTK 3 and Kvantum themes you have installed, drawn by the
-  toolkit itself, and use one with a click. A Kvantum theme can take on your color scheme.
+  toolkit itself, and use one with a click. Qt apps can also use **Custard**, hyprcustard's own Qt
+  style, which looks like this app and draws in your color scheme. A Kvantum theme can take on
+  your color scheme too.
 * **Bar**: a ready-made bar for the top or bottom of the screen, running in Quickshell, that
   follows your color scheme, with its own app launcher and power menu. Set it up, choose what
   it shows, and have it start at login.
@@ -123,7 +125,7 @@ Each of these is optional, and only matters for the page that uses it:
 | Window shaders | the HyprWindowShade plugin, which the **Plugin** page installs for you through `hyprpm` (on Arch, the `hyprpm` package) |
 | The shader preview | `grim`; `swaybg` to show your wallpaper behind it; a terminal such as kitty, foot, alacritty, ghostty, wezterm or xterm |
 | SVG icon previews | `qt6-svg` |
-| The GTK and Qt page | GTK 3 (`gtk3`) for GTK themes, Kvantum (`kvantum`) for Qt themes. The page shows only when one of them is installed. |
+| The GTK and Qt page | GTK 3 (`gtk3`) for GTK themes; for Qt, the Custard style ships with hyprcustard, and Kvantum (`kvantum`) adds its themes. Qt apps read the style through qt6ct (`qt6ct`). |
 | The Bar page | Quickshell (`quickshell` on Arch). hyprcustard does not install it for you. |
 
 Hyprland doesn't have to be running. Without it you can still edit your config and shaders,
@@ -372,8 +374,8 @@ and the scheme fills them in, keeping your transparency. **Give them back** undo
 * GTK 4 and libadwaita apps (most GNOME apps) follow the scheme.
 * GTK 3 apps need a theme that uses GTK's named colors. adw-gtk3 does, and the page offers to
   switch to it.
-* Qt apps follow it under qt6ct or qt5ct with a style such as Fusion. Under Kvantum you get a
-  recolored copy of your Kvantum theme.
+* Qt apps follow it under qt6ct or qt5ct with a style such as Custard or Fusion. Under Kvantum
+  you get a recolored copy of your Kvantum theme.
 * If `QT_STYLE_OVERRIDE` is set, it stops qt6ct's style from working. The page shows where it is
   set and can take it out (and put it back). That change takes effect after you log out and in.
 
@@ -409,9 +411,9 @@ Pick an icon theme and a cursor theme from what's installed, with a preview of e
 
 ## GTK and Qt
 
-This page shows only when GTK 3 or Kvantum is installed, with a card for each one that is.
+This page has a card for each of GTK 3, Custard and Kvantum that is installed.
 
-Click a theme to preview it. The preview is a set of real widgets drawn by GTK or Kvantum
+Click a theme to preview it. The preview is a set of real widgets drawn by GTK or Qt
 themselves, offscreen, so nothing opens on your screen. Nothing changes until you press **Use**.
 
 * **GTK 3 apps**: lists the themes in `~/.local/share/themes`, `~/.themes` and
@@ -420,6 +422,13 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
   it shows what your apps will look like. A theme with colors of its own keeps them whatever your
   color scheme is; the page says which themes follow the scheme. GTK 4 apps built on libadwaita
   take no theme, so they follow the Colors page instead.
+* **Qt apps (Custard)**: hyprcustard's own Qt 6 style, installed with it. Buttons and closed
+  combo boxes are raised, and fields, checks and held buttons are pressed in, with the same soft
+  shading as this app. It draws in the palette qt6ct gives it, which the Colors page makes your
+  color scheme, so applying a scheme recolors it. **Use** makes it the style in qt6ct. It needs
+  only `qt6-base`: no KDE Frameworks and no Kvantum. Qt 5 apps cannot load it and keep qt5ct's
+  style. Without qt6ct you can still pick it with `QT_STYLE_OVERRIDE=Custard`; it then reads
+  `~/.config/qt6ct/colors/hyprcustard.conf` itself.
 * **Qt apps (Kvantum)**: lists the themes in `~/.config/Kvantum` and `/usr/share/Kvantum`.
   **Use** sets the theme in Kvantum's settings and makes Kvantum the style in qt6ct and qt5ct.
   If you have applied a color scheme, **Recolor it with your color scheme** uses the theme's
