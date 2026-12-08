@@ -57,11 +57,13 @@ Colors Colors::from(const QPalette& pal)
     c.accent.setAlpha(255);
     c.onAccent = luma(c.accent) > 0.55 ? QColor(0x10, 0x10, 0x10) : QColor(Qt::white);
     c.well = shade(c.bg, c.dark ? -0.16 : -0.05);
-    // Theme.qml's depth colors.
-    c.shadowDark = shade(c.bg, c.dark ? -0.55 : -0.20);
-    c.shadowLight = c.dark ? wash(shade(c.bg, 0.12), 0.7) : QColor::fromRgbF(1, 1, 1, 0.85f);
-    c.innerDark = wash(shade(c.bg, c.dark ? -0.6 : -0.25), c.dark ? 0.75 : 0.5);
-    c.innerLight = c.dark ? wash(shade(c.bg, 0.12), 0.45) : QColor::fromRgbF(1, 1, 1, 0.7f);
+    // Theme.qml's depth colors, stronger: on a dark scheme a shadow has
+    // little room to be darker than the window, so the lit edge carries
+    // most of the depth.
+    c.shadowDark = shade(c.bg, c.dark ? -0.75 : -0.28);
+    c.shadowLight = c.dark ? wash(shade(c.bg, 0.22), 0.85) : QColor::fromRgbF(1, 1, 1, 0.95f);
+    c.innerDark = wash(shade(c.bg, c.dark ? -0.75 : -0.32), c.dark ? 0.9 : 0.6);
+    c.innerLight = c.dark ? wash(shade(c.bg, 0.2), 0.55) : QColor::fromRgbF(1, 1, 1, 0.8f);
     return c;
 }
 
@@ -73,6 +75,7 @@ Neu Neu::raised(const Colors& c, qreal depth)
     n.dark = c.shadowDark;
     n.light = c.shadowLight;
     n.ground = c.bg;
+    n.convex = c.dark ? 0.05 : 0.035;
     return n;
 }
 
@@ -185,6 +188,7 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
 
     const float s = float(n.strength);
     const Px fill = premul(n.fill);
+    const float convex = n.sunk ? 0.0f : float(n.convex);
     const Px dark = premul(n.dark, s);
     const Px light = premul(n.light, s);
     const Px ground = premul(n.ground);
@@ -199,7 +203,17 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
             const float px = (x + 0.5f) / fdpr - room - hx;
             const float d = box(px, py, hx, hy, r);
             Px c;
-            if (d < flat && fill.a >= 1) {
+            // The face, curved: lit toward the top left, shaded toward the
+            // bottom right.
+            Px face = fill;
+            if (convex > 0) {
+                const float t = std::clamp(-(px / std::max(hx, 1.0f) + py / std::max(hy, 1.0f)) / 2, -1.0f, 1.0f);
+                const float to = t > 0 ? 1.0f : 0.0f;
+                const float m = convex * std::abs(t);
+                face = { fill.r + (to * fill.a - fill.r) * m, fill.g + (to * fill.a - fill.g) * m,
+                         fill.b + (to * fill.a - fill.b) * m, fill.a };
+            }
+            if (d < flat && fill.a >= 1 && convex <= 0) {
                 c = fill;
             } else {
                 const float cover = std::clamp(0.5f - d * fdpr, 0.0f, 1.0f);
@@ -210,7 +224,7 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
                                             scale(dark, soft(box(px - o, py - o, hx, hy, r))));
                     // A see-through face does not show its own shadow
                     // through it.
-                    c = over(scale(fill, cover), fill.a < 1 ? scale(shadows, 1 - cover) : shadows);
+                    c = over(scale(face, cover), fill.a < 1 ? scale(shadows, 1 - cover) : shadows);
                 } else {
                     // The rim stands over the floor: its top and left edges
                     // shade it, and light comes back off its bottom and right.
@@ -253,10 +267,10 @@ void draw(QPainter* p, const QRect& face, const Neu& n)
         return;
     const int room = n.sunk ? 0 : reach(n.depth);
     const qreal dpr = p->device() ? p->device()->devicePixelRatio() : 1.0;
-    const QString key = QString::asprintf("custard-neu:%dx%d:%.2f:%.2f:%d:%08x:%08x:%08x:%08x:%.3f:%.2f",
+    const QString key = QString::asprintf("custard-neu:%dx%d:%.2f:%.2f:%d:%08x:%08x:%08x:%08x:%.3f:%.2f:%.3f",
                                           face.width(), face.height(), n.radius, n.depth, int(n.sunk),
                                           n.fill.rgba(), n.dark.rgba(), n.light.rgba(), n.ground.rgba(),
-                                          dpr, n.strength);
+                                          dpr, n.strength, n.convex);
     QPixmap pix;
     if (!QPixmapCache::find(key, &pix)) {
         pix = QPixmap::fromImage(render(face, room, n, dpr));

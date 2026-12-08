@@ -51,6 +51,9 @@ struct Neu {
     QColor ground;
     // Shadows' strength; above 1 reads as lifted, for hover.
     qreal strength = 1;
+    // A raised face's curve: how far toward white its top left corner and
+    // toward black its bottom right one go. 0 is a flat face.
+    qreal convex = 0;
 
     // Raised, in the window's colors.
     static Neu raised(const Colors& c, qreal depth);

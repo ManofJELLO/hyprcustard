@@ -40,16 +40,24 @@ namespace {
 
 // Raised controls: buttons and closed combo boxes. Their shadows need
 // reach(kDepth) pixels around the face, inside the widget.
-constexpr qreal kDepth = 2;
+constexpr qreal kDepth = 3;
+// Group boxes: cards, as deep as the app's.
+constexpr qreal kCardDepth = 4;
 // A held button sinks this deep.
-constexpr qreal kHeld = 3;
-// Text fields.
+constexpr qreal kHeld = 4;
+// Text fields; deeper while typed in.
 constexpr qreal kField = 3;
+constexpr qreal kFieldFocus = 5;
+// Small pressed-in shapes: check boxes, radio buttons, tracks.
+constexpr qreal kSmallWell = 2.5;
 // The well around a list or text area. Shallow: the area's viewport covers
 // all but the frame's width of it, and must not cut a shadow off.
 constexpr qreal kFrame = 1;
 // Hover deepens a raised control's shadows instead of moving anything.
-constexpr qreal kHover = 1.3;
+constexpr qreal kHover = 1.4;
+// Keyboard focus: lifted further still. There are no outlines: state shows
+// as depth, and as the accent on text and dots.
+constexpr qreal kFocus = 1.8;
 
 constexpr int kRadius = 8; // Theme.radiusSmall
 constexpr int kFrameWidth = 3;
@@ -58,7 +66,7 @@ constexpr int kArrowWidth = 22;
 constexpr int kSpinButton = 20;
 // The slider's handle face, and the room its shadows take around it.
 constexpr int kHandle = 16;
-constexpr qreal kHandleDepth = 2;
+constexpr qreal kHandleDepth = 3;
 
 constexpr qreal kDisabled = 0.45;
 
@@ -131,7 +139,9 @@ void button(QPainter* p, const QStyleOption* o, const QRect& r, bool sunk, bool 
         n = Neu::pressed(c, kHeld, c.well);
     } else if (f.depth > 0) {
         n = Neu::raised(c, f.depth);
-        if (hoverable && on(o, QStyle::State_MouseOver) && on(o, QStyle::State_Enabled))
+        if (keyboardFocus(o))
+            n.strength = kFocus;
+        else if (hoverable && on(o, QStyle::State_MouseOver) && on(o, QStyle::State_Enabled))
             n.strength = kHover;
     } else {
         // No room for a shadow at all: a flat face with a hairline, as the
@@ -147,8 +157,17 @@ void button(QPainter* p, const QStyleOption* o, const QRect& r, bool sunk, bool 
     n.radius = radiusFor(f.rect);
     draw(p, f.rect, n);
     p->restore();
+}
+
+// A check box's or radio button's well: deeper under the pointer, and
+// deeper still with keyboard focus.
+qreal indicatorDepth(const QStyleOption* o)
+{
     if (keyboardFocus(o))
-        ring(p, f.rect, n.radius, wash(c.accent, 0.7));
+        return kSmallWell + 1.5;
+    if (on(o, QStyle::State_MouseOver) && on(o, QStyle::State_Enabled))
+        return kSmallWell + 0.75;
+    return kSmallWell;
 }
 
 // A text field's well, floored with the Base color.
@@ -158,12 +177,11 @@ void field(QPainter* p, const QStyleOption* o, const QRect& r, qreal depth = kFi
     p->save();
     if (!on(o, QStyle::State_Enabled))
         p->setOpacity(kDisabled);
-    Neu n = Neu::pressed(c, depth, c.base);
+    const bool focus = on(o, QStyle::State_HasFocus) && on(o, QStyle::State_Enabled);
+    Neu n = Neu::pressed(c, focus ? depth + (kFieldFocus - kField) : depth, c.base);
     n.radius = radiusFor(r);
     draw(p, r, n);
     p->restore();
-    if (on(o, QStyle::State_HasFocus) && on(o, QStyle::State_Enabled))
-        ring(p, r, n.radius, wash(c.accent, 0.7));
 }
 
 // A chevron pointing `dir`, centered in `r`.
@@ -223,10 +241,10 @@ bool comboList(const QWidget* w)
     return w && w->parentWidget() && w->parentWidget()->inherits("QComboBoxPrivateContainer");
 }
 
-// The edge of a popup, as the app's dropdown has.
+// The edge of an opaque popup, where no shadow can set it apart.
 QColor popupEdge(const Colors& c)
 {
-    return wash(c.accent, 0.5);
+    return wash(c.fg, 0.14);
 }
 
 // --- popups ----------------------------------------------------------------
@@ -240,7 +258,7 @@ QColor popupEdge(const Colors& c)
 // stay square and opaque.
 
 // As the app's dropdown stands out.
-constexpr qreal kPopupDepth = 3;
+constexpr qreal kPopupDepth = 4;
 const char* const kSeeThrough = "custard-see-through";
 
 int popupShadow()
@@ -335,9 +353,19 @@ void popupPanel(QPainter* p, const QWidget* w, const QRect& r, const QColor& fil
     draw(p, popupCard(w, r), n);
 }
 
+// An opaque popup's edge. A see-through card has none: its shadow and its
+// lighter face set it apart.
 void popupRing(QPainter* p, const QWidget* w, const QRect& r, const QColor& edge)
 {
-    ring(p, popupCard(w, r), seeThrough(w) ? kRadius : 0, edge);
+    if (!seeThrough(w))
+        ring(p, popupCard(w, r), 0, edge);
+}
+
+// A popup's face: in a dark scheme a shade lighter than the window, as a
+// surface nearer the light is, since a shadow hardly shows on a dark one.
+QColor popupFace(const Colors& c)
+{
+    return c.dark ? shade(c.bg, 0.07) : c.bg;
 }
 
 // Group box titles are in the weight of the app's card titles.
@@ -803,19 +831,22 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         const Colors c = Colors::from(opt->palette);
         const QRect r = opt->rect.adjusted(1, 1, -1, -1);
         if (on(opt, State_Sunken) || on(opt, State_On)) {
-            Neu n = Neu::pressed(c, 2, c.well);
+            Neu n = Neu::pressed(c, kSmallWell, c.well);
             n.radius = radiusFor(r, 6);
             draw(p, r, n);
         } else if (on(opt, State_MouseOver) && on(opt, State_Enabled)) {
             roundedSpan(p, r, radiusFor(r, 6), true, true, wash(c.fg, 0.08));
         } else if (on(opt, State_Raised)) {
-            p->save();
-            p->setRenderHint(QPainter::Antialiasing);
-            p->setPen(wash(c.fg, 0.10));
-            p->setBrush(Qt::NoBrush);
-            const qreal rad = radiusFor(r, 6);
-            p->drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), rad, rad);
-            p->restore();
+            // Shallow, to fit a tight row; a hairline only where even that
+            // does not.
+            const Face f = raisedFace(opt->rect, 1.5);
+            if (f.depth > 0) {
+                Neu n = Neu::raised(c, f.depth);
+                n.radius = radiusFor(f.rect, 6);
+                draw(p, f.rect, n);
+            } else {
+                ring(p, r, radiusFor(r, 6), wash(c.fg, 0.10));
+            }
         }
         return;
     }
@@ -847,13 +878,14 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         break;
 
     case PE_FrameFocusRect: {
-        // Buttons, combo boxes and sliders draw their own ring; item views
-        // show the current item by its selection.
+        // Buttons, combo boxes and sliders show focus by their depth; item
+        // views show the current item by its selection. Anything else gets
+        // a faint wash, not an outline.
         if (qobject_cast<const QAbstractButton*>(w) || qobject_cast<const QAbstractItemView*>(w)
             || (w && qobject_cast<const QAbstractItemView*>(w->parentWidget())))
             return;
         const Colors c = Colors::from(opt->palette);
-        ring(p, opt->rect, 4, wash(c.accent, 0.7));
+        roundedSpan(p, opt->rect, radiusFor(opt->rect, 4), true, true, wash(c.accent, 0.14));
         return;
     }
 
@@ -863,7 +895,7 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         p->save();
         if (!on(opt, State_Enabled))
             p->setOpacity(kDisabled);
-        Neu n = Neu::pressed(c, 2, c.base);
+        Neu n = Neu::pressed(c, indicatorDepth(opt), c.base);
         n.radius = radiusFor(r, 5);
         draw(p, r, n);
         p->setRenderHint(QPainter::Antialiasing);
@@ -878,10 +910,6 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
             p->drawLine(QPointF(m.left(), m.center().y()), QPointF(m.right(), m.center().y()));
         }
         p->restore();
-        if (keyboardFocus(opt))
-            ring(p, r, n.radius, wash(c.accent, 0.7));
-        else if (on(opt, State_MouseOver) && on(opt, State_Enabled))
-            ring(p, r, n.radius, wash(c.accent, 0.35));
         return;
     }
 
@@ -893,7 +921,7 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         p->save();
         if (!on(opt, State_Enabled))
             p->setOpacity(kDisabled);
-        Neu n = Neu::pressed(c, 2, c.base);
+        Neu n = Neu::pressed(c, indicatorDepth(opt), c.base);
         n.radius = s / 2.0;
         draw(p, r, n);
         if (on(opt, State_On)) {
@@ -903,10 +931,6 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
             p->drawEllipse(QRectF(r).center(), s * 0.2, s * 0.2);
         }
         p->restore();
-        if (keyboardFocus(opt))
-            ring(p, r, n.radius, wash(c.accent, 0.7));
-        else if (on(opt, State_MouseOver) && on(opt, State_Enabled))
-            ring(p, r, n.radius, wash(c.accent, 0.35));
         return;
     }
 
@@ -979,12 +1003,7 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
     // square and no shadow falls outside it.
     case PE_PanelMenu: {
         const Colors c = Colors::from(opt->palette);
-        popupPanel(p, w, opt->rect, c.bg);
-        // A menu draws its frame clipped to its window's outer edges, which
-        // a card inside a see-through window does not reach: its edge is
-        // drawn here instead.
-        if (seeThrough(w) && qobject_cast<const QMenu*>(w))
-            popupRing(p, w, opt->rect, popupEdge(c));
+        popupPanel(p, w, opt->rect, popupFace(c));
         return;
     }
 
@@ -995,8 +1014,8 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         return;
 
     case PE_FrameWindow: {
-        // A window in a window: the window's color, edged in the accent
-        // while it is the active one.
+        // A window in a window: the window's color, with a faint edge. The
+        // active one is told by its title.
         const Colors c = Colors::from(opt->palette);
         const int fw = pixelMetric(PM_MdiSubWindowFrameWidth, opt, w);
         const QRect r = opt->rect;
@@ -1004,7 +1023,7 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         p->fillRect(QRect(r.right() + 1 - fw, r.top(), fw, r.height()), c.bg);
         p->fillRect(QRect(r.left(), r.top(), r.width(), fw), c.bg);
         p->fillRect(QRect(r.left(), r.bottom() + 1 - fw, r.width(), fw), c.bg);
-        ring(p, r, 0, on(opt, State_Active) ? popupEdge(c) : wash(c.fg, 0.15));
+        ring(p, r, 0, wash(c.fg, on(opt, State_Active) ? 0.18 : 0.10));
         return;
     }
 
@@ -1122,8 +1141,8 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
                 Neu n = Neu::pressed(c, kHeld, c.well);
                 n.radius = radiusFor(r);
                 draw(p, r, n);
-            } else if (on(opt, State_MouseOver) && on(opt, State_Enabled)) {
-                roundedSpan(p, r, radiusFor(r), true, true, wash(c.fg, 0.06));
+            } else if (keyboardFocus(opt) || (on(opt, State_MouseOver) && on(opt, State_Enabled))) {
+                roundedSpan(p, r, radiusFor(r), true, true, wash(c.fg, keyboardFocus(opt) ? 0.10 : 0.06));
             }
             return;
         }
@@ -1140,18 +1159,17 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
                                                            : c.muted;
             copy.palette.setColor(QPalette::WindowText, text);
             copy.palette.setColor(QPalette::ButtonText, text);
-            // Its focus is shown by its own ring, not a box around the text.
+            // Its focus is shown by its shape (CE_TabBarTabShape), not a box
+            // around the text.
             copy.state &= ~State_HasFocus;
             QProxyStyle::drawControl(ce, &copy, p, w);
-            if (keyboardFocus(opt))
-                ring(p, t->rect.adjusted(2, 2, -2, -2), kRadius, wash(c.accent, 0.7));
             return;
         }
         break;
 
     case CE_ProgressBarGroove: {
         const Colors c = Colors::from(opt->palette);
-        Neu n = Neu::pressed(c, 2, c.base);
+        Neu n = Neu::pressed(c, kSmallWell, c.base);
         n.radius = radiusFor(opt->rect);
         p->save();
         if (!on(opt, State_Enabled))
@@ -1334,7 +1352,7 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
         const bool open = on(opt, State_Selected);
         const bool enabled = on(opt, State_Enabled);
         if (open) {
-            Neu n = Neu::pressed(c, 2, c.well);
+            Neu n = Neu::pressed(c, kSmallWell, c.well);
             n.radius = radiusFor(r, 6);
             draw(p, r, n);
         } else if (enabled && on(opt, State_MouseOver)) {
@@ -1383,7 +1401,7 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
             const QRect r = mi->rect.adjusted(1, 2, -1, -2);
             // Pressed in while its menu is open, washed under the pointer.
             if (open) {
-                Neu n = Neu::pressed(c, 2, c.well);
+                Neu n = Neu::pressed(c, kSmallWell, c.well);
                 n.radius = radiusFor(r, 6);
                 draw(p, r, n);
             } else if (selected) {
@@ -1428,7 +1446,7 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
                 // A combo box's list is framed as a menu.
                 if (w && w->inherits("QComboBoxPrivateContainer")) {
                     if (seeThrough(w))
-                        popupPanel(p, w, r, c.bg);
+                        popupPanel(p, w, r, popupFace(c));
                     drawPrimitive(PE_FrameMenu, opt, p, w);
                     return;
                 }
@@ -1440,11 +1458,19 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
                     return;
                 }
                 Q_FALLTHROUGH();
-            case QFrame::Box:
-                // Raised or plain: a hairline, as there is no room for a
-                // shadow inside a frame this thin.
-                ring(p, r, radiusFor(r, 6), wash(c.fg, 0.12));
+            case QFrame::Box: {
+                // Raised or plain: a raised face where the frame has room
+                // for its shadows, a hairline where it does not.
+                const Face f = raisedFace(r);
+                if (f.depth > 0) {
+                    Neu n = Neu::raised(c, f.depth);
+                    n.radius = radiusFor(f.rect, 6);
+                    draw(p, f.rect, n);
+                } else {
+                    ring(p, r, radiusFor(r, 6), wash(c.fg, 0.12));
+                }
                 return;
+            }
             default:
                 break;
             }
@@ -1460,7 +1486,7 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
             const bool across = h->orientation == Qt::Horizontal;
             p->fillRect(r, c.base);
             if (on(opt, State_Sunken)) {
-                Neu n = Neu::pressed(c, 2, c.base);
+                Neu n = Neu::pressed(c, kSmallWell, c.base);
                 n.radius = radiusFor(r.adjusted(1, 1, -1, -1), 4);
                 draw(p, r.adjusted(1, 1, -1, -1), n);
             } else if (on(opt, State_MouseOver) && on(opt, State_Enabled)) {
@@ -1594,7 +1620,7 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
                             groove.width() - 2 * pad, thick)
                     : QRect(groove.center().x() - thick / 2 + 1, groove.top() + pad, thick,
                             groove.height() - 2 * pad);
-                Neu n = Neu::pressed(c, 2, c.base);
+                Neu n = Neu::pressed(c, kSmallWell, c.base);
                 n.radius = thick / 2.0;
                 draw(p, track, n);
                 // The filled part, from the minimum's end to the handle.
@@ -1656,15 +1682,15 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
                 const bool held = (s->activeSubControls & SC_SliderHandle) && on(opt, State_Sunken);
                 Neu n = Neu::raised(c, held ? 1 : kHandleDepth);
                 n.radius = kHandle / 2.0;
-                if (!held && (s->activeSubControls & SC_SliderHandle) && on(opt, State_MouseOver))
+                if (!held && keyboardFocus(opt))
+                    n.strength = kFocus;
+                else if (!held && (s->activeSubControls & SC_SliderHandle) && on(opt, State_MouseOver))
                     n.strength = kHover;
                 draw(p, face, n);
                 p->setRenderHint(QPainter::Antialiasing);
                 p->setPen(Qt::NoPen);
                 p->setBrush(on(opt, State_Enabled) ? c.accent : c.muted);
                 p->drawEllipse(QRectF(face).center(), 3, 3);
-                if (keyboardFocus(opt))
-                    ring(p, face, n.radius, wash(c.accent, 0.7));
             }
             p->restore();
             return;
@@ -1732,7 +1758,9 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
             const bool held = on(opt, State_Sunken);
             Neu n = Neu::raised(c, held ? 1 : kHandleDepth);
             n.radius = face.width() / 2.0;
-            if (!held && on(opt, State_MouseOver) && enabled)
+            if (!held && keyboardFocus(opt))
+                n.strength = kFocus;
+            else if (!held && on(opt, State_MouseOver) && enabled)
                 n.strength = kHover;
             draw(p, face, n);
 
@@ -1773,8 +1801,6 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
             p->setBrush(enabled ? c.accent : c.muted);
             p->drawEllipse(mid + QPointF(std::cos(a), -std::sin(a)) * (knob - 6), 3, 3);
             p->restore();
-            if (keyboardFocus(opt))
-                ring(p, face, face.width() / 2.0, wash(c.accent, 0.7));
             return;
         }
         break;
@@ -1813,7 +1839,7 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
                 const bool hot = (tb->activeSubControls & sc) && on(opt, State_MouseOver);
                 const bool down = (tb->activeSubControls & sc) && on(opt, State_Sunken);
                 if (down) {
-                    Neu n = Neu::pressed(c, 2, c.well);
+                    Neu n = Neu::pressed(c, kSmallWell, c.well);
                     n.radius = radiusFor(at, 4);
                     draw(p, at, n);
                 } else if (hot) {
@@ -1852,7 +1878,7 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
             const bool enabled = on(opt, State_Enabled);
             if ((gb->subControls & SC_GroupBoxFrame) && !(gb->features & QStyleOptionFrame::Flat)) {
                 const QRect frame = subControlRect(cc, opt, SC_GroupBoxFrame, w);
-                const Face f = raisedFace(frame);
+                const Face f = raisedFace(frame, kCardDepth);
                 if (f.depth > 0) {
                     Neu n = Neu::raised(c, f.depth);
                     n.radius = radiusFor(f.rect, kCardRadius);
@@ -2005,7 +2031,7 @@ QRect Style::subControlRect(ComplexControl cc, const QStyleOptionComplex* opt, S
             // The title on a row of its own, in line with the card's face;
             // the card under it, with room for its shadows.
             const QRect r = gb->rect;
-            const int R = room();
+            const int R = reach(kCardDepth);
             const bool checkable = gb->subControls & SC_GroupBoxCheckBox;
             const QFontMetrics fm(titleFont(w));
             const int ind = pixelMetric(PM_IndicatorHeight, opt, w);
@@ -2188,7 +2214,7 @@ QSize Style::sizeFromContents(ContentsType ct, const QStyleOption* opt, const QS
         break;
 
     case CT_GroupBox:
-        return { contents.width() + 2 * R + 16, contents.height() + 2 * R + 8 };
+        return { contents.width() + 2 * reach(kCardDepth) + 16, contents.height() + 2 * reach(kCardDepth) + 8 };
 
     default:
         break;
