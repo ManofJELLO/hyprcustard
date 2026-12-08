@@ -94,6 +94,20 @@ pub struct ColorChoices {
     pub style: String,
     /// Dark surfaces rather than light.
     pub dark: bool,
+    /// Mid-tone surfaces in the primary's hue; themes from before it have
+    /// none.
+    #[serde(default)]
+    pub mid: bool,
+    /// A light background's tone; themes from before it have the default.
+    #[serde(default = "light_tone")]
+    pub light_tone: f64,
+    /// A dark background's tone; themes from before it have the default.
+    #[serde(default = "dark_tone")]
+    pub dark_tone: f64,
+    /// How muted a mid background is; themes from before it have the
+    /// default.
+    #[serde(default = "mid_muted")]
+    pub mid_muted: f64,
     /// -1 (softer) to 1 (sharper).
     pub contrast: f64,
     /// Which of a wallpaper's colors to build on.
@@ -124,6 +138,10 @@ impl ColorChoices {
             source: settings.source.clone(),
             style: settings.style.clone(),
             dark: settings.dark,
+            mid: settings.mid,
+            light_tone: settings.light_tone,
+            dark_tone: settings.dark_tone,
+            mid_muted: settings.mid_muted,
             contrast: settings.contrast,
             pick: settings.pick.clone(),
             whole_folder: settings.whole_folder,
@@ -142,6 +160,10 @@ impl ColorChoices {
             source: self.source.clone(),
             style: self.style.clone(),
             dark: self.dark,
+            mid: self.mid,
+            light_tone: self.light_tone,
+            dark_tone: self.dark_tone,
+            mid_muted: self.mid_muted,
             contrast: self.contrast,
             pick: self.pick.clone(),
             whole_folder: self.whole_folder,
@@ -368,6 +390,18 @@ fn resolve(
 
 fn one() -> f64 {
     1.0
+}
+
+fn light_tone() -> f64 {
+    crate::colors::scheme::LIGHT_TONE
+}
+
+fn dark_tone() -> f64 {
+    crate::colors::scheme::DARK_TONE
+}
+
+fn mid_muted() -> f64 {
+    crate::colors::scheme::MID_MUTED
 }
 
 fn yes() -> bool {

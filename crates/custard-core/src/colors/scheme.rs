@@ -169,11 +169,161 @@ pub struct Shaping {
     /// The wallpaper's hue families, to build base16's accents from. Empty
     /// keeps base16's own hues.
     pub hues: Vec<Hue>,
+    /// Mid-tone surfaces in the primary's hue, muted, with light text: a
+    /// dark scheme as apps see it. See [`Shade::Mid`].
+    pub mid: bool,
+    /// A light scheme's background tone, within [`LIGHT_TONES`].
+    pub light_tone: f64,
+    /// A dark scheme's background tone, within [`DARK_TONES`].
+    pub dark_tone: f64,
+    /// How muted a mid scheme's surfaces are: 0 the most color
+    /// ([`MID_MOST`]), 1 gray. It stands in for the tint there.
+    pub mid_muted: f64,
 }
 
 impl Default for Shaping {
     fn default() -> Self {
-        Self { cast: None, tint: 1.0, hues: Vec::new() }
+        Self {
+            cast: None,
+            tint: 1.0,
+            hues: Vec::new(),
+            mid: false,
+            light_tone: LIGHT_TONE,
+            dark_tone: DARK_TONE,
+            mid_muted: MID_MUTED,
+        }
+    }
+}
+
+/// How light a seed scheme's surfaces are.
+///
+/// Material's own are at the ends: light surfaces at tone 98, nearly white,
+/// and dark ones at tone 6, nearly black. Both are moved in from there:
+/// light to an off-white or light gray that shows its tint, dark far enough
+/// off black that shading and the steps between containers still show.
+/// Text and accents keep Material's tones, so their contrast holds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Shade {
+    /// Surfaces this many tones below Material's.
+    Light(f64),
+    /// The primary's hue, muted, at a middle tone: a background with color
+    /// that is still calm to look at, under light text.
+    Mid,
+    /// Surfaces this many tones above Material's.
+    Dark(f64),
+}
+
+/// Material's own background tones, light and dark, at standard contrast.
+const MATERIAL_LIGHT: f64 = 98.0;
+const MATERIAL_DARK: f64 = 6.0;
+/// A light scheme's background tone: off-white turning light gray. Lower
+/// than [`LIGHT_TONES`]' start and primary text would fall under 4.5:1.
+pub const LIGHT_TONE: f64 = 90.0;
+/// The range the light background's tone can be set in.
+pub const LIGHT_TONES: (f64, f64) = (87.0, 98.0);
+/// A dark scheme's background tone, off black.
+pub const DARK_TONE: f64 = 11.0;
+/// The range the dark background's tone can be set in.
+pub const DARK_TONES: (f64, f64) = (2.0, 20.0);
+/// A mid scheme's background tone.
+const MID_TONE: f64 = 30.0;
+/// How muted a mid scheme's surfaces are by default, 0 to 1.
+pub const MID_MUTED: f64 = 0.5;
+/// The most chroma a mid scheme's surfaces take, at no muting.
+const MID_MOST: f64 = 32.0;
+/// The tone a mid scheme's colored containers go down to, so they stand
+/// apart from its surfaces rather than matching them.
+const MID_CONTAINER: i32 = 18;
+
+/// The background roles and containers, from the neutral palette.
+const SURFACES: &[&str] = &[
+    "background",
+    "surface",
+    "surface_dim",
+    "surface_bright",
+    "surface_container_lowest",
+    "surface_container_low",
+    "surface_container",
+    "surface_container_high",
+    "surface_container_highest",
+];
+/// The roles from the neutral variant palette.
+const VARIANTS: &[&str] = &["surface_variant", "on_surface_variant", "outline", "outline_variant"];
+/// The colored containers.
+const CONTAINERS: &[&str] =
+    &["primary_container", "secondary_container", "tertiary_container", "error_container"];
+
+impl Shade {
+    /// A surface's tone, from Material's.
+    fn surface(self, t: f64) -> f64 {
+        match self {
+            Shade::Light(drop) => t - drop,
+            Shade::Dark(lift) => t + lift,
+            // Material's dark ladder (4 to 24) spread a little tighter
+            // above the mid background.
+            Shade::Mid => MID_TONE + (t - 6.0) * 0.9,
+        }
+    }
+
+    /// A neutral variant role's tone, from Material's: the pale ones move
+    /// with the surfaces, the text-like ones stay where they read.
+    fn variant(self, t: f64) -> f64 {
+        match self {
+            Shade::Light(drop) if t > 60.0 => t - drop,
+            Shade::Dark(lift) if t < 50.0 => t + lift,
+            Shade::Mid if t < 50.0 => t + 18.0,
+            Shade::Mid => t + (100.0 - t) * 0.3,
+            _ => t,
+        }
+    }
+
+    /// base16's eight grays, background first.
+    fn grays(self) -> [i32; 8] {
+        let at = |t: f64| t.round().clamp(0.0, 100.0) as i32;
+        match self {
+            Shade::Light(drop) => {
+                [at(98.0 - drop), at(94.0 - drop), at(87.0 - drop), 50, 30, 10, 6, 0]
+            }
+            Shade::Mid => [30, 35, 44, 62, 82, 92, 96, 99],
+            // Comments (base03) keep their distance from a lifted background.
+            Shade::Dark(lift) => {
+                let comment = (50.0 + lift).clamp(50.0, 60.0);
+                [at(6.0 + lift), at(12.0 + lift), at(22.0 + lift), at(comment), 80, 90, 95, 99]
+            }
+        }
+    }
+}
+
+fn tone_of(hex_color: &str) -> f64 {
+    parse(hex_color).map(|c| Hct::new(c).get_tone()).unwrap_or(0.0)
+}
+
+/// Move a scheme's surfaces to `shade`'s tones (see [`Shade`]).
+fn reshade(roles: &mut BTreeMap<String, String>, s: &DynamicScheme, shade: Shade) {
+    let at = |p: &TonalPalette, t: f64| hex(p.tone(t.round().clamp(0.0, 100.0) as i32));
+    for name in SURFACES {
+        let t = shade.surface(tone_of(&roles[*name]));
+        roles.insert(name.to_string(), at(&s.neutral_palette, t));
+    }
+    for name in VARIANTS {
+        let t = shade.variant(tone_of(&roles[*name]));
+        roles.insert(name.to_string(), at(&s.neutral_variant_palette, t));
+    }
+    for name in CONTAINERS {
+        let p = match *name {
+            "primary_container" => &s.primary_palette,
+            "secondary_container" => &s.secondary_palette,
+            "tertiary_container" => &s.tertiary_palette,
+            _ => &s.error_palette,
+        };
+        let t = match shade {
+            // Material's light containers (tone 90) would vanish into the
+            // lowered surfaces.
+            Shade::Light(drop) => tone_of(&roles[*name]) - drop,
+            Shade::Mid => f64::from(MID_CONTAINER),
+            Shade::Dark(_) => continue,
+        };
+        roles.insert(name.to_string(), at(p, t));
     }
 }
 
@@ -225,6 +375,17 @@ pub fn from_seed_with(
     contrast: f64,
     with: &Shaping,
 ) -> Scheme {
+    let level =
+        |t: f64, (lo, hi): (f64, f64), or: f64| if t.is_finite() { t.clamp(lo, hi) } else { or };
+    let shade = match (with.mid, dark) {
+        (true, _) => Shade::Mid,
+        (false, true) => Shade::Dark(level(with.dark_tone, DARK_TONES, DARK_TONE) - MATERIAL_DARK),
+        (false, false) => {
+            Shade::Light(MATERIAL_LIGHT - level(with.light_tone, LIGHT_TONES, LIGHT_TONE))
+        }
+    };
+    // Mid is built as a dark scheme: light text and accents.
+    let dark = dark || with.mid;
     let mut s =
         DynamicScheme::by_variant(seed, &variant(style), dark, Some(contrast.clamp(-1.0, 1.0)));
     let (cast, tint) = (with.cast, with.tint);
@@ -247,17 +408,27 @@ pub fn from_seed_with(
     if let Some(f) = three.get(2) {
         s.tertiary_palette = TonalPalette::of(f.hue, s.tertiary_palette.chroma());
     }
+    // Mid surfaces take the primary's hue, muted, whatever the cast: the
+    // color of the background is the point of it.
+    if shade == Shade::Mid {
+        let muted = level(with.mid_muted, (0.0, 1.0), MID_MUTED);
+        let chroma = (1.0 - muted) * MID_MOST;
+        let hue = s.primary_palette.hue();
+        s.neutral_palette = TonalPalette::of(hue, chroma);
+        s.neutral_variant_palette = TonalPalette::of(hue, (chroma * 1.25).min(MID_MOST));
+    }
     let mut roles = BTreeMap::new();
     for name in ROLES {
         let rgb = if *name == "source_color" { seed } else { role_of(&s, name) };
         roles.insert(name.to_string(), hex(rgb));
     }
+    reshade(&mut roles, &s, shade);
     Scheme {
         name: name.to_string(),
         dark,
         source: hex(seed),
         roles,
-        base16: base16_from_material(&s, seed, style, dark, &three),
+        base16: base16_from_material(&s, seed, style, shade, &three),
     }
 }
 
@@ -377,12 +548,12 @@ fn base16_from_material(
     s: &DynamicScheme,
     seed: Rgb,
     style: &str,
-    dark: bool,
+    shade: Shade,
     hues: &[Hue],
 ) -> Vec<String> {
-    let grays: [i32; 8] =
-        if dark { [6, 12, 22, 50, 80, 90, 95, 99] } else { [98, 94, 87, 50, 30, 10, 6, 0] };
-    let mut out: Vec<String> = grays.iter().map(|t| hex(s.neutral_palette.tone(*t))).collect();
+    let dark = !matches!(shade, Shade::Light(_));
+    let mut out: Vec<String> =
+        shade.grays().iter().map(|t| hex(s.neutral_palette.tone(*t))).collect();
     let strength = accent_strength(style, seed);
     let accents = if hues.is_empty() {
         classic_accents(seed, strength, dark)
@@ -700,7 +871,7 @@ mod tests {
         let l = from_seed("l", seed, "tonal-spot", false, 0.0);
         let lum = |s: &Scheme, r: &str| luminance(parse(s.role(r)).unwrap());
         assert!(lum(&d, "surface") < 0.1 && lum(&d, "on_surface") > 0.6);
-        assert!(lum(&l, "surface") > 0.8 && lum(&l, "on_surface") < 0.1);
+        assert!(lum(&l, "surface") > 0.7 && lum(&l, "on_surface") < 0.1);
         // base16's grays run the same way: base00 the background, base05 text.
         let b = |s: &Scheme, n| luminance(parse(s.base(n)).unwrap());
         assert!(b(&d, 0) < b(&d, 5));
@@ -711,18 +882,94 @@ mod tests {
     fn matches_matugen_for_the_same_seed() {
         // matugen 4.2: `matugen color hex 88d0ec --dry-run -j hex` (tonal
         // spot, dark). Its base16 set is not compared: matugen's keeps none
-        // of base16's hue meanings, which is why this one is built here.
+        // of base16's hue meanings, which is why this one is built here. Nor
+        // are the surfaces, which are lifted off matugen's near-black (see
+        // `Shade`).
         let s = from_seed("t", Rgb::from_u32(0x88d0ec), "tonal-spot", true, 0.0);
         for (role, want) in [
             ("primary", "#88d0ec"),
-            ("surface", "#0f1416"),
             ("on_surface", "#dee3e6"),
             ("secondary", "#b3cad5"),
             ("tertiary", "#c3c3eb"),
             ("outline", "#8a9296"),
-            ("surface_container", "#1b2023"),
         ] {
             assert_eq!(s.role(role), want, "{role}");
+        }
+    }
+
+    /// WCAG's contrast ratio.
+    fn ratio(a: &str, b: &str) -> f64 {
+        let (x, y) = (luminance(parse(a).unwrap()), luminance(parse(b).unwrap()));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn light_mid_and_dark_surfaces_sit_where_they_should() {
+        let seed = Rgb::from_u32(0xd04a9a);
+        let mid = Shaping { mid: true, ..Default::default() };
+        let l = from_seed("l", seed, "tonal-spot", false, 0.0);
+        let d = from_seed("d", seed, "tonal-spot", true, 0.0);
+        let m = from_seed_with("m", seed, "tonal-spot", false, 0.0, &mid);
+        let tone = |s: &Scheme, r: &str| tone_of(s.role(r));
+        let hct = |s: &Scheme, r: &str| Hct::new(parse(s.role(r)).unwrap());
+
+        // Light: off-white, not white, and tinted.
+        assert!((tone(&l, "background") - 90.0).abs() < 1.0, "{}", tone(&l, "background"));
+        assert!(hct(&l, "background").get_chroma() > 2.0);
+        // Dark: off black.
+        assert!((tone(&d, "background") - 11.0).abs() < 1.0, "{}", tone(&d, "background"));
+        // Mid: a muted color in the primary's hue, under light text.
+        assert!(m.dark, "mid is a dark scheme as apps see it");
+        assert!((tone(&m, "background") - 30.0).abs() < 1.0, "{}", tone(&m, "background"));
+        let bg = hct(&m, "background");
+        assert!(bg.get_chroma() >= 7.0 && bg.get_chroma() <= MID_MOST + 1.0, "{}", bg.get_chroma());
+        assert!(hue_distance(bg.get_hue(), hct(&m, "primary").get_hue()) < 15.0);
+
+        for s in [&l, &m, &d] {
+            let bg = s.role("background");
+            assert!(ratio(s.role("on_surface"), bg) >= 7.0, "{}: text", s.name);
+            assert!(ratio(s.role("primary"), bg) >= 4.5, "{}: primary", s.name);
+            // Containers are set apart from the background they sit on.
+            assert!(ratio(s.role("primary_container"), bg) > 1.2, "{}: container", s.name);
+            assert!(ratio(s.role("on_primary_container"), s.role("primary_container")) >= 4.5);
+            // The surface ladder still steps up from the background.
+            assert!(tone(s, "surface_container_highest") != tone(s, "surface_container_lowest"));
+            // base16's background is the scheme's.
+            assert!((tone_of(s.base(0)) - tone(s, "background")).abs() < 1.5, "{}", s.name);
+        }
+    }
+
+    #[test]
+    fn the_levels_move_the_background_and_text_still_reads() {
+        let seed = Rgb::from_u32(0xd04a9a);
+        let tone = |s: &Scheme| tone_of(s.role("background"));
+        let chroma = |s: &Scheme| Hct::new(parse(s.role("background")).unwrap()).get_chroma();
+        let build =
+            |dark: bool, with: Shaping| from_seed_with("x", seed, "tonal-spot", dark, 0.0, &with);
+        let mut all = Vec::new();
+        for t in [LIGHT_TONES.0, LIGHT_TONES.1] {
+            let s = build(false, Shaping { light_tone: t, ..Default::default() });
+            assert!((tone(&s) - t).abs() < 1.0, "light {t}: {}", tone(&s));
+            all.push(s);
+        }
+        for t in [DARK_TONES.0, DARK_TONES.1] {
+            let s = build(true, Shaping { dark_tone: t, ..Default::default() });
+            assert!((tone(&s) - t).abs() < 1.0, "dark {t}: {}", tone(&s));
+            all.push(s);
+        }
+        // Muted all the way is gray; not at all is the most color.
+        let gray = build(true, Shaping { mid: true, mid_muted: 1.0, ..Default::default() });
+        let bold = build(true, Shaping { mid: true, mid_muted: 0.0, ..Default::default() });
+        assert!(chroma(&gray) < 1.5 && chroma(&bold) > 20.0, "{} {}", chroma(&gray), chroma(&bold));
+        all.extend([gray, bold]);
+        // Out of range comes back into it.
+        let wild = build(false, Shaping { light_tone: 300.0, ..Default::default() });
+        assert!((tone(&wild) - LIGHT_TONES.1).abs() < 1.0);
+        for s in &all {
+            let bg = s.role("background");
+            assert!(ratio(s.role("on_surface"), bg) >= 7.0, "text on {bg}");
+            assert!(ratio(s.role("primary"), bg) >= 4.5, "primary on {bg}");
+            assert!(ratio(s.base(3), s.base(0)) >= 2.5, "comments on {bg}");
         }
     }
 
@@ -808,7 +1055,9 @@ mod tests {
             0.0,
             &Shaping { cast: Some(gray), ..Default::default() },
         );
-        assert!(chroma(parse(g.role("surface_container")).unwrap()) < 1.0);
+        // Truly gray: HCT gives even a pure gray a chroma near 1 at some tones.
+        let c = parse(g.role("surface_container")).unwrap();
+        assert!(c.red == c.green && c.green == c.blue, "{}", g.role("surface_container"));
     }
 
     #[test]

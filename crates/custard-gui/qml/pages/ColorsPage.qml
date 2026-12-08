@@ -395,11 +395,67 @@ Item {
                         }
                     }
                 }
-                Toggle {
+                FieldRow {
+                    id: shadeRow
                     visible: page.mode !== "palette"
-                    text: "Dark"
-                    checked: page.choice.dark !== false
-                    onToggled: page.set({ dark: checked })
+                    width: parent.width
+                    label: "Background"
+                    readonly property string shade: page.choice.mid === true ? "mid"
+                                                    : (page.choice.dark !== false ? "dark" : "light")
+                    hint: shadeRow.shade === "light"
+                          ? "Off-white to light gray, tinted, with dark text."
+                          : shadeRow.shade === "mid"
+                            ? "The primary color, muted, between light and dark, with light text. "
+                              + "Takes the primary's hue even when surfaces follow the wallpaper."
+                            : "Near black, tinted, with light text."
+                    Row {
+                        spacing: Theme.gapSmall
+                        Repeater {
+                            model: [
+                                { id: "light", label: "Light", dark: false, mid: false },
+                                { id: "mid", label: "Mid", dark: true, mid: true },
+                                { id: "dark", label: "Dark", dark: true, mid: false }
+                            ]
+                            PillButton {
+                                required property var modelData
+                                text: modelData.label
+                                checked: shadeRow.shade === modelData.id
+                                primary: checked
+                                onClicked: if (!checked)
+                                    page.set({ dark: modelData.dark, mid: modelData.mid })
+                            }
+                        }
+                    }
+                }
+                // How white, how black, or how muted: one slider, for the
+                // background chosen above. Each keeps its own value.
+                LabeledSlider {
+                    id: levelSlider
+                    visible: page.mode !== "palette"
+                    width: parent.width
+                    readonly property string shade: shadeRow.shade
+                    label: levelSlider.shade === "light" ? "How white (background lightness)"
+                           : levelSlider.shade === "dark" ? "How black (background lightness)"
+                           : "How muted (0 is the most color, 100 gray)"
+                    integer: true
+                    from: levelSlider.shade === "light" ? 87 : levelSlider.shade === "dark" ? 2 : 0
+                    to: levelSlider.shade === "light" ? 98 : levelSlider.shade === "dark" ? 20 : 100
+                    stepSize: 1
+                    markValue: levelSlider.shade === "light" ? 90 : levelSlider.shade === "dark" ? 11 : 50
+                    value: levelSlider.shade === "light"
+                           ? (page.choice.light_tone === undefined ? 90 : page.choice.light_tone)
+                           : levelSlider.shade === "dark"
+                             ? (page.choice.dark_tone === undefined ? 11 : page.choice.dark_tone)
+                             : Math.round((page.choice.mid_muted === undefined ? 0.5 : page.choice.mid_muted) * 100)
+                    onSettled: function (v) {
+                        var n = Math.round(v)
+                        if (levelSlider.shade === "light")
+                            page.set({ light_tone: n })
+                        else if (levelSlider.shade === "dark")
+                            page.set({ dark_tone: n })
+                        else
+                            page.set({ mid_muted: n / 100 })
+                    }
                 }
                 LabeledSlider {
                     visible: page.mode !== "palette"
@@ -412,8 +468,9 @@ Item {
                     markValue: 0
                     onSettled: function (v) { page.set({ contrast: Math.round(v * 10) / 10 }) }
                 }
+                // Mid's color is set by How muted instead.
                 LabeledSlider {
-                    visible: page.mode !== "palette"
+                    visible: page.mode !== "palette" && shadeRow.shade !== "mid"
                     width: parent.width
                     label: "Surface tint (× Material's)"
                     // Material keeps dark surfaces so faint that every style looks
@@ -521,7 +578,8 @@ Item {
             Card {
                 Layout.fillWidth: true
                 title: "Preview"
-                subtitle: page.scheme ? page.scheme.name + (page.scheme.dark ? " · dark" : " · light")
+                subtitle: page.scheme ? page.scheme.name + (page.mode !== "palette" && page.choice.mid === true ? " · mid"
+                                                    : page.scheme.dark ? " · dark" : " · light")
                                       : page.building ? "Building…"
                                       : (page.built && !page.built.ok) ? "" : "Nothing to show yet"
 

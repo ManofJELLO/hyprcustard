@@ -902,7 +902,12 @@ mod tests {
         let s = light();
         let (kv, _) = kvantum_theme(&kv, &svg, &s);
         let mid = scheme::parse(&ini_get(&kv, "GeneralColors", "mid.color").unwrap()).unwrap();
-        assert!(scheme::luminance(mid) > 0.5, "a dark gray became a light one");
+        // Light surfaces sit at tone 90, not white, so their grays are too.
+        assert!(
+            scheme::luminance(mid) > 0.4,
+            "a dark gray became a light one: {}",
+            scheme::hex(mid)
+        );
     }
 
     #[test]

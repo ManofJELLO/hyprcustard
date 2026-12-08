@@ -45,6 +45,16 @@ pub struct ColorSettings {
     /// Dark surfaces rather than light, for a wallpaper or a picked color.
     /// A named palette is whichever it is.
     pub dark: bool,
+    /// Mid-tone surfaces instead: the primary's hue, muted, between light
+    /// and dark, with light text as in a dark scheme. Implies `dark`.
+    pub mid: bool,
+    /// A light scheme's background tone, 87 (light gray) to 98 (white).
+    pub light_tone: f64,
+    /// A dark scheme's background tone, 2 (black) to 20.
+    pub dark_tone: f64,
+    /// How muted a mid scheme's surfaces are, 0 (the most color) to 1
+    /// (gray). In place of `surface_tint`, for mid.
+    pub mid_muted: f64,
     /// -1 (softer) to 1 (sharper).
     pub contrast: f64,
     /// Which of a wallpaper's colors to build on: `prominent` or `colorful`.
@@ -87,6 +97,10 @@ impl Default for ColorSettings {
             source: "scheme:gruvbox-dark".into(),
             style: "tonal-spot".into(),
             dark: true,
+            mid: false,
+            light_tone: scheme::LIGHT_TONE,
+            dark_tone: scheme::DARK_TONE,
+            mid_muted: scheme::MID_MUTED,
             contrast: 0.0,
             pick: "prominent".into(),
             monitor: String::new(),
@@ -116,6 +130,16 @@ impl ColorSettings {
             1.0
         };
         self.opacity = if self.opacity.is_finite() { self.opacity.clamp(0.3, 1.0) } else { 1.0 };
+        let level = |v: f64, (lo, hi): (f64, f64), or: f64| {
+            if v.is_finite() {
+                v.clamp(lo, hi)
+            } else {
+                or
+            }
+        };
+        self.light_tone = level(self.light_tone, scheme::LIGHT_TONES, scheme::LIGHT_TONE);
+        self.dark_tone = level(self.dark_tone, scheme::DARK_TONES, scheme::DARK_TONE);
+        self.mid_muted = level(self.mid_muted, (0.0, 1.0), scheme::MID_MUTED);
         if !scheme::STYLES.iter().any(|(id, ..)| *id == self.style) {
             self.style = "tonal-spot".into();
         }
@@ -123,6 +147,10 @@ impl ColorSettings {
             self.pick = "prominent".into();
         }
         self.min_minutes = self.min_minutes.min(240);
+        // Mid is a dark scheme as apps see it: light text on its surfaces.
+        if self.mid {
+            self.dark = true;
+        }
         if !matches!(self.start_with.as_str(), "hyprland" | "systemd") {
             self.start_with = "hyprland".into();
         }
@@ -174,7 +202,14 @@ pub fn build(settings: &ColorSettings, palettes: &[Named]) -> Result<Built> {
                 &s.style,
                 s.dark,
                 s.contrast,
-                &scheme::Shaping { tint: s.surface_tint, ..Default::default() },
+                &scheme::Shaping {
+                    tint: s.surface_tint,
+                    mid: s.mid,
+                    light_tone: s.light_tone,
+                    dark_tone: s.dark_tone,
+                    mid_muted: s.mid_muted,
+                    ..Default::default()
+                },
             ),
             candidates: Vec::new(),
             wallpaper: None,
@@ -226,6 +261,10 @@ pub fn build_from(settings: &ColorSettings, found: &wallpaper::Found) -> Result<
     let shaping = scheme::Shaping {
         cast: s.wallpaper_surfaces.then(|| extract::cast(&pixels, s.dark)),
         tint: s.surface_tint,
+        mid: s.mid,
+        light_tone: s.light_tone,
+        dark_tone: s.dark_tone,
+        mid_muted: s.mid_muted,
         // Turned with the seed, so a nudge moves the whole picture's colors.
         hues: if s.wallpaper_accents {
             extract::hues(&pixels)
