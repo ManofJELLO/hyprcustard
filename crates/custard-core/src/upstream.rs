@@ -77,6 +77,10 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     ("mic", "takes a microphone's name; the page's Microphone setting and FSC's tray cover it"),
     ("speak", "takes when to speak; the page's Speak replies setting and FSC's tray cover it"),
     ("settings", "opens hyprcustard itself, from FSC's tray"),
+    // FSC 0.11: setup for any desktop. On Hyprland the FSC page does both,
+    // in its own managed block.
+    ("autostart", "the FSC page's \"Start fscd with Hyprland\" switch does it"),
+    ("setup-keys", "the FSC page binds fsc's keys and adds the window rule itself"),
 ];
 
 /// Plugin uniforms that are not for shaders to declare.

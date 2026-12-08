@@ -132,8 +132,9 @@ impl Action {
     /// unless someone says otherwise.
     pub(crate) fn default_key(self) -> (&'static str, bool) {
         match self {
-            Action::Type => ("SUPER + A", true),
-            Action::Talk => ("SUPER + SHIFT + A", true),
+            // As FSC's own snippet and `fsc setup-keys` suggest (FSC 0.11).
+            Action::Type => ("ALT + A", true),
+            Action::Talk => ("ALT + SHIFT + A", true),
             _ => ("", false),
         }
     }
@@ -1460,7 +1461,7 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
         let on = apply("x = 1\n", &s).unwrap();
         assert!(on.starts_with("x = 1\n") && managed(&on));
         assert!(on.contains("class = \"^(dev\\\\.fsc\\\\.FishsticksAndCustard)$\""));
-        assert!(on.contains("hl.bind(\"SUPER + A\", hl.dsp.exec_cmd(\"fsc type\"))"));
+        assert!(on.contains("hl.bind(\"ALT + A\", hl.dsp.exec_cmd(\"fsc type\"))"));
         assert_eq!(apply(&on, &s).unwrap(), on, "the same settings twice are one block");
         let off = FscSettings {
             autostart: false,
@@ -1486,21 +1487,21 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
         assert_eq!(actions, Action::ALL.to_vec());
         assert_eq!(s.keys[5].key, "SUPER + M");
         assert!(!s.keys[3].enabled, "a key with no combination cannot be on");
-        assert_eq!(s.keys[0].key, "SUPER + A", "a missing action gets its default");
+        assert_eq!(s.keys[0].key, "ALT + A", "a missing action gets its default");
     }
 
     #[test]
     fn clashes_name_the_other_lines_on_a_key() {
         let config = format!(
-            "{CONFIG}hl.bind(\"super + a\", hl.dsp.exec_cmd(\"rofi -show drun\"))\n\
-             -- hl.bind(\"SUPER + A\", hl.dsp.exec_cmd(\"old\"))\n"
+            "{CONFIG}hl.bind(\"alt + a\", hl.dsp.exec_cmd(\"rofi -show drun\"))\n\
+             -- hl.bind(\"ALT + A\", hl.dsp.exec_cmd(\"old\"))\n"
         );
         let c = clashes(&FscSettings::default(), &config);
         assert_eq!(c.len(), 1, "{c:?}");
-        assert_eq!(c[0]["key"], "SUPER + A");
+        assert_eq!(c[0]["key"], "ALT + A");
         assert_eq!(
             c[0]["taken"][0],
-            "line 11: hl.bind(\"super + a\", hl.dsp.exec_cmd(\"rofi -show drun\"))"
+            "line 11: hl.bind(\"alt + a\", hl.dsp.exec_cmd(\"rofi -show drun\"))"
         );
         // The block's own binds are not clashes either.
         let (taken, s) = hand_over(CONFIG, &FscSettings::default()).unwrap();
