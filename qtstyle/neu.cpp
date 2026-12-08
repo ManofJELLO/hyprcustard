@@ -188,7 +188,11 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
 
     const float s = float(n.strength);
     const Px fill = premul(n.fill);
-    const float convex = n.sunk ? 0.0f : float(n.convex);
+    // Only a small face is curved: the curve spans the whole face, so on a
+    // frame or group box it would read as a gradient across a flat surface.
+    // It fades out between 48 and 96 pixels on the short side.
+    const float bend = std::clamp((48.0f - std::min(hx, hy)) / 24.0f, 0.0f, 1.0f);
+    const float convex = n.sunk ? 0.0f : float(n.convex) * bend;
     const Px dark = premul(n.dark, s);
     const Px light = premul(n.light, s);
     const Px ground = premul(n.ground);

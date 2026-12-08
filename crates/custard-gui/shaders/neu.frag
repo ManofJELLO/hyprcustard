@@ -73,11 +73,15 @@ void main()
         // and the light one to the top left.
         vec4 shadows = over(light * soft(box(p + o, half_, r)),
                             dark * soft(box(p - o, half_, r)));
-        // The face is curved: lighter toward the top left and darker toward
-        // the bottom right, as Custard draws it for Qt apps.
+        // A small face is curved: lighter toward the top left and darker
+        // toward the bottom right, as Custard draws it for Qt apps. The curve
+        // spans the whole face, so on a card it would read as a gradient
+        // across a flat surface: it fades out between 48 and 96 pixels on
+        // the short side.
+        float bend = convex * clamp((48.0 - min(half_.x, half_.y)) / 24.0, 0.0, 1.0);
         float t = clamp(-(p.x / max(half_.x, 1.0) + p.y / max(half_.y, 1.0)) * 0.5, -1.0, 1.0);
         vec4 face = fill;
-        face.rgb = mix(fill.rgb, vec3(t > 0.0 ? fill.a : 0.0), convex * abs(t));
+        face.rgb = mix(fill.rgb, vec3(t > 0.0 ? fill.a : 0.0), bend * abs(t));
         c = over(face * cover, shadows);
     } else {
         // The rim stands over the floor: its top and left edges shade it,
