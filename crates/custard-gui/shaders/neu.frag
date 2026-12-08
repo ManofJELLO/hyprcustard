@@ -27,6 +27,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 light;
     vec4 ground;    // the background the shadows fall on
     float convex;   // how far a raised face curves toward the light, 0 flat
+    float framed;   // 1: a pressed-in shape paints the ground around itself
 };
 
 float box(vec2 p, vec2 half_, float r)
@@ -89,6 +90,9 @@ void main()
         float shade = 1.0 - soft(box(p - o, half_, r));
         float glint = 1.0 - soft(box(p + o, half_, r));
         c = over(light * glint, over(dark * shade, fill)) * cover;
+        // Framed, the ground covers what lies outside the shape, so content
+        // scrolling in a rounded well is hidden in its corners too.
+        c += ground * ((1.0 - cover) * framed);
     }
 
     // How far this pixel moves the ground under it, in 8-bit levels. A flat

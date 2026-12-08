@@ -27,6 +27,11 @@ Item {
     // Neubrutalism only: the outline's color, for a shape that needs one
     // besides the ink. Without outlines, shadow alone sets a shape apart.
     property color edge: "transparent"
+    // Pressed in only: paint the background around the shape, inside this
+    // item's own rectangle. A well that content scrolls in is drawn over it
+    // with a clear `fill` and `framed`, which hides the content in its
+    // rounded corners.
+    property bool framed: false
 
     readonly property bool _lift: neu.ring && !neu._brutal
     // A pressed-in shape never shades more than a quarter of its own height,
@@ -59,6 +64,7 @@ Item {
         readonly property color light: neu._stronger(neu.sunk ? Theme.innerLight : Theme.shadowLight)
         readonly property color ground: Theme.bg
         readonly property real convex: neu.sunk ? 0 : Theme.convex
+        readonly property real framed: neu.sunk && neu.framed ? 1 : 0
 
         fragmentShader: "qrc:/qt/qml/dev/hyprcustard/gui/shaders/neu.frag.qsb"
     }

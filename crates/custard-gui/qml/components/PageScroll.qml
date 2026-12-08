@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 
 // A page's scrolling column of cards. It does not clip, so the cards'
-// shadows fade out instead of being cut off at the page's edge; the header
-// and the sidebar in Main.qml are drawn over whatever scrolls past them.
+// shadows fade out instead of being cut off at the page's edge; the well
+// the pages lie in (Main.qml) clips them under its shaded rim instead.
 ScrollView {
     id: scroll
 

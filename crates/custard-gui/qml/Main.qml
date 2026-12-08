@@ -302,8 +302,8 @@ ApplicationWindow {
     // -----------------------------------------------------------------------
     // Header
     // -----------------------------------------------------------------------
-    // Drawn over the pages, which do not clip their content so that the
-    // cards' shadows can fade out, and so a scrolled page slides under it.
+    // Drawn over the pages, which do not clip their content: the well they
+    // lie in clips them, under its rim (see "pages" below).
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 58
@@ -549,112 +549,137 @@ ApplicationWindow {
         }
 
         // --- pages ---
-        StackLayout {
+        // The pages lie in a shallow well pressed into the window, so the
+        // header and the sidebar stand around them as its rim. A page
+        // scrolls under that rim: its shaded top and left edges are where
+        // the cards go out of sight, and the well is clipped there, rounded
+        // corners included. The floor is the window's own color, so the
+        // cards on it look as they do anywhere else.
+        Item {
+            id: pageWell
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: window.currentPage
+            Layout.rightMargin: Theme.gap
+            Layout.bottomMargin: Theme.gap
+            StackLayout {
+                anchors.fill: parent
+                // The well's edge is where a scrolled page goes under.
+                clip: true
+                currentIndex: window.currentPage
 
-            Item {
-                LookPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
+                Item {
+                    LookPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    LookRulesPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    AnimationPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    ThemesPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    WallpaperPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    ColorsPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    IconsPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    ToolkitsPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    BarPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    RulesPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    ShadersPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    LayersPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    BindsPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    PreviewPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    PluginPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    FscPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    SettingsPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
                 }
             }
-            Item {
-                LookRulesPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                AnimationPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                ThemesPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                WallpaperPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                ColorsPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                IconsPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                ToolkitsPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                BarPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                RulesPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                ShadersPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                LayersPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                BindsPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                PreviewPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                PluginPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                FscPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
-            }
-            Item {
-                SettingsPage {
-                    anchors.fill: parent
-                    anchors.margins: Theme.pageMargin
-                }
+
+            // The rim, over the pages: a clear floor, so only its shading
+            // shows, and the window's color in its corners.
+            Raised {
+                anchors.fill: parent
+                sunk: true
+                framed: true
+                fill: "transparent"
+                radius: Theme.radius
+                depth: Theme.depth + 2
             }
         }
     }
