@@ -109,10 +109,24 @@ Item {
             radius: 8
             x: editor.px(editor.shown[knob.index * 2]) - width / 2
             y: editor.py(editor.shown[knob.index * 2 + 1]) - height / 2
-            color: knobArea.pressed ? Theme.accent : Theme.surfaceHi
-            border.width: 2
-            border.color: Theme.accent
+            color: "transparent"
             visible: editor.editable
+
+            // A raised knob like a slider's, with the accent dot; held, it
+            // presses in and the dot fills it.
+            Raised {
+                anchors.fill: parent
+                radius: 8
+                depth: 2
+                sunk: knobArea.pressed
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: knobArea.pressed ? 10 : 6
+                height: width
+                radius: width / 2
+                color: Theme.accent
+            }
 
             MouseArea {
                 id: knobArea

@@ -26,6 +26,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 dark;
     vec4 light;
     vec4 ground;    // the background the shadows fall on
+    float convex;   // how far a raised face curves toward the light, 0 flat
 };
 
 float box(vec2 p, vec2 half_, float r)
@@ -72,7 +73,12 @@ void main()
         // and the light one to the top left.
         vec4 shadows = over(light * soft(box(p + o, half_, r)),
                             dark * soft(box(p - o, half_, r)));
-        c = over(fill * cover, shadows);
+        // The face is curved: lighter toward the top left and darker toward
+        // the bottom right, as Custard draws it for Qt apps.
+        float t = clamp(-(p.x / max(half_.x, 1.0) + p.y / max(half_.y, 1.0)) * 0.5, -1.0, 1.0);
+        vec4 face = fill;
+        face.rgb = mix(fill.rgb, vec3(t > 0.0 ? fill.a : 0.0), convex * abs(t));
+        c = over(face * cover, shadows);
     } else {
         // The rim stands over the floor: its top and left edges shade it,
         // and light comes back off its bottom and right.

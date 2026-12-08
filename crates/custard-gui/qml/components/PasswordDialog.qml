@@ -72,6 +72,7 @@ Item {
             z: -1
             radius: parent.radius
             edge: root.retry ? Theme.error : Theme.wash(Theme.accent, 0.35)
+            fill: Theme.brutal ? Theme.surface : Theme.popupFill
         }
 
         ColumnLayout {
@@ -120,11 +121,9 @@ Item {
                 selectedTextColor: Theme.onAccent
                 font.pixelSize: Theme.fontSize
 
-                background: Rectangle {
+                background: Inset {
                     radius: Theme.radiusSmall
-                    color: Theme.bgAlt
-                    border.width: 1
-                    border.color: field.activeFocus ? Theme.accent : Theme.border
+                    ring: field.activeFocus
                 }
 
                 Keys.onReturnPressed: root.submit()

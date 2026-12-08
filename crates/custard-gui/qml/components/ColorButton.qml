@@ -16,7 +16,7 @@ Rectangle {
     radius: Theme.radiusSmall
     color: "transparent"
     border.width: 1
-    border.color: hover.hovered ? Theme.accent : Theme.border
+    border.color: hover.hovered ? Theme.wash(Theme.fg, 0.45) : Theme.border
     clip: true
 
     Grid {

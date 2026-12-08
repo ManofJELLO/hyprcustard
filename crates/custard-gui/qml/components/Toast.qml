@@ -44,6 +44,7 @@ Item {
                     z: -1
                     radius: parent.radius
                     edge: item.isError ? Theme.error : Theme.wash(Theme.accent, 0.35)
+                    fill: Theme.brutal ? Theme.surface : Theme.popupFill
                 }
 
                 Rectangle {

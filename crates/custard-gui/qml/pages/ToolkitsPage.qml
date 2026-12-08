@@ -489,7 +489,7 @@ Item {
     }
 
     // One tile per theme. The one in use is pressed in; the one previewed
-    // is outlined.
+    // stands further out (or sinks further in) and is tinted.
     component ThemeTiles: Flow {
         id: tiles
 
@@ -518,14 +518,13 @@ Item {
                     radius: Theme.radiusSmall
                     depth: Theme.depthSmall
                     sunk: tile.chosen || mouse.pressed
+                    ring: tile.shownNow
                 }
                 Rectangle {
                     anchors.fill: parent
                     radius: Theme.radiusSmall
-                    color: "transparent"
-                    border.width: 2
-                    border.color: Theme.accent
-                    visible: tile.shownNow
+                    color: Theme.wash(Theme.accent, 0.10)
+                    visible: tile.shownNow && !Theme.brutal
                 }
 
                 Column {

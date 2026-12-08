@@ -722,7 +722,7 @@ Item {
 
                         Flow {
                             width: parent.width
-                            spacing: Theme.gap
+                            spacing: Theme.tileGap
 
                             Repeater {
                                 model: group.shownFiles
@@ -735,10 +735,20 @@ Item {
                                     width: 192
                                     height: 140
                                     radius: Theme.radiusSmall
-                                    color: tileMouse.containsMouse && tile.showable ? Theme.surfaceHi : Theme.surface
-                                    border.width: tile.on.length > 0 ? 2 : 1
-                                    border.color: tile.on.length > 0 ? Theme.accent : Theme.border
+                                    color: "transparent"
                                     opacity: tile.showable ? 1 : 0.45
+
+                                    // Raised; pressed in while it is on a monitor.
+                                    Raised {
+                                        anchors.fill: parent
+                                        z: -1
+                                        radius: parent.radius
+                                        depth: Theme.depthSmall
+                                        sunk: tile.on.length > 0
+                                        fill: tile.on.length > 0 ? Theme.well
+                                              : (tileMouse.containsMouse && tile.showable ? Theme.surfaceHi : Theme.surface)
+                                        edge: tile.on.length > 0 ? Theme.accent : "transparent"
+                                    }
 
                                     Rectangle {
                                         id: frame

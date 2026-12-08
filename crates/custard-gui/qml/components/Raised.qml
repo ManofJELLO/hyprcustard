@@ -19,17 +19,22 @@ Item {
     property real radius: Theme.radius
     property real depth: neu.sunk ? Theme.depthInset : Theme.depth
     property color fill: neu.sunk ? Theme.well : (Theme.brutal ? Theme.surface : Theme.bg)
-    // A hairline in the accent, for what has the keyboard's focus.
+    // What has the keyboard's focus. It shows as depth, not as an outline: a
+    // raised shape stands further out with darker shadows, and a pressed-in
+    // one sinks further in. Neubrutalism outlines it in `ringColor`.
     property bool ring: false
     property color ringColor: Theme.accent
-    // A hairline in any color, when the shape needs one besides the ring.
+    // Neubrutalism only: the outline's color, for a shape that needs one
+    // besides the ink. Without outlines, shadow alone sets a shape apart.
     property color edge: "transparent"
 
+    readonly property bool _lift: neu.ring && !neu._brutal
     // A pressed-in shape never shades more than a quarter of its own height,
     // so a thin slider track does not go entirely dark.
     readonly property real _depth: neu.sunk
-        ? Math.min(neu.depth, Math.min(neu.width, neu.height) / 4)
-        : neu.depth
+        ? Math.min(neu.depth + (neu._lift ? 2 : 0), Math.min(neu.width, neu.height) / 4)
+        : neu.depth + (neu._lift ? 1.5 : 0)
+    readonly property real _strength: neu._lift && !neu.sunk ? 1.5 : 1
     readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? 1.1 : Theme.raisedBlur))
     // Room around a raised shape for its shadows to fade out in.
     readonly property real _room: neu.sunk ? 0 : Math.ceil(neu._depth + neu._blur * 3)
@@ -50,9 +55,10 @@ Item {
         readonly property real blur: neu._blur
         readonly property real sunk: neu.sunk ? 1 : 0
         readonly property color fill: neu.fill
-        readonly property color dark: neu.sunk ? Theme.innerDark : Theme.shadowDark
-        readonly property color light: neu.sunk ? Theme.innerLight : Theme.shadowLight
+        readonly property color dark: neu._stronger(neu.sunk ? Theme.innerDark : Theme.shadowDark)
+        readonly property color light: neu._stronger(neu.sunk ? Theme.innerLight : Theme.shadowLight)
         readonly property color ground: Theme.bg
+        readonly property real convex: neu.sunk ? 0 : Theme.convex
 
         fragmentShader: "qrc:/qt/qml/dev/hyprcustard/gui/shaders/neu.frag.qsb"
     }
@@ -64,7 +70,8 @@ Item {
         radius: neu.radius
         color: neu.fill
         border.width: 1
-        border.color: Theme.wash(Theme.fg, 0.08)
+        // No shading here to show focus with, so it is a hairline instead.
+        border.color: neu.ring ? Theme.wash(neu.ringColor, 0.7) : Theme.wash(Theme.fg, 0.08)
     }
 
     // Neubrutalism: the hard shadow, then the outlined face. An `edge` is
@@ -89,14 +96,18 @@ Item {
         border.color: neu.edge.a > 0 ? Theme.opaque(neu.edge) : Theme.ink
     }
 
+    // Neubrutalism's focus ring, outside the outline so the two do not merge.
     Rectangle {
-        visible: neu.ring || (neu.edge.a > 0 && !neu._brutal)
-        // Outside the outline, in neubrutalism, so the two do not merge.
+        visible: neu.ring && neu._brutal
         anchors.fill: parent
-        anchors.margins: neu._brutal ? -(Theme.inkWidth + 2) : 0
-        radius: neu.radius + (neu._brutal ? Theme.inkWidth + 2 : 0)
+        anchors.margins: -(Theme.inkWidth + 2)
+        radius: neu.radius + Theme.inkWidth + 2
         color: "transparent"
-        border.width: neu._brutal ? 2 : 1
-        border.color: neu.ring ? (neu._brutal ? neu.ringColor : Theme.wash(neu.ringColor, 0.7)) : neu.edge
+        border.width: 2
+        border.color: neu.ringColor
+    }
+
+    function _stronger(c) {
+        return neu._strength === 1 ? c : Qt.rgba(c.r, c.g, c.b, Math.min(1, c.a * neu._strength))
     }
 }

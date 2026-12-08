@@ -375,8 +375,6 @@ Item {
                             visible: page.selected !== null && page.selected.matchesEverything
                             radius: Theme.radiusSmall
                             color: Theme.wash(Theme.warn, 0.14)
-                            border.width: 1
-                            border.color: Theme.wash(Theme.warn, 0.5)
 
                             Text {
                                 id: warnText

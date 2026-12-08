@@ -154,13 +154,23 @@ QtObject {
     // top left, shadowed at the bottom right. Both shades come from the
     // background itself, so the look holds under any theme, light or dark.
 
-    readonly property color shadowDark: _shade(bg, dark ? -0.55 : -0.20)
-    readonly property color shadowLight: dark ? wash(_shade(bg, 0.12), 0.7)
-                                              : Qt.rgba(1, 1, 1, 0.85)
+    // The same values as the Custard Qt style (qtstyle/neu.cpp), so Qt apps
+    // and this one look alike. On a very dark background the dark shadow can
+    // hardly be darker than the ground, so the lit edge carries the depth.
+    readonly property color shadowDark: _shade(bg, dark ? -0.75 : -0.28)
+    readonly property color shadowLight: dark ? wash(_shade(bg, 0.22), 0.85)
+                                              : Qt.rgba(1, 1, 1, 0.95)
     // The same pair, for the inner edges of a pressed-in shape.
-    readonly property color innerDark: wash(_shade(bg, dark ? -0.6 : -0.25), dark ? 0.75 : 0.5)
-    readonly property color innerLight: dark ? wash(_shade(bg, 0.12), 0.45)
-                                             : Qt.rgba(1, 1, 1, 0.7)
+    readonly property color innerDark: wash(_shade(bg, dark ? -0.75 : -0.32), dark ? 0.9 : 0.6)
+    readonly property color innerLight: dark ? wash(_shade(bg, 0.2), 0.55)
+                                             : Qt.rgba(1, 1, 1, 0.8)
+    // How far a raised face curves toward the light: lighter at the top
+    // left, darker at the bottom right, by this share at the corners.
+    readonly property real convex: dark ? 0.05 : 0.035
+    // The face of a popup, a dialog or a toast. Raised over the page with no
+    // outline; on a dark background a little lighter, so it stands apart
+    // where its dark shadow cannot show.
+    readonly property color popupFill: dark ? _shade(bg, 0.07) : bg
     // The floor of a pressed-in shape.
     readonly property color well: _shade(bg, dark ? -0.16 : -0.05)
     // How far a raised shape stands out, and how deep a pressed one goes.

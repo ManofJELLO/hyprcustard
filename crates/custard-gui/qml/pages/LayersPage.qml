@@ -214,8 +214,6 @@ Item {
                         height: motionWarn.implicitHeight + Theme.gap * 2
                         radius: Theme.radiusSmall
                         color: Theme.wash(Theme.warn, 0.14)
-                        border.width: 1
-                        border.color: Theme.wash(Theme.warn, 0.5)
                         visible: {
                             var fields = [layerCard.modelData.shader,
                                           layerCard.modelData.open_anim,

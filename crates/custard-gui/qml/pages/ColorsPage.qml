@@ -136,7 +136,7 @@ Item {
                 Flow {
                     visible: page.mode === "palette"
                     width: parent.width
-                    spacing: Theme.gap
+                    spacing: Theme.tileGap
 
                     Repeater {
                         model: page.colors.palettes || []
@@ -148,9 +148,19 @@ Item {
                             width: 196
                             height: 62
                             radius: Theme.radiusSmall
-                            color: tile.modelData.swatch[0]
-                            border.width: tile.chosen ? 2 : 1
-                            border.color: tile.chosen ? Theme.accent : Theme.border
+                            color: "transparent"
+
+                            // Raised in the palette's own background; pressed
+                            // in when it is the one in use.
+                            Raised {
+                                anchors.fill: parent
+                                z: -1
+                                radius: parent.radius
+                                depth: Theme.depthSmall
+                                sunk: tile.chosen
+                                fill: tile.modelData.swatch[0]
+                                edge: tile.chosen ? Theme.accent : "transparent"
+                            }
 
                             Text {
                                 x: 10

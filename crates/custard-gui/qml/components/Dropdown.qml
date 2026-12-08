@@ -137,6 +137,7 @@ ComboBox {
             radius: Theme.radiusSmall
             depth: Theme.depthSmall
             edge: Theme.wash(Theme.accent, 0.5)
+            fill: Theme.brutal ? Theme.surface : Theme.popupFill
         }
     }
 }
