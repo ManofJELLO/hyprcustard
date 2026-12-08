@@ -30,7 +30,10 @@ Item {
     // The Kvantum theme in use, by the name the list has: a recolored copy
     // counts as the theme it was made from.
     readonly property string qtNow: page.qt.recolored ? (page.qt.base || "") : (page.qt.now || "")
-    readonly property bool qtInUse: page.qtPick !== "" && page.qtPick === page.qtNow
+    // Only while Qt apps draw with Kvantum: with Custard the style, Kvantum's
+    // own theme can be used again, which is the way back to Kvantum.
+    readonly property bool qtInUse: page.qt.usesKvantum === true
+                                    && page.qtPick !== "" && page.qtPick === page.qtNow
                                     && page.recolor === (page.qt.recolored === true)
 
     // The last request for each preview, and what came back for it.
@@ -303,9 +306,14 @@ Item {
 
                 Text {
                     width: parent.width
-                    text: "Now: " + (page.qt.now === "" || page.qt.now === undefined ? "Kvantum's built-in theme"
-                                     : page.qt.recolored ? (page.qt.base || "?") + ", recolored with your color scheme"
-                                                         : page.qt.now)
+                    readonly property string theme: page.qt.now === "" || page.qt.now === undefined
+                                                    ? "Kvantum's built-in theme"
+                                                    : page.qt.recolored ? (page.qt.base || "?") + ", recolored with your color scheme"
+                                                                        : page.qt.now
+                    text: page.custard.inUse === true
+                          ? "Qt apps draw with Custard now. To go back to Kvantum, pick a theme here and use it; "
+                            + "Kvantum's own setting is " + theme + "."
+                          : "Now: " + theme
                     color: Theme.fgDim
                     font.pixelSize: Theme.fontSize
                     wrapMode: Text.WordWrap

@@ -15,6 +15,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
@@ -22,6 +23,7 @@
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QTabBar>
+#include <QTextEdit>
 #include <QTextCharFormat>
 #include <QToolBox>
 #include <QToolButton>
@@ -563,6 +565,29 @@ void Style::polish(QPalette& palette)
     QProxyStyle::polish(palette);
 }
 
+// A list or text view with no frame fills its viewport edge to edge with
+// the Base color: a flat, square box beside the app's shaded shapes. Such a
+// view is drawn here as the well a framed one sits in, behind what the
+// view draws. Not in a popup, whose list is on the popup's card, nor where
+// the app gave the viewport a color or a role of its own.
+namespace {
+
+const char* const kWell = "custard-well";
+
+QAbstractScrollArea* framelessView(QWidget* w)
+{
+    auto* area = qobject_cast<QAbstractScrollArea*>(w);
+    if (!area || !(qobject_cast<QAbstractItemView*>(w) || qobject_cast<QTextEdit*>(w)
+                   || qobject_cast<QPlainTextEdit*>(w)))
+        return nullptr;
+    if (area->frameShape() != QFrame::NoFrame || area->isWindow()
+        || (area->window()->windowFlags() & Qt::Popup) == Qt::Popup)
+        return nullptr;
+    return area;
+}
+
+} // namespace
+
 void Style::polish(QWidget* w)
 {
     QProxyStyle::polish(w);
@@ -610,6 +635,18 @@ void Style::polish(QWidget* w)
             w->setContentsMargins(0, 0, s, s);
         }
     }
+    if (auto* area = framelessView(w)) {
+        QWidget* port = area->viewport();
+        const QColor base = port->palette().color(QPalette::Base);
+        if (port->autoFillBackground() && port->backgroundRole() == QPalette::Base && base.alpha() == 255
+            && !port->property(kWell).isValid()) {
+            port->setProperty(kWell, true);
+            // Its corners show the window behind; it is also no longer
+            // opaque, so scrolling repaints it rather than moving its edges.
+            port->setAutoFillBackground(false);
+            port->installEventFilter(this);
+        }
+    }
     if (auto* v = qobject_cast<QAbstractItemView*>(w); v && comboList(v)) {
         // See eventFilter. Installed after the combo box's own filter, so
         // it runs first.
@@ -636,6 +673,13 @@ void Style::unpolish(QWidget* w)
         else
             w->setContentsMargins(0, 0, 0, 0);
     }
+    if (auto* area = qobject_cast<QAbstractScrollArea*>(w); area && area->viewport()
+        && area->viewport()->property(kWell).isValid()) {
+        QWidget* port = area->viewport();
+        port->setProperty(kWell, QVariant());
+        port->setAutoFillBackground(true);
+        port->removeEventFilter(this);
+    }
     if (auto* v = qobject_cast<QAbstractItemView*>(w); v && comboList(v)) {
         v->viewport()->removeEventFilter(this);
         if (translucentPopups())
@@ -658,6 +702,19 @@ void Style::unpolish(QWidget* w)
 // still scroll to the row they move to.
 bool Style::eventFilter(QObject* o, QEvent* e)
 {
+    if (e->type() == QEvent::Paint) {
+        // A frameless view's well (framelessView), under what it draws.
+        auto* port = qobject_cast<QWidget*>(o);
+        if (port && port->property(kWell).isValid() && port->parentWidget()) {
+            QStyleOption opt;
+            opt.initFrom(port->parentWidget());
+            // No focus ring: a view repaints only its current row as focus
+            // comes and goes, which would leave a ring half drawn.
+            opt.state &= ~State_HasFocus;
+            QPainter p(port);
+            field(&p, &opt, port->rect(), kFrame);
+        }
+    }
     if (e->type() == QEvent::MouseMove) {
         auto* port = qobject_cast<QWidget*>(o);
         auto* view = port ? qobject_cast<QAbstractItemView*>(port->parentWidget()) : nullptr;
@@ -892,7 +949,9 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
             // In a tree whose rows start with a branch area, a selected
             // row's left end is drawn there instead (PE_PanelItemViewRow).
             const auto* tree = qobject_cast<const QTreeView*>(w);
+            // A tree with no indent has a branch area no wide at all.
             const bool branchFirst = selected && tree && tree->rootIsDecorated()
+                                     && tree->indentation() > 0
                                      && styleHint(SH_ItemView_ShowDecorationSelected, opt, w);
             const bool left = !branchFirst
                               && (pos == QStyleOptionViewItem::Beginning
