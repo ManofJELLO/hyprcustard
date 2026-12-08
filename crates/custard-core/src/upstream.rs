@@ -56,6 +56,7 @@ const FSC_ACK_KEYS: &[(&str, &str)] = &[
     ("keys.type", "macOS and Windows only; on Hyprland the Keybinds page binds fsc type"),
     ("keys.type_key", "the Rust name of keys.type, macOS and Windows only"),
     ("keys.talk", "macOS and Windows only; on Hyprland the Keybinds page binds fsc listen"),
+    ("keys.look", "macOS and Windows only; on Hyprland the FSC page binds fsc look"),
     // FSC 0.10.0-beta.5..7: the popup on macOS's system glass.
     ("ui.glass", "macOS only: the system's glass behind the popup; nothing on Hyprland"),
 ];
@@ -81,6 +82,9 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     // in its own managed block.
     ("autostart", "the FSC page's \"Start fscd with Hyprland\" switch does it"),
     ("setup-keys", "the FSC page binds fsc's keys and adds the window rule itself"),
+    // FSC 0.12.
+    ("history", "prints to a terminal; the popup's PAST list (Ctrl+H) shows them"),
+    ("mcp", "hidden: the agent starts it itself as its screen tool"),
 ];
 
 /// Plugin uniforms that are not for shaders to declare.

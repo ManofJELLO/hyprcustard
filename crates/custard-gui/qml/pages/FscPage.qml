@@ -544,7 +544,9 @@ Item {
                     { section: "opencode", title: "OpenCode", agent: "opencode" },
                     { section: "acp", title: "Custom agent", agent: "acp" },
                     { section: "ui", title: "Window" },
-                    { section: "voice", title: "Voice" }
+                    { section: "voice", title: "Voice" },
+                    { section: "context", title: "What it can see" },
+                    { section: "history", title: "Saved conversations" }
                 ]
 
                 Card {

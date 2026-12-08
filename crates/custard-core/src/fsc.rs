@@ -68,6 +68,8 @@ pub enum Action {
     Type,
     /// Hold to talk; a quick tap listens until you stop talking.
     Talk,
+    /// Pick a part of the screen to ask about (FSC 0.12).
+    Look,
     /// Show the popup, or hide it.
     Toggle,
     /// Start a fresh conversation.
@@ -84,9 +86,10 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the order the page lists them.
-    pub const ALL: [Action; 8] = [
+    pub const ALL: [Action; 9] = [
         Action::Type,
         Action::Talk,
+        Action::Look,
         Action::Toggle,
         Action::New,
         Action::Stop,
@@ -100,6 +103,7 @@ impl Action {
         match self {
             Action::Type => "Type to it",
             Action::Talk => "Talk (hold)",
+            Action::Look => "Ask about the screen",
             Action::Toggle => "Show or hide",
             Action::New => "New conversation",
             Action::Stop => "Stop",
@@ -114,6 +118,7 @@ impl Action {
         match self {
             Action::Type => "fsc type",
             Action::Talk => "fsc listen",
+            Action::Look => "fsc look",
             Action::Toggle => "fsc toggle",
             Action::New => "fsc new",
             Action::Stop => "fsc stop",
@@ -135,6 +140,10 @@ impl Action {
             // As FSC's own snippet and `fsc setup-keys` suggest (FSC 0.11).
             Action::Type => ("ALT + A", true),
             Action::Talk => ("ALT + SHIFT + A", true),
+            // FSC 0.12's `[keys] look` default, filled in but off: FSC's
+            // Hyprland snippet does not bind it, so an update does not add
+            // a key to anyone's config.
+            Action::Look => ("ALT + S", false),
             _ => ("", false),
         }
     }
@@ -341,6 +350,7 @@ fn classify(t: &str) -> Option<Does> {
         let action = match (words.get(1).copied(), words.len(), release) {
             (Some("type"), 2, false) => Some(Action::Type),
             (Some("listen"), 2, false) | (Some("release"), 2, true) => Some(Action::Talk),
+            (Some("look"), 2, false) => Some(Action::Look),
             (Some("toggle"), 2, false) => Some(Action::Toggle),
             (Some("new"), 2, false) => Some(Action::New),
             (Some("stop"), 2, false) => Some(Action::Stop),
@@ -965,7 +975,8 @@ pub enum Kind {
 /// One setting in FSC's config.
 #[derive(Debug, Clone, Copy)]
 pub struct Field {
-    /// Its table: `agent`, `claude`, `ui` or `voice`.
+    /// Its table: `agent`, `claude`, `ui`, `voice`, `context`, `history`,
+    /// or an ACP agent's.
     pub section: &'static str,
     /// Its key in that table.
     pub key: &'static str,
@@ -1031,6 +1042,7 @@ pub const FIELDS: &[Field] = &[
     f("agent", "session_idle_minutes", "New session after", "Minutes without an exchange; 0 never starts one", Kind::Int(0, 1440), "20"),
     f("agent", "memory", "Remember between sessions", "Keeps a short list of facts about you in memory.md", Kind::Bool, "true"),
     f("agent", "auto_allow", "Runs without asking", "ACP agents only. Split at commas, from: read, edit, delete, move, search, execute, think, fetch, switch_mode, other", Kind::List(TOOL_KINDS), "[\"read\", \"search\", \"fetch\", \"think\"]"),
+    f("agent", "memory_path", "Memory folder", "Keeps memory.md and persona.md (and saved conversations) in this folder instead, such as one a sync service shares between your computers. The sync service can read them. Empty keeps them in the home", Kind::Text, "\"\""),
     f("agent", "home", "Assistant's home", "Its persona, memory and the agent's own settings; empty is ~/.local/share/fsc/home", Kind::Text, "\"\""),
     f("claude", "permission_mode", "Permission mode", "default asks first. acceptEdits, auto and plan as in Claude Code", Kind::Choice(&["default", "acceptEdits", "auto", "plan"]), "\"default\""),
     f("ui", "surface", "Shown as", "window: placed and decorated by Hyprland's rules. layer: pinned to an edge. headless: voice and tray only", Kind::Choice(&["window", "layer", "headless"]), "\"window\""),
@@ -1066,6 +1078,11 @@ pub const FIELDS: &[Field] = &[
     f("voice", "wake_word", "Wake phrase", "Listen for it whenever the mic is free", Kind::Bool, "true"),
     f("voice", "wake_phrase", "The phrase", "", Kind::Text, "\"fishsticks and custard\""),
     f("voice", "wake_model", "Wake phrase model", "A small whisper.cpp model that listens for the phrase, so it is noticed sooner; what you ask is heard by the speech recognition model. Empty uses that one for both. Download models fetches it", Kind::Text, "\"small-q8_0\""),
+    f("context", "window", "Send the window you were in", "The app and title of the window you were in, and any text you had selected, go with each question", Kind::Bool, "false"),
+    f("context", "screen_tool", "Looking at your screen", "When the agent asks to see your screen. ask: you are asked each time. always: it looks without asking. off: it cannot look", Kind::Choice(&["ask", "always", "off"]), "\"ask\""),
+    f("history", "save", "Save conversations", "Each one as a Markdown file; PAST in the popup (Ctrl+H) lists them. Restart the assistant after changing it", Kind::Bool, "false"),
+    f("history", "keep", "How many to keep", "The newest are kept; older ones are deleted", Kind::Int(1, 10000), "25"),
+    f("history", "local", "Keep them on this computer", "With a memory folder set, saved conversations stay here instead of going into it", Kind::Bool, "false"),
     // Each ACP agent's own settings; the page shows the chosen agent's.
     f("codex", "command", "Program", "By name or path; empty runs codex-acp", Kind::Text, "\"\""),
     f("codex", "args", "Arguments", "Split at commas. Added after the usual ones; with a program set, the whole list", Kind::List(&[]), "[]"),
@@ -1485,8 +1502,8 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
         let s = s.sanitized();
         let actions: Vec<Action> = s.keys.iter().map(|k| k.action).collect();
         assert_eq!(actions, Action::ALL.to_vec());
-        assert_eq!(s.keys[5].key, "SUPER + M");
-        assert!(!s.keys[3].enabled, "a key with no combination cannot be on");
+        assert_eq!(s.keys[6].key, "SUPER + M");
+        assert!(!s.keys[4].enabled, "a key with no combination cannot be on");
         assert_eq!(s.keys[0].key, "ALT + A", "a missing action gets its default");
     }
 

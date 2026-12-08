@@ -3536,8 +3536,8 @@ mod tests {
         assert!(!s.settings.fsc.keys[1].enabled, "talk was not bound by hand");
 
         let mut next = s.settings.fsc.clone();
-        next.keys[4].key = "SUPER + period".into();
-        next.keys[4].enabled = true;
+        next.keys[5].key = "SUPER + period".into();
+        next.keys[5].enabled = true;
         let settings = serde_json::to_value(&next).unwrap();
         s.command("fsc.set", &json!({ "settings": settings })).unwrap();
         let text = std::fs::read_to_string(&cfg).unwrap();
