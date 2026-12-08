@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use material_colors::blend::harmonize;
 use material_colors::color::Rgb;
+use material_colors::contrast::ratio_of_tones;
 use material_colors::dynamic_color::{DynamicScheme, Variant};
 use material_colors::hct::Hct;
 use material_colors::palette::TonalPalette;
@@ -227,6 +228,10 @@ pub const DARK_TONE: f64 = 11.0;
 pub const DARK_TONES: (f64, f64) = (2.0, 20.0);
 /// A mid scheme's background tone.
 const MID_TONE: f64 = 30.0;
+/// The lightest a mid scheme's surface goes, so white text still reads on
+/// it at 5:1. Material spreads its surfaces further apart at higher
+/// contrast, which would otherwise take the top ones past it.
+const MID_TOP: f64 = 46.0;
 /// How muted a mid scheme's surfaces are by default, 0 to 1.
 pub const MID_MUTED: f64 = 0.5;
 /// The most chroma a mid scheme's surfaces take, at no muting.
@@ -253,6 +258,37 @@ const VARIANTS: &[&str] = &["surface_variant", "on_surface_variant", "outline", 
 const CONTAINERS: &[&str] =
     &["primary_container", "secondary_container", "tertiary_container", "error_container"];
 
+/// Text roles and the backgrounds they are read on. Reshading moves the
+/// backgrounds and not the text, so afterwards each of these is moved as far
+/// as it takes to read as well as Material made it, up to [`TEXT_RATIO`]: a
+/// mid scheme's containers go dark under what was dark text, and a terminal
+/// selection (on_secondary_container on secondary_container) came out the
+/// same color as its text.
+const TEXT_ON: &[(&str, &[&str])] = &[
+    ("on_background", &["background"]),
+    (
+        "on_surface",
+        &[
+            "surface",
+            "surface_container_lowest",
+            "surface_container_low",
+            "surface_container",
+            "surface_container_high",
+            "surface_container_highest",
+        ],
+    ),
+    (
+        "on_surface_variant",
+        &["surface", "surface_variant", "surface_container", "surface_container_high"],
+    ),
+    ("on_primary_container", &["primary_container"]),
+    ("on_secondary_container", &["secondary_container"]),
+    ("on_tertiary_container", &["tertiary_container"]),
+    ("on_error_container", &["error_container"]),
+];
+/// The contrast a text role is brought back up to at most: 7:1, WCAG's AAA.
+const TEXT_RATIO: f64 = 7.0;
+
 impl Shade {
     /// A surface's tone, from Material's.
     fn surface(self, t: f64) -> f64 {
@@ -261,7 +297,7 @@ impl Shade {
             Shade::Dark(lift) => t + lift,
             // Material's dark ladder (4 to 24) spread a little tighter
             // above the mid background.
-            Shade::Mid => MID_TONE + (t - 6.0) * 0.9,
+            Shade::Mid => (MID_TONE + (t - 6.0) * 0.9).min(MID_TOP),
         }
     }
 
@@ -301,6 +337,7 @@ fn tone_of(hex_color: &str) -> f64 {
 /// Move a scheme's surfaces to `shade`'s tones (see [`Shade`]).
 fn reshade(roles: &mut BTreeMap<String, String>, s: &DynamicScheme, shade: Shade) {
     let at = |p: &TonalPalette, t: f64| hex(p.tone(t.round().clamp(0.0, 100.0) as i32));
+    let before = roles.clone();
     for name in SURFACES {
         let t = shade.surface(tone_of(&roles[*name]));
         roles.insert(name.to_string(), at(&s.neutral_palette, t));
@@ -324,6 +361,46 @@ fn reshade(roles: &mut BTreeMap<String, String>, s: &DynamicScheme, shade: Shade
             Shade::Dark(_) => continue,
         };
         roles.insert(name.to_string(), at(p, t));
+    }
+    keep_contrast(roles, &before, s);
+}
+
+/// Move each text role in [`TEXT_ON`] until it reads on its backgrounds as
+/// well as it did in `before`, up to [`TEXT_RATIO`]. It moves away from
+/// them on the side it is on, unless only the other side gets there: dark
+/// text on a container that went dark turns light.
+fn keep_contrast(
+    roles: &mut BTreeMap<String, String>,
+    before: &BTreeMap<String, String>,
+    s: &DynamicScheme,
+) {
+    for (text, grounds) in TEXT_ON {
+        let palette = match *text {
+            "on_surface_variant" => &s.neutral_variant_palette,
+            "on_primary_container" => &s.primary_palette,
+            "on_secondary_container" => &s.secondary_palette,
+            "on_tertiary_container" => &s.tertiary_palette,
+            "on_error_container" => &s.error_palette,
+            _ => &s.neutral_palette,
+        };
+        // The worst contrast of tone `t` against the grounds in `m`.
+        let worst = |m: &BTreeMap<String, String>, t: f64| {
+            grounds.iter().map(|g| ratio_of_tones(t, tone_of(&m[*g]))).fold(f64::INFINITY, f64::min)
+        };
+        let want = worst(before, tone_of(&before[*text])).min(TEXT_RATIO);
+        let from = tone_of(&roles[*text]).round();
+        if worst(roles, from) >= want {
+            continue;
+        }
+        let mean = grounds.iter().map(|g| tone_of(&roles[*g])).sum::<f64>() / grounds.len() as f64;
+        let side_up = from > mean;
+        let (top, bottom) = (worst(roles, 100.0), worst(roles, 0.0));
+        let up = if side_up { top >= want || top >= bottom } else { bottom < want && top > bottom };
+        let mut t = from;
+        while worst(roles, t) < want && (if up { t < 100.0 } else { t > 0.0 }) {
+            t += if up { 1.0 } else { -1.0 };
+        }
+        roles.insert(text.to_string(), hex(palette.tone(t as i32)));
     }
 }
 
@@ -971,6 +1048,62 @@ mod tests {
             assert!(ratio(s.role("primary"), bg) >= 4.5, "primary on {bg}");
             assert!(ratio(s.base(3), s.base(0)) >= 2.5, "comments on {bg}");
         }
+    }
+
+    #[test]
+    fn every_text_role_reads_on_its_background_at_every_setting() {
+        // Text on a colored role, as apps pair them: a selection in a
+        // terminal is on_secondary_container on secondary_container, in GTK
+        // and Qt on_primary on primary. Every shade, level, contrast and
+        // style, as reshading moves the backgrounds and not the text.
+        let pairs = [
+            ("primary", "on_primary"),
+            ("secondary", "on_secondary"),
+            ("tertiary", "on_tertiary"),
+            ("error", "on_error"),
+            ("primary_container", "on_primary_container"),
+            ("secondary_container", "on_secondary_container"),
+            ("tertiary_container", "on_tertiary_container"),
+            ("error_container", "on_error_container"),
+            ("surface", "on_surface"),
+            ("surface_container_highest", "on_surface"),
+            ("surface_variant", "on_surface_variant"),
+            ("inverse_surface", "inverse_on_surface"),
+        ];
+        let shapings = [
+            (false, Shaping { light_tone: LIGHT_TONES.0, ..Default::default() }),
+            (false, Shaping { light_tone: LIGHT_TONES.1, ..Default::default() }),
+            (true, Shaping { dark_tone: DARK_TONES.0, ..Default::default() }),
+            (true, Shaping { dark_tone: DARK_TONES.1, ..Default::default() }),
+            (true, Shaping { mid: true, mid_muted: 0.0, ..Default::default() }),
+            (true, Shaping { mid: true, mid_muted: 1.0, ..Default::default() }),
+        ];
+        let mut bad = Vec::new();
+        for seed in [0x48fcc9, 0xd04a9a, 0x2e7d32, 0xffd400, 0x1e3a8a, 0x808080] {
+            for style in
+                ["tonal-spot", "content", "vibrant", "expressive", "fidelity", "monochrome"]
+            {
+                for contrast in [-1.0, 0.0, 0.5, 1.0] {
+                    for (dark, with) in &shapings {
+                        let s =
+                            from_seed_with("x", Rgb::from_u32(seed), style, *dark, contrast, with);
+                        for (bg, fg) in pairs {
+                            // Material's reduced contrast (-1) aims lower
+                            // on purpose: no worse than it makes them.
+                            let least = if contrast < 0.0 { 2.4 } else { 4.5 };
+                            let r = ratio(s.role(fg), s.role(bg));
+                            if r < least {
+                                bad.push(format!(
+                                    "{seed:06x} {style} c{contrast} mid={} dark={dark} {bg}/{fg}: {r:.2}",
+                                    with.mid
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} unreadable:\n{}", bad.len(), bad.join("\n"));
     }
 
     #[test]
