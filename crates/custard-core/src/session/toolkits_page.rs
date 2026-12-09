@@ -8,9 +8,11 @@
 use serde_json::{json, Value};
 
 use super::Session;
+use crate::colors::targets;
 use crate::colors::{self, pins, toolkits};
 use crate::error::{Error, Result};
 use crate::fonts;
+use crate::look;
 use crate::paths;
 use crate::toolkit_themes::{self as tt, PreviewJob};
 
@@ -215,8 +217,9 @@ impl Session {
                     }
                 };
                 let desktop = payload.get("desktop").and_then(Value::as_bool).unwrap_or(false);
-                let changed =
-                    fonts::set(&home, &font("interface")?, &font("mono")?, desktop, keep)?;
+                let (ui, mono) = (font("interface")?, font("mono")?);
+                let mut changed = fonts::set(&home, &ui, &mono, desktop, keep)?;
+                changed.extend(self.fonts_to_followers(&ui, &mono, None)?);
                 if changed.is_empty() {
                     return Ok(Some("Nothing needed changing".into()));
                 }
@@ -228,6 +231,48 @@ impl Session {
                     "Set in {}. GTK apps follow at once; Qt apps and terminals when they next start",
                     changed.join(", ")
                 )))
+            }
+            "toolkits.fontFollow" => {
+                let id = payload.get("id").and_then(Value::as_str).unwrap_or_default();
+                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(false);
+                let Some(&(id, label)) = fonts::FOLLOWERS.iter().find(|(f, _)| *f == id) else {
+                    return Err(Error::other(format!("{id} cannot follow the fonts")));
+                };
+                self.settings.font_follow.retain(|f| f != id);
+                if on {
+                    self.settings.font_follow.push(id.to_string());
+                }
+                self.settings.save()?;
+                let now = fonts::read(&home);
+                let msg = if on {
+                    let (Some(ui), Some(mono)) = (now.interface, now.mono) else {
+                        return Ok(Some(format!(
+                            "{label} will follow once the fonts above are set"
+                        )));
+                    };
+                    self.fonts_to_followers(&ui, &mono, Some(id))?;
+                    match id {
+                        "hyprland" => format!(
+                            "Hyprland's font is now {}: shown now, written to your config on Save",
+                            ui.family
+                        ),
+                        _ => format!(
+                            "{label} now loads {} from hyprcustard's file; new windows use it",
+                            mono.family
+                        ),
+                    }
+                } else if id == "hyprland" {
+                    if self.look.values.remove("misc.font_family").is_some() && self.look_is_live()
+                    {
+                        self.resync_look()?;
+                    }
+                    "Hyprland no longer follows: its font goes back to your config's on Save".into()
+                } else {
+                    fonts::set_terminal(&home, id, None, keep)?;
+                    targets::reload_terminal(id);
+                    format!("{label} no longer follows: it uses its own config's font again")
+                };
+                Ok(Some(msg))
             }
             "toolkits.takePins" => {
                 let files = self.take_out_pins(&["gtk-theme"])?;
@@ -250,6 +295,42 @@ impl Session {
         };
         self.scan_toolkits();
         result
+    }
+
+    /// Give the apps that follow the Fonts card its fonts: all of them, or
+    /// only `only`. Returns what changed, by name.
+    pub(super) fn fonts_to_followers(
+        &mut self,
+        ui: &fonts::Font,
+        mono: &fonts::Font,
+        only: Option<&str>,
+    ) -> Result<Vec<String>> {
+        let home = paths::apps_config_home();
+        let keep = self.settings.backups_to_keep;
+        let mut changed = Vec::new();
+        let follow = self.settings.font_follow.clone();
+        for (id, label) in fonts::FOLLOWERS {
+            if !follow.iter().any(|f| f == id) || only.is_some_and(|o| o != id) {
+                continue;
+            }
+            if id == "hyprland" {
+                let key = "misc.font_family";
+                let value = look::parse(look::require(key)?, &Value::String(ui.family.clone()))?;
+                if self.look.values.get(key) == Some(&value) {
+                    continue;
+                }
+                if self.look_is_live() {
+                    look::apply_live(&[(key, &value)])?;
+                    self.live.look.insert(key.to_string(), value.clone());
+                }
+                self.look.values.insert(key.to_string(), value);
+                changed.push("Hyprland (on Save)".into());
+            } else if fonts::set_terminal(&home, id, Some(mono), keep)? {
+                targets::reload_terminal(id);
+                changed.push(label.to_string());
+            }
+        }
+        Ok(changed)
     }
 
     fn scan_toolkits(&mut self) {
@@ -383,6 +464,15 @@ impl Session {
                 "look": tt::custard_look(&paths::apps_config_home()),
             },
             "fonts": scan.fonts,
+            "fontFollowers": fonts::FOLLOWERS.iter().map(|(id, name)| json!({
+                "id": id,
+                "name": name,
+                "installed": match *id {
+                    "hyprland" => paths::which("hyprctl").is_some() || paths::which("Hyprland").is_some(),
+                    other => paths::which(other).is_some(),
+                },
+                "on": self.settings.font_follow.iter().any(|f| f == id),
+            })).collect::<Vec<_>>(),
             "fontSizes": [fonts::SIZES.0, fonts::SIZES.1],
         })
     }

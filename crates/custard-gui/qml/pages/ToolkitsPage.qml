@@ -568,6 +568,41 @@ Item {
                     font.pixelSize: Theme.fontSizeSmall
                     wrapMode: Text.WordWrap
                 }
+
+                Text {
+                    width: parent.width
+                    topPadding: Theme.gap
+                    text: "Apps that follow"
+                    color: Theme.fg
+                    font.pixelSize: Theme.fontSize
+                    font.weight: Font.DemiBold
+                }
+
+                Repeater {
+                    model: (page.view.fontFollowers || []).filter(f => f.installed)
+
+                    Toggle {
+                        required property var modelData
+                        width: Math.min(implicitWidth, parent.width)
+                        text: modelData.id === "hyprland"
+                              ? "Hyprland: its own text in the interface font (written on Save)"
+                              : modelData.name + ": the monospace font, over the one its config names"
+                        checked: modelData.on === true
+                        onToggled: App.run("toolkits.fontFollow", { id: modelData.id, on: checked })
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    text: "A terminal loads a file of hyprcustard's last, as for the Colors page, and "
+                          + "Hyprland takes it in hyprcustard's block, so your own config is left as it is; "
+                          + "turning one off hands the font back to it. "
+                          + "hyprcustard's bar follows the interface font while its font on the Bar page "
+                          + "is Follow, from its next start."
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                }
             }
         }
     }

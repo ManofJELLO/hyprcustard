@@ -993,6 +993,19 @@ fn signal(name: &str, signo: u32) -> Option<String> {
     Some(if ok { "reloaded".into() } else { format!("could not signal {name}") })
 }
 
+/// Tell running copies of a terminal to read their config again: kitty and
+/// Ghostty, as for their colors. Never in tests.
+pub(crate) fn reload_terminal(id: &str) -> Option<String> {
+    if cfg!(test) {
+        return None;
+    }
+    match id {
+        "kitty" => signal("kitty", SIGUSR1),
+        "ghostty" => signal("ghostty", SIGUSR2),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

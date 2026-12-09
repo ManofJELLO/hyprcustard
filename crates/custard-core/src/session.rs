@@ -3604,6 +3604,26 @@ mod tests {
     }
 
     #[test]
+    fn hyprland_takes_the_interface_font_only_when_it_follows() {
+        let mut s = session();
+        let ui = crate::fonts::Font { family: "Noto Sans".into(), size: 10 };
+        let mono = crate::fonts::Font { family: "Hack".into(), size: 10 };
+        s.settings.font_follow.clear();
+        assert!(s.fonts_to_followers(&ui, &mono, None).unwrap().is_empty());
+        assert!(!s.look.values.contains_key("misc.font_family"));
+
+        s.settings.font_follow = vec!["hyprland".into()];
+        let changed = s.fonts_to_followers(&ui, &mono, None).unwrap();
+        assert_eq!(changed, ["Hyprland (on Save)"]);
+        assert_eq!(
+            s.look.values.get("misc.font_family"),
+            Some(&crate::look::LookValue::Text("Noto Sans".into())),
+            "written into the block on Save, as a Look edit"
+        );
+        assert!(s.fonts_to_followers(&ui, &mono, None).unwrap().is_empty(), "already so");
+    }
+
+    #[test]
     fn a_bar_in_the_apps_style_follows_it() {
         let mut s = session();
         s.settings.style = "acrylic".into();

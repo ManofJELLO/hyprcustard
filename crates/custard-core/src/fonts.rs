@@ -13,8 +13,15 @@
 //!   `conf.d` folder, so a block there is not undone by the user's own
 //!   rules above it.
 //!
+//! - **Apps that follow** (opt in, each on its own, as the Colors page's
+//!   targets): Hyprland takes the interface font as `misc.font_family`, a
+//!   Look option written into the block on Save; kitty and Ghostty take the
+//!   monospace one from a file of hyprcustard's that their config loads
+//!   last, so it wins over a font the config names itself.
+//!
 //! As the rest of the app, only a file that is there is edited, except
-//! `fonts.conf`, made for the block when it is turned on.
+//! `fonts.conf`, made for the block when it is turned on, and a following
+//! terminal's own file.
 
 use std::path::{Path, PathBuf};
 
@@ -236,6 +243,116 @@ fn with_block(text: &str, families: Option<(&str, &str)>) -> String {
     }
 }
 
+/// The apps that can follow the Fonts card, and what each takes.
+pub const FOLLOWERS: [(&str, &str); 3] =
+    [("hyprland", "Hyprland"), ("kitty", "kitty"), ("ghostty", "Ghostty")];
+
+/// A terminal's font file, and the config that has to load it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TerminalFile {
+    /// `kitty` or `ghostty`.
+    pub id: &'static str,
+    /// Its config.
+    pub config: PathBuf,
+    /// hyprcustard's file with the font in it.
+    pub file: PathBuf,
+    /// The line that loads it, at the end of the config.
+    pub line: &'static str,
+}
+
+/// Where a following terminal's font goes.
+pub fn terminal_file(config_home: &Path, id: &str) -> Option<TerminalFile> {
+    match id {
+        "kitty" => Some(TerminalFile {
+            id: "kitty",
+            config: config_home.join("kitty/kitty.conf"),
+            file: config_home.join("kitty/hyprcustard-fonts.conf"),
+            line: "include hyprcustard-fonts.conf",
+        }),
+        "ghostty" => {
+            let dir = config_home.join("ghostty");
+            let config = ["config.ghostty", "config"]
+                .iter()
+                .map(|n| dir.join(n))
+                .find(|p| p.is_file())
+                .unwrap_or_else(|| dir.join("config.ghostty"));
+            Some(TerminalFile {
+                id: "ghostty",
+                config,
+                file: dir.join("hyprcustard-fonts"),
+                // `?`: no complaint while the file is missing.
+                line: "config-file = ?hyprcustard-fonts",
+            })
+        }
+        _ => None,
+    }
+}
+
+/// A terminal's font file: the font, or, with none, nothing set, so the
+/// config's own font is used again.
+fn terminal_text(id: &str, mono: Option<&Font>) -> String {
+    let head = "# Written by hyprcustard's GTK and Qt page (Fonts). Turn it off there.\n";
+    match (id, mono) {
+        (_, None) => format!("{head}# Not following: the config's own font is used.\n"),
+        ("kitty", Some(f)) => format!("{head}font_family {}\nfont_size {}\n", f.family, f.size),
+        // A font-family adds a fallback to the ones the config names; an
+        // empty one clears them first.
+        (_, Some(f)) => {
+            format!(
+                "{head}font-family = \"\"\nfont-family = \"{}\"\nfont-size = {}\n",
+                f.family, f.size
+            )
+        }
+    }
+}
+
+/// Whether `config` loads `file` on a line that is not commented out.
+fn loads(config: &Path, file: &Path) -> bool {
+    let Some(name) = file.file_name().and_then(|n| n.to_str()) else { return false };
+    let Ok(text) = std::fs::read_to_string(config) else { return false };
+    text.lines().any(|l| {
+        let t = l.trim_start();
+        !t.starts_with('#') && t.contains(name)
+    })
+}
+
+/// Write a terminal's font file (`None` when it stops following) and, when
+/// it follows, make its config load the file last. Whether anything
+/// changed.
+pub fn set_terminal(
+    config_home: &Path,
+    id: &str,
+    mono: Option<&Font>,
+    keep: usize,
+) -> Result<bool> {
+    let t = terminal_file(config_home, id).ok_or_else(|| {
+        Error::other(format!("{id} is not a terminal hyprcustard sets fonts for"))
+    })?;
+    let mono = mono.map(checked).transpose()?;
+    let mut changed = false;
+    let text = terminal_text(t.id, mono.as_ref());
+    if std::fs::read_to_string(&t.file).ok().as_deref() != Some(text.as_str()) {
+        if mono.is_none() && !t.file.exists() {
+            return Ok(false);
+        }
+        if let Some(dir) = t.file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
+        }
+        paths::write_atomic(&t.file, &text)?;
+        changed = true;
+    }
+    if mono.is_some() && !loads(&t.config, &t.file) {
+        let config = std::fs::read_to_string(&t.config).unwrap_or_default();
+        if t.config.exists() {
+            paths::backup(&t.config, keep)?;
+        }
+        let sep = if config.is_empty() || config.ends_with('\n') { "" } else { "\n" };
+        paths::write_atomic(&t.config, &format!("{config}{sep}\n{}\n", t.line))?;
+        changed = true;
+    }
+    Ok(changed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,6 +436,43 @@ mod tests {
         assert!(set_desktop(&home, None, 0).unwrap());
         assert_eq!(std::fs::read_to_string(&conf).unwrap(), theirs, "taken out to the byte");
         assert!(!set_desktop(&home, None, 0).unwrap(), "nothing to take out");
+    }
+
+    #[test]
+    fn a_following_terminal_loads_the_font_last_and_lets_go_cleanly() {
+        let home = scratch("term");
+        let t = terminal_file(&home, "kitty").unwrap();
+        std::fs::create_dir_all(t.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.config, "font_family family=\"0xProto Nerd Font\"\nfont_size 9\n")
+            .unwrap();
+        let mono = Font { family: "MonaspiceNe Nerd Font".into(), size: 10 };
+
+        assert!(set_terminal(&home, "kitty", Some(&mono), 0).unwrap());
+        let config = std::fs::read_to_string(&t.config).unwrap();
+        assert!(config.trim_end().ends_with("include hyprcustard-fonts.conf"), "last: {config}");
+        assert!(config.contains("0xProto"), "their own line stays");
+        let file = std::fs::read_to_string(&t.file).unwrap();
+        assert!(file.contains("font_family MonaspiceNe Nerd Font\nfont_size 10\n"), "{file}");
+        assert!(!set_terminal(&home, "kitty", Some(&mono), 0).unwrap(), "already so");
+
+        assert!(set_terminal(&home, "kitty", None, 0).unwrap());
+        assert!(!std::fs::read_to_string(&t.file).unwrap().contains("font_family"));
+        assert_eq!(
+            std::fs::read_to_string(&t.config).unwrap().matches("hyprcustard-fonts").count(),
+            1
+        );
+
+        let g = terminal_file(&home, "ghostty").unwrap();
+        assert!(set_terminal(&home, "ghostty", Some(&mono), 0).unwrap());
+        let file = std::fs::read_to_string(&g.file).unwrap();
+        assert!(
+            file.contains("font-family = \"\"\nfont-family = \"MonaspiceNe Nerd Font\""),
+            "{file}"
+        );
+        assert!(std::fs::read_to_string(&g.config)
+            .unwrap()
+            .contains("config-file = ?hyprcustard-fonts"));
+        assert!(!set_terminal(&home, "alacritty", Some(&mono), 0).is_ok());
     }
 
     #[test]

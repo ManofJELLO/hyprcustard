@@ -41,6 +41,9 @@ pub struct Settings {
     /// The font family the app is drawn in. Empty follows the system font:
     /// the one Qt is given by qt6ct or the desktop.
     pub font: String,
+    /// The apps that follow the GTK and Qt page's fonts, by
+    /// [`crate::fonts::FOLLOWERS`] id. None until the user turns one on.
+    pub font_follow: Vec<String>,
     /// How the app's shapes are drawn: `neumorphic` (raised and pressed in,
     /// with soft shadows), `neubrutalism` (thick outlines and hard, offset
     /// shadows) or `acrylic` (frosted: see-through shapes over the blurred
@@ -85,6 +88,7 @@ impl Default for Settings {
             wallpaper: crate::walls::WallSettings::default(),
             tray: false,
             font: String::new(),
+            font_follow: Vec::new(),
             style: STYLES[0].to_string(),
             acrylic_opacity: ACRYLIC_OPACITY,
             fsc: crate::fsc::FscSettings::default(),

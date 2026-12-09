@@ -1080,6 +1080,16 @@ pub static OPTIONS: &[Opt] = &[
         "Behind the wallpaper — what shows when there is none.",
     ),
     opt(
+        "misc.font_family",
+        Group::Desktop,
+        "Font",
+        Kind::Text,
+        NONE,
+        r#""Sans""#,
+        "Hyprland's own text: group bars, the splash and its notices. The GTK and Qt page's \
+         Fonts card can keep it to the desktop's interface font.",
+    ),
+    opt(
         "misc.disable_hyprland_logo",
         Group::Desktop,
         "Hide the Hyprland logo",
