@@ -18,12 +18,16 @@ ShellRoot {
         delegate: Bar {
             launcher: launcherWindow
             powerMenu: powerWindow
+            notes: noteCenter
         }
     }
 
     // One of each, opened on the focused monitor or the one the Bar page names.
     Launcher { id: launcherWindow }
     PowerMenu { id: powerWindow }
+    // Notifications, while the Bar page has them on: the server, the
+    // popups and the list.
+    NotificationCenter { id: noteCenter }
 
     // `qs ipc -p <this folder> call launcher toggle`, and `... call power
     // toggle`: what a key binding runs.
@@ -34,6 +38,16 @@ ShellRoot {
         function close(): void { launcherWindow.hide(); }
         // Open with this already typed: `... call launcher search firefox`.
         function search(query: string): void { launcherWindow.showWith(query); }
+    }
+    // `... call notifications toggle` opens or closes the list; `dnd` turns
+    // do not disturb on or off; `clear` dismisses them all.
+    IpcHandler {
+        target: "notifications"
+        function toggle(): void { noteCenter.togglePanel(); }
+        function open(): void { noteCenter.openPanel(); }
+        function close(): void { noteCenter.closePanel(); }
+        function dnd(): void { noteCenter.toggleDnd(); }
+        function clear(): void { noteCenter.clear(); }
     }
     IpcHandler {
         target: "power"

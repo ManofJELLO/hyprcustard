@@ -122,6 +122,10 @@ struct Desk {
     bar_login_lines: Vec<crate::bar::Line>,
     bar_login_moved: Vec<crate::bar::Line>,
     bar_login_block: Option<(usize, String)>,
+    /// Lines that start another notification daemon, and those the bar took
+    /// notifications over from.
+    notify_lines: Vec<crate::bar::Line>,
+    notify_moved: Vec<crate::bar::Line>,
     /// Key bindings that open a launcher or power menu, and those handed
     /// over to the bar's.
     bar_keys: Vec<crate::bar_keys::Bind>,
@@ -1155,6 +1159,8 @@ impl Session {
             bar_login_lines: crate::bar::user_lines(&text),
             bar_login_moved: crate::bar::moved_lines(&text),
             bar_login_block: crate::bar::block_text(&text),
+            notify_lines: crate::notify::user_lines(&text),
+            notify_moved: crate::notify::moved_lines(&text),
             bar_keys: crate::bar_keys::user_binds(&text),
             bar_keys_moved: crate::bar_keys::moved_binds(&text),
             cursor_lines: crate::icons::user_lines(&text),

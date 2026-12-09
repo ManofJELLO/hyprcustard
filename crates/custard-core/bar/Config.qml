@@ -86,13 +86,21 @@ Singleton {
     readonly property var modules: get("modules", ["launcher", "clock", "workspaces", "window", "media",
                                                    "tray", "volume", "brightness", "night_light",
                                                    "bluetooth", "network", "cpu", "memory", "cpu_temp",
-                                                   "gpu_temp", "power_profile", "battery", "power"])
+                                                   "gpu_temp", "power_profile", "battery",
+                                                   "notifications", "power"])
     readonly property string clockFormat: get("clock_format", "ddd MM/dd  h:mm AP")
     readonly property bool workspacesPerMonitor: get("workspaces_per_monitor", false)
     readonly property var workspaceLabels: get("workspace_labels", [])
     readonly property string player: get("player", "")
     readonly property string mixer: get("mixer", "")
     readonly property string bluetoothApp: get("bluetooth", "")
+    // Whether the bar serves notifications, where they pop up, for how long
+    // when the app does not say, how wide, and how many at once.
+    readonly property bool notifications: get("notifications", false)
+    readonly property string notifyPosition: get("notify_position", "top-right")
+    readonly property int notifyTimeout: get("notify_timeout", 6)
+    readonly property int notifyWidth: get("notify_width", 380)
+    readonly property int notifyMax: get("notify_max", 4)
     // The night light's warmth, in kelvin.
     readonly property int nightLightTemperature: get("night_light_temperature", 4000)
     // Put before the command of an app that runs in a terminal, e.g. "kitty -e".

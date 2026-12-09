@@ -69,6 +69,11 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("ProfileModule.qml", include_str!("../bar/ProfileModule.qml").as_bytes()),
     ("BatteryModule.qml", include_str!("../bar/BatteryModule.qml").as_bytes()),
     ("laptop.sh", include_str!("../bar/laptop.sh").as_bytes()),
+    ("NotificationCenter.qml", include_str!("../bar/NotificationCenter.qml").as_bytes()),
+    ("NotificationPopups.qml", include_str!("../bar/NotificationPopups.qml").as_bytes()),
+    ("NotificationPanel.qml", include_str!("../bar/NotificationPanel.qml").as_bytes()),
+    ("NotificationBody.qml", include_str!("../bar/NotificationBody.qml").as_bytes()),
+    ("NotesModule.qml", include_str!("../bar/NotesModule.qml").as_bytes()),
     ("LauncherModule.qml", include_str!("../bar/LauncherModule.qml").as_bytes()),
     ("PowerModule.qml", include_str!("../bar/PowerModule.qml").as_bytes()),
     ("Neu.qml", include_str!("../bar/Neu.qml").as_bytes()),
@@ -77,6 +82,11 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("PowerMenu.qml", include_str!("../bar/PowerMenu.qml").as_bytes()),
     ("neu.frag.qsb", include_bytes!("../bar/neu.frag.qsb")),
 ];
+
+/// Where notifications pop up: a corner, or the middle of the top or
+/// bottom edge.
+pub const NOTIFY_POSITIONS: &[&str] =
+    &["top-right", "top-left", "top", "bottom-right", "bottom-left", "bottom"];
 
 /// The modules, in the order they sit on the bar, with what the page calls
 /// them.
@@ -98,6 +108,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("gpu_temp", "GPU temperature"),
     ("power_profile", "Power profile"),
     ("battery", "Battery"),
+    ("notifications", "Notifications"),
     ("power", "Power menu"),
 ];
 
@@ -168,6 +179,18 @@ pub struct BarSettings {
     /// How warm the night light makes the screen, in kelvin. Under 6500,
     /// which is how the bar tells hyprsunset's colors are off.
     pub night_light_temperature: u32,
+    /// Whether the bar serves notifications: its popups, its list and its
+    /// bell. Off until asked for, since another daemon may serve them.
+    pub notifications: bool,
+    /// The corner (or edge) popups and the list open in: one of
+    /// [`NOTIFY_POSITIONS`].
+    pub notify_position: String,
+    /// How long a popup stays, in seconds, when its app does not say.
+    pub notify_timeout: u32,
+    /// A popup's width, in pixels.
+    pub notify_width: u32,
+    /// How many popups show at once; the rest go to the list.
+    pub notify_max: u32,
     /// What the launcher puts before an app that runs in a terminal, such as
     /// `kitty -e`. Empty: a terminal that is installed.
     pub terminal: String,
@@ -263,6 +286,11 @@ impl Default for BarSettings {
             mixer: String::new(),
             bluetooth: String::new(),
             night_light_temperature: 4000,
+            notifications: false,
+            notify_position: "top-right".into(),
+            notify_timeout: 6,
+            notify_width: 380,
+            notify_max: 4,
             terminal: String::new(),
             power_lock: String::new(),
             power_logout: String::new(),
@@ -332,6 +360,12 @@ impl BarSettings {
         self.launcher_grid_rows = self.launcher_grid_rows.clamp(2, 10);
         self.launcher_icon_size = self.launcher_icon_size.clamp(24, 128);
         self.night_light_temperature = self.night_light_temperature.clamp(1000, 6000);
+        if !NOTIFY_POSITIONS.contains(&self.notify_position.as_str()) {
+            self.notify_position = "top-right".into();
+        }
+        self.notify_timeout = self.notify_timeout.clamp(2, 60);
+        self.notify_width = self.notify_width.clamp(280, 700);
+        self.notify_max = self.notify_max.clamp(1, 10);
         // Kept in the menu's own order, once each.
         let chosen = std::mem::take(&mut self.power_items);
         self.power_items = POWER_ITEMS
@@ -611,6 +645,11 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
         "mixer": pick(&settings.mixer, &machine.mixer),
         "bluetooth": pick(&settings.bluetooth, &machine.bluetooth),
         "night_light_temperature": settings.night_light_temperature,
+        "notifications": settings.notifications,
+        "notify_position": settings.notify_position,
+        "notify_timeout": settings.notify_timeout,
+        "notify_width": settings.notify_width,
+        "notify_max": settings.notify_max,
         "terminal": pick(&settings.terminal, &machine.terminal),
         "power": power_commands(settings, machine),
         "style": settings.style,
@@ -1277,6 +1316,20 @@ mod tests {
         assert_eq!((s.position.as_str(), s.height, s.opacity), ("top", 20, 0.8));
         // 6500K is how the bar reads the night light as off.
         assert_eq!(s.night_light_temperature, 6000);
+
+        let n = BarSettings {
+            notify_position: "middle".into(),
+            notify_timeout: 0,
+            notify_width: 5000,
+            notify_max: 0,
+            ..Default::default()
+        }
+        .sanitized();
+        assert_eq!(
+            (n.notify_position.as_str(), n.notify_timeout, n.notify_width, n.notify_max),
+            ("top-right", 2, 700, 1)
+        );
+        assert!(!BarSettings::default().notifications, "off until asked for");
         assert_eq!(s.icons, "auto");
         assert_eq!(s.modules, vec!["clock".to_string()]);
         assert!(!s.clock_format.trim().is_empty());

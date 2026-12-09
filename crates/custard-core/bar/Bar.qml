@@ -9,13 +9,14 @@ PanelWindow {
     required property var modelData
     required property var launcher
     required property var powerMenu
+    required property var notes
     screen: modelData
 
     // The buttons call these; say so at once if either is missing, rather
     // than only when a button is clicked.
     Component.onCompleted: {
-        if (!bar.launcher || !bar.powerMenu)
-            console.error("Bar.qml: the bar was given no launcher or power menu");
+        if (!bar.launcher || !bar.powerMenu || !bar.notes)
+            console.error("Bar.qml: the bar was given no launcher, power menu or notifications");
     }
 
     // Room around the box for its shadow: a neumorphic or neubrutal shadow
@@ -132,6 +133,7 @@ PanelWindow {
             }
             ProfileModule { shown: Config.has("power_profile") }
             BatteryModule { shown: Config.has("battery") }
+            NotesModule { shown: Config.has("notifications"); center: bar.notes }
             PowerModule { shown: Config.has("power"); menu: bar.powerMenu }
         }
     }

@@ -9,13 +9,16 @@ use serde_json::{json, Value};
 
 use super::Session;
 use crate::error::{Error, Result};
-use crate::{bar, bar_keys, colors, hyprctl, paths};
+use crate::{bar, bar_keys, colors, hyprctl, notify, paths};
 
 /// What the page last found about the machine.
 #[derive(Debug, Clone, Default)]
 pub(super) struct BarScan {
     pub machine: bar::Machine,
     pub monitors: Vec<String>,
+    /// Who serves notifications, and the other daemons running.
+    pub serving: notify::Serving,
+    pub others: Vec<String>,
 }
 
 impl Session {
@@ -32,8 +35,64 @@ impl Session {
                             .map(|ms| ms.into_iter().map(|m| m.name).collect())
                             .unwrap_or_default()
                     },
+                    serving: notify::serving(),
+                    others: if cfg!(test) { Vec::new() } else { notify::running() },
                 });
                 Ok(None)
+            }
+            "bar.notifyHandOver" => {
+                let path = self.settings.resolved_config_path();
+                let text =
+                    if path.exists() { paths::read_to_string(&path)? } else { String::new() };
+                let next = notify::hand_over(&text)?;
+                let moved = notify::moved_lines(&next).len() - notify::moved_lines(&text).len();
+                if next != text {
+                    self.write_config_text(&path, &text, &next)?;
+                }
+                let stopped = if cfg!(test) { Vec::new() } else { notify::stop_others() };
+                self.rescan_serving();
+                let lines = match moved {
+                    0 => String::new(),
+                    1 => format!("Its start line in {} is commented out. ", paths::contract(&path)),
+                    n => {
+                        format!("{n} start lines in {} are commented out. ", paths::contract(&path))
+                    }
+                };
+                Ok(Some(match stopped.as_slice() {
+                    [] => format!("{lines}The bar shows notifications now"),
+                    names => format!(
+                        "{lines}{} stopped, and the bar shows notifications now",
+                        names.join(" and ")
+                    ),
+                }))
+            }
+            "bar.notifyGiveBack" => {
+                let path = self.settings.resolved_config_path();
+                let text = paths::read_to_string(&path)?;
+                let daemons: Vec<&str> = notify::moved_lines(&text)
+                    .iter()
+                    .filter_map(|l| notify::daemon_of(&l.text))
+                    .collect();
+                let next = notify::give_back(&text);
+                self.write_config_text(&path, &text, &next)?;
+                // Started again now only when the bar no longer serves; while
+                // it does, the daemon would only wait behind it.
+                let mut started = Vec::new();
+                if !self.settings.bar.notifications && !cfg!(test) {
+                    for d in daemons {
+                        if crate::procs::named(d).is_empty() && notify::start(d).is_ok() {
+                            started.push(d);
+                        }
+                    }
+                }
+                self.rescan_serving();
+                Ok(Some(match started.as_slice() {
+                    [] => "Your notification daemon's start line is back as it was".into(),
+                    names => format!(
+                        "Your start line is back as it was, and {} is running again",
+                        names.join(" and ")
+                    ),
+                }))
             }
             "bar.set" => self.set_bar_choices(payload),
             "bar.install" => {
@@ -216,6 +275,19 @@ impl Session {
         }
     }
 
+    /// Look again at who serves notifications, once a daemon stopped or
+    /// started has had a moment to let go of the name or take it.
+    fn rescan_serving(&mut self) {
+        if cfg!(test) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        if let Some(scan) = self.desk.bar_scan.as_mut() {
+            scan.serving = notify::serving();
+            scan.others = notify::running();
+        }
+    }
+
     fn bar_machine(&self) -> bar::Machine {
         match &self.desk.bar_scan {
             Some(s) => s.machine.clone(),
@@ -306,6 +378,13 @@ impl Session {
             "bluetoothFound": machine.bluetooth,
             "terminalFound": machine.terminal,
             "laptop": machine.laptop,
+            "notify": {
+                "positions": bar::NOTIFY_POSITIONS,
+                "serving": scan.map(|s| s.serving.clone()),
+                "others": scan.map(|s| s.others.clone()).unwrap_or_default(),
+                "lines": self.desk.notify_lines.iter().map(line).collect::<Vec<_>>(),
+                "moved": self.desk.notify_moved.iter().map(line).collect::<Vec<_>>(),
+            },
             "power": bar::power_commands(&bar::BarSettings::default(), &machine),
             "keys": keys,
             "startup": {

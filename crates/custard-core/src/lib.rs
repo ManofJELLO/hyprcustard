@@ -36,6 +36,7 @@ pub mod import;
 pub mod look;
 pub mod model;
 pub mod motion;
+pub mod notify;
 pub mod paths;
 pub mod preset;
 pub mod preview;
