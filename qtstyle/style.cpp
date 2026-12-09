@@ -2055,8 +2055,10 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
                             groove.width() - 2 * pad, thick)
                     : QRect(groove.center().x() - thick / 2 + 1, groove.top() + pad, thick,
                             groove.height() - 2 * pad);
+                // Neubrutalism: square, as the rest of its shapes.
+                const qreal round = c.brutal ? 0 : thick / 2.0;
                 Neu n = Neu::pressed(c, kSmallWell, c.base);
-                n.radius = thick / 2.0;
+                n.radius = round;
                 draw(p, track, n);
                 // The filled part, from the minimum's end to the handle.
                 QRect fill = track;
@@ -2072,8 +2074,9 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
                         fill.setBottom(mid.y());
                 }
                 if (fill.isValid())
-                    roundedSpan(p, fill, thick / 2.0, true, true,
-                                wash(on(opt, State_Enabled) ? c.accent : c.muted, 0.7));
+                    roundedSpan(p, fill, round, true, true,
+                                c.brutal ? (on(opt, State_Enabled) ? c.pop : c.muted)
+                                         : wash(on(opt, State_Enabled) ? c.accent : c.muted, 0.7));
             }
 
             if ((s->subControls & SC_SliderTickmarks) && s->tickPosition != QSlider::NoTicks) {
@@ -2116,16 +2119,27 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
                 const QRect face(mid.x() - kHandle / 2 + 1, mid.y() - kHandle / 2 + 1, kHandle, kHandle);
                 const bool held = (s->activeSubControls & SC_SliderHandle) && on(opt, State_Sunken);
                 Neu n = Neu::raised(c, held ? 1 : kHandleDepth);
-                n.radius = kHandle / 2.0;
+                n.radius = c.brutal ? 0 : kHandle / 2.0;
+                if (c.brutal) {
+                    // A square over its small shadow, sitting into it while
+                    // held.
+                    n = Neu::raised(c, kHandleDepth);
+                    n.radius = 0;
+                    if (held)
+                        n.shift = std::min<qreal>(n.offset, spec::brutalShadowSmall);
+                }
                 if (!held && keyboardFocus(opt))
                     n.strength = kFocus;
                 else if (!held && (s->activeSubControls & SC_SliderHandle) && on(opt, State_MouseOver))
                     n.strength = kHover;
                 draw(p, face, n);
-                p->setRenderHint(QPainter::Antialiasing);
+                p->setRenderHint(QPainter::Antialiasing, !c.brutal);
                 p->setPen(Qt::NoPen);
                 p->setBrush(on(opt, State_Enabled) ? c.accent : c.muted);
-                p->drawEllipse(QRectF(face).center(), 3, 3);
+                if (c.brutal)
+                    p->drawRect(QRectF(face).translated(n.shift, n.shift).adjusted(5, 5, -5, -5));
+                else
+                    p->drawEllipse(QRectF(face).center(), 3, 3);
             }
             p->restore();
             return;

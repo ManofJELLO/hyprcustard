@@ -112,13 +112,13 @@ Item {
                 y: slider.topPadding + slider.availableHeight / 2 - height / 2
                 width: slider.availableWidth
                 height: 8
-                radius: 4
+                radius: Theme.brutal ? 0 : 4
 
                 // The filled part.
                 Rectangle {
                     width: Math.max(height, slider.visualPosition * parent.width)
                     height: parent.height
-                    radius: 4
+                    radius: Theme.brutal ? 0 : 4
                     visible: slider.visualPosition > 0
                     color: Theme.brutal ? (root.enabled ? Theme.pop(Theme.accent) : Theme.muted)
                                         : Theme.wash(root.enabled ? Theme.accent : Theme.muted, 0.7)
@@ -143,20 +143,26 @@ Item {
             }
 
             handle: Raised {
+                id: knob
                 x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
                 y: slider.topPadding + slider.availableHeight / 2 - height / 2
-                width: 16
-                height: 16
-                radius: 8
-                depth: slider.pressed ? 1 : 2
+                // Neubrutalism: a square, outlined, over a small hard shadow,
+                // sitting into it while held.
+                width: Theme.brutal ? 18 : 16
+                height: width
+                radius: Theme.brutal ? 0 : 8
+                depth: Theme.brutal ? Theme.depthSmall : (slider.pressed ? 1 : 2)
+                pressed: slider.pressed
+                outline: 2
                 ring: slider.visualFocus
 
                 // A dot in the accent, so the handle reads as part of the fill.
                 Rectangle {
                     anchors.centerIn: parent
+                    transform: Translate { x: knob.shift; y: knob.shift }
                     width: 6
                     height: 6
-                    radius: 3
+                    radius: Theme.brutal ? 0 : 3
                     color: root.enabled ? Theme.accent : Theme.muted
                 }
             }
