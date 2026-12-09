@@ -84,14 +84,17 @@ Singleton {
             ?? Quickshell.screens[0] ?? null;
     }
     readonly property var modules: get("modules", ["launcher", "clock", "workspaces", "window", "media",
-                                                   "tray", "volume", "bluetooth", "network", "cpu",
-                                                   "memory", "cpu_temp", "gpu_temp", "power"])
+                                                   "tray", "volume", "brightness", "night_light",
+                                                   "bluetooth", "network", "cpu", "memory", "cpu_temp",
+                                                   "gpu_temp", "power_profile", "battery", "power"])
     readonly property string clockFormat: get("clock_format", "ddd MM/dd  h:mm AP")
     readonly property bool workspacesPerMonitor: get("workspaces_per_monitor", false)
     readonly property var workspaceLabels: get("workspace_labels", [])
     readonly property string player: get("player", "")
     readonly property string mixer: get("mixer", "")
     readonly property string bluetoothApp: get("bluetooth", "")
+    // The night light's warmth, in kelvin.
+    readonly property int nightLightTemperature: get("night_light_temperature", 4000)
     // Put before the command of an app that runs in a terminal, e.g. "kitty -e".
     readonly property string terminal: get("terminal", "")
     // The power menu's commands; an empty one leaves its button out.

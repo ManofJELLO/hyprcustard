@@ -511,6 +511,57 @@ Item {
                     font.pixelSize: Theme.fontSizeSmall
                 }
 
+                Text {
+                    readonly property var laptop: page.bar.laptop || {}
+                    readonly property var notes: {
+                        var out = []
+                        if (page.hasModule("battery") && laptop.battery === false)
+                            out.push("Battery: this machine has no battery, so it stays hidden.")
+                        if (page.hasModule("brightness") && laptop.backlight === false)
+                            out.push("Brightness: no screen backlight was found, so it stays hidden. "
+                                     + "It sets a laptop's own screen, not external monitors.")
+                        if (page.hasModule("power_profile") && laptop.profiles === false)
+                            out.push("Power profile: needs power-profiles-daemon (or tuned-ppd), "
+                                     + "so it stays hidden until one is installed.")
+                        if (page.hasModule("night_light") && laptop.sunset === false)
+                            out.push("Night light: needs hyprsunset, so it stays hidden until it is installed.")
+                        return out
+                    }
+                    visible: notes.length > 0
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: notes.join("\n")
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+
+                Text {
+                    visible: page.hasModule("brightness") || page.hasModule("power_profile")
+                             || page.hasModule("night_light")
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: "Scroll over Brightness to change it, through brightnessctl when it is "
+                          + "installed, else through your login session. Click Power profile for the "
+                          + "next one. Click Night light to warm the screen and again to turn it off; "
+                          + "hyprsunset is started if it is not running, and a schedule of your own in "
+                          + "hyprsunset.conf carries on."
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+
+                LabeledSlider {
+                    width: parent.width
+                    visible: page.hasModule("night_light")
+                    label: "Night light warmth (K)"
+                    from: 2500
+                    to: 6000
+                    stepSize: 100
+                    integer: true
+                    value: page.choice.night_light_temperature || 4000
+                    markValue: 4000
+                    onSettled: function (v) { page.set({ night_light_temperature: Math.round(v) }) }
+                }
+
                 FieldRow {
                     width: parent.width
                     visible: page.hasModule("clock")

@@ -24,6 +24,8 @@ Item {
     property color edgeColor: "transparent"
     property real maxTextWidth: 0
     property bool rich: false
+    // A warning (a low battery) colors the text.
+    property color textColor: Theme.foreground
     property string tooltip: ""
     property bool tooltipRich: false
     property int buttons: Qt.NoButton
@@ -73,7 +75,7 @@ Item {
             text: m.text
             elide: Text.ElideRight
             textFormat: m.rich ? Text.RichText : Text.PlainText
-            color: Theme.foreground
+            color: m.textColor
             font.family: Theme.font
             font.pixelSize: m.fontSize
         }

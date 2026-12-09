@@ -102,6 +102,8 @@ PanelWindow {
             MediaModule { shown: Config.has("media") }
             TrayModule { bar: bar; shown: Config.has("tray") }
             VolumeModule { shown: Config.has("volume") }
+            BrightnessModule { shown: Config.has("brightness") }
+            NightLightModule { shown: Config.has("night_light") }
             BluetoothModule { shown: Config.has("bluetooth") }
             NetworkModule { shown: Config.has("network") }
             // The green edge opens the system group, so it goes on whichever
@@ -128,6 +130,8 @@ PanelWindow {
                 kind: "gpu"; glyph: 0xf08ae; shown: Config.has("gpu_temp")
                 edgeLeft: leads ? 3 : 0; padLeft: leads ? 16.5 : 11; edgeColor: Theme.green
             }
+            ProfileModule { shown: Config.has("power_profile") }
+            BatteryModule { shown: Config.has("battery") }
             PowerModule { shown: Config.has("power"); menu: bar.powerMenu }
         }
     }

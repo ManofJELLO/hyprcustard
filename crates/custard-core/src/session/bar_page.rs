@@ -305,6 +305,7 @@ impl Session {
             "mixerFound": machine.mixer,
             "bluetoothFound": machine.bluetooth,
             "terminalFound": machine.terminal,
+            "laptop": machine.laptop,
             "power": bar::power_commands(&bar::BarSettings::default(), &machine),
             "keys": keys,
             "startup": {

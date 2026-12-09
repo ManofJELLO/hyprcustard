@@ -64,6 +64,11 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("MemoryModule.qml", include_str!("../bar/MemoryModule.qml").as_bytes()),
     ("TempModule.qml", include_str!("../bar/TempModule.qml").as_bytes()),
     ("temps.sh", include_str!("../bar/temps.sh").as_bytes()),
+    ("BrightnessModule.qml", include_str!("../bar/BrightnessModule.qml").as_bytes()),
+    ("NightLightModule.qml", include_str!("../bar/NightLightModule.qml").as_bytes()),
+    ("ProfileModule.qml", include_str!("../bar/ProfileModule.qml").as_bytes()),
+    ("BatteryModule.qml", include_str!("../bar/BatteryModule.qml").as_bytes()),
+    ("laptop.sh", include_str!("../bar/laptop.sh").as_bytes()),
     ("LauncherModule.qml", include_str!("../bar/LauncherModule.qml").as_bytes()),
     ("PowerModule.qml", include_str!("../bar/PowerModule.qml").as_bytes()),
     ("Neu.qml", include_str!("../bar/Neu.qml").as_bytes()),
@@ -83,12 +88,16 @@ pub const MODULES: &[(&str, &str)] = &[
     ("media", "Media"),
     ("tray", "Tray"),
     ("volume", "Volume"),
+    ("brightness", "Brightness"),
+    ("night_light", "Night light"),
     ("bluetooth", "Bluetooth"),
     ("network", "Network"),
     ("cpu", "CPU"),
     ("memory", "Memory"),
     ("cpu_temp", "CPU temperature"),
     ("gpu_temp", "GPU temperature"),
+    ("power_profile", "Power profile"),
+    ("battery", "Battery"),
     ("power", "Power menu"),
 ];
 
@@ -156,6 +165,9 @@ pub struct BarSettings {
     pub mixer: String,
     /// What clicking Bluetooth runs. Empty: a Bluetooth app that is installed.
     pub bluetooth: String,
+    /// How warm the night light makes the screen, in kelvin. Under 6500,
+    /// which is how the bar tells hyprsunset's colors are off.
+    pub night_light_temperature: u32,
     /// What the launcher puts before an app that runs in a terminal, such as
     /// `kitty -e`. Empty: a terminal that is installed.
     pub terminal: String,
@@ -250,6 +262,7 @@ impl Default for BarSettings {
             player: String::new(),
             mixer: String::new(),
             bluetooth: String::new(),
+            night_light_temperature: 4000,
             terminal: String::new(),
             power_lock: String::new(),
             power_logout: String::new(),
@@ -318,6 +331,7 @@ impl BarSettings {
         }
         self.launcher_grid_rows = self.launcher_grid_rows.clamp(2, 10);
         self.launcher_icon_size = self.launcher_icon_size.clamp(24, 128);
+        self.night_light_temperature = self.night_light_temperature.clamp(1000, 6000);
         // Kept in the menu's own order, once each.
         let chosen = std::mem::take(&mut self.power_items);
         self.power_items = POWER_ITEMS
@@ -346,6 +360,47 @@ pub struct Machine {
     pub terminal: Option<String>,
     /// The screen locker found, as a command.
     pub lock: Option<String>,
+    /// What the laptop modules need, for the page to say what is missing.
+    pub laptop: Laptop,
+}
+
+/// What the Battery, Brightness, Power profile and Night light modules
+/// work with. Each module looks again for itself when the bar starts.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Laptop {
+    /// A battery that powers the machine (not a mouse's or a UPS's).
+    pub battery: bool,
+    /// A screen backlight. A desktop's monitors have none.
+    pub backlight: bool,
+    /// A power profiles service: power-profiles-daemon or tuned-ppd.
+    pub profiles: bool,
+    /// hyprsunset, for the night light.
+    pub sunset: bool,
+}
+
+impl Laptop {
+    /// Look, with `root` standing in for `/`.
+    pub fn detect(root: &Path) -> Self {
+        let entries = |dir: &str| -> Vec<PathBuf> {
+            std::fs::read_dir(root.join(dir))
+                .map(|d| d.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default()
+        };
+        let read = |p: PathBuf| std::fs::read_to_string(p).unwrap_or_default().trim().to_string();
+        let battery = entries("sys/class/power_supply")
+            .into_iter()
+            .any(|p| read(p.join("type")) == "Battery" && read(p.join("scope")) != "Device");
+        let backlight =
+            entries("sys/class/backlight").into_iter().any(|p| p.join("max_brightness").exists());
+        let profiles = ["usr/share/dbus-1/system-services", "etc/dbus-1/system-services"]
+            .iter()
+            .flat_map(|dir| {
+                ["net.hadess.PowerProfiles", "org.freedesktop.UPower.PowerProfiles"]
+                    .map(|name| root.join(dir).join(format!("{name}.service")))
+            })
+            .any(|p| p.exists());
+        Self { battery, backlight, profiles, sunset: false }
+    }
 }
 
 impl Machine {
@@ -373,7 +428,11 @@ impl Machine {
         });
         let lock =
             LOCKERS.iter().find(|(p, _)| paths::which(p).is_some()).map(|(_, c)| c.to_string());
-        Self { nerd_font: nerd_font(), mixer: first(MIXERS), bluetooth, terminal, lock }
+        let laptop = Laptop {
+            sunset: paths::which("hyprsunset").is_some(),
+            ..Laptop::detect(Path::new("/"))
+        };
+        Self { nerd_font: nerd_font(), mixer: first(MIXERS), bluetooth, terminal, lock, laptop }
     }
 }
 
@@ -551,6 +610,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
         "player": settings.player,
         "mixer": pick(&settings.mixer, &machine.mixer),
         "bluetooth": pick(&settings.bluetooth, &machine.bluetooth),
+        "night_light_temperature": settings.night_light_temperature,
         "terminal": pick(&settings.terminal, &machine.terminal),
         "power": power_commands(settings, machine),
         "style": settings.style,
@@ -1034,6 +1094,70 @@ mod control_tests {
         assert_eq!(find(none.path(), "cpu"), None);
         assert_eq!(find(none.path(), "gpu"), None);
     }
+
+    /// A fake / holding `files`, each (path, contents).
+    fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        for (path, text) in files {
+            let p = root.path().join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        root
+    }
+
+    /// What `laptop.sh <what>` prints there, with the root taken off paths.
+    fn laptop(root: &Path, what: &str) -> String {
+        let script = root.join("laptop.sh");
+        std::fs::write(&script, include_str!("../bar/laptop.sh")).unwrap();
+        let out =
+            std::process::Command::new("sh").arg(&script).arg(what).arg(root).output().unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap().replace(root.to_str().unwrap(), "")
+    }
+
+    #[test]
+    fn the_backlight_is_the_firmwares_before_a_raw_one() {
+        let two = tree(&[
+            ("sys/class/backlight/amdgpu_bl1/type", "raw\n"),
+            ("sys/class/backlight/amdgpu_bl1/max_brightness", "255\n"),
+            ("sys/class/backlight/acpi_video0/type", "firmware\n"),
+            ("sys/class/backlight/acpi_video0/max_brightness", "100\n"),
+        ]);
+        let found = laptop(two.path(), "backlight");
+        let f: Vec<&str> = found.trim_end().split('\t').collect();
+        assert_eq!(&f[..2], ["/sys/class/backlight/acpi_video0", "acpi_video0"], "{found:?}");
+        assert!(f[2] == "brightnessctl" || f[2] == "logind", "{found:?}");
+        assert!(Laptop::detect(two.path()).backlight);
+
+        let none = tree(&[("sys/class/power_supply/AC/type", "Mains\n")]);
+        assert_eq!(laptop(none.path(), "backlight"), "");
+        assert!(!Laptop::detect(none.path()).backlight);
+    }
+
+    #[test]
+    fn a_power_profiles_service_is_found_by_either_name() {
+        for name in ["net.hadess.PowerProfiles", "org.freedesktop.UPower.PowerProfiles"] {
+            let root = tree(&[(&format!("usr/share/dbus-1/system-services/{name}.service"), "")]);
+            assert_eq!(laptop(root.path(), "profiles"), "yes\n", "{name}");
+            assert!(Laptop::detect(root.path()).profiles, "{name}");
+        }
+        let none = tree(&[("usr/share/dbus-1/system-services/org.freedesktop.UPower.service", "")]);
+        assert_eq!(laptop(none.path(), "profiles"), "");
+        assert!(!Laptop::detect(none.path()).profiles);
+    }
+
+    #[test]
+    fn only_a_battery_that_powers_the_machine_counts() {
+        let mouse = tree(&[
+            ("sys/class/power_supply/hidpp_battery_0/type", "Battery\n"),
+            ("sys/class/power_supply/hidpp_battery_0/scope", "Device\n"),
+            ("sys/class/power_supply/AC/type", "Mains\n"),
+        ]);
+        assert!(!Laptop::detect(mouse.path()).battery);
+        let laptop = tree(&[("sys/class/power_supply/BAT0/type", "Battery\n")]);
+        assert!(Laptop::detect(laptop.path()).battery);
+    }
 }
 
 #[cfg(test)]
@@ -1112,6 +1236,7 @@ mod tests {
             bluetooth: Some("blueman-manager".into()),
             terminal: Some("foot -e".into()),
             lock: Some("hyprlock".into()),
+            laptop: Laptop::default(),
         };
         let mut s = BarSettings::default();
         let j = settings_json(&s, &m);
@@ -1145,10 +1270,13 @@ mod tests {
             icons: "emoji".into(),
             modules: vec!["clock".into(), "nonsense".into()],
             clock_format: " ".into(),
+            night_light_temperature: 6500,
             ..Default::default()
         }
         .sanitized();
         assert_eq!((s.position.as_str(), s.height, s.opacity), ("top", 20, 0.8));
+        // 6500K is how the bar reads the night light as off.
+        assert_eq!(s.night_light_temperature, 6000);
         assert_eq!(s.icons, "auto");
         assert_eq!(s.modules, vec!["clock".to_string()]);
         assert!(!s.clock_format.trim().is_empty());
