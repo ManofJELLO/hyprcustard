@@ -71,6 +71,10 @@ struct Neu {
     // down, outside the face only, with a lit rim just inside its edge;
     // pressed in, the shade is along the top only.
     bool glass = false;
+    // Frosted and raised: how much narrower than the face its shadow is at
+    // each side, for a card whose window ends at its left edge, so the
+    // shadow fades out before the edge would cut it.
+    qreal dropInset = 0;
 
     // Raised, in the window's colors.
     static Neu raised(const Colors& c, qreal depth);

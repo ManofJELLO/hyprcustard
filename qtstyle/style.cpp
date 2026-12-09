@@ -335,22 +335,38 @@ QRect popupCard(const QWidget* w, const QRect& r)
     return seeThrough(w) ? r.adjusted(0, 0, -s, -s) : r;
 }
 
-// A popup's card, filled with `fill`, and its edge.
+// In the Frosted acrylic look, a see-through popup's opacity in all, the
+// same as a card's; 0 in the neumorphic look. Below, with the look.
+qreal popupFrost();
+
+// A popup's card, filled with `fill`, and its edge. In the Frosted acrylic
+// look it is a frosted card, as a window's are: as see-through as they
+// are, whatever [Popups] opacity says, lit along its rim, and its shadow
+// cast straight down.
 void popupPanel(QPainter* p, const QWidget* w, const QRect& r, const QColor& fill)
 {
     if (!seeThrough(w)) {
         p->fillRect(r, fill);
         return;
     }
+    const qreal frost = popupFrost();
     Neu n;
     n.depth = kPopupDepth;
     n.radius = kRadius;
-    n.fill = wash(fill, popupOpacity());
+    n.fill = wash(fill, frost > 0 ? frost : popupOpacity());
     // Under the 0.2 alpha below which Hyprland's popup blur leaves a pixel
     // alone (popups_ignorealpha), so the shadow is not blurred.
     n.dark = QColor::fromRgbF(0, 0, 0, 0.22f);
     n.light = Qt::transparent;
     n.ground = Qt::transparent;
+    if (frost > 0) {
+        n.glass = true;
+        n.light = QColor::fromRgbF(1, 1, 1, luma(fill) < 0.5 ? 0.11f : 0.6f);
+        // The window ends at the card's left edge, where the popup meets
+        // what opened it: the shadow is drawn in from the sides far enough
+        // to fade out before it.
+        n.dropInset = 2 * kPopupDepth;
+    }
     draw(p, popupCard(w, r), n);
 }
 
@@ -364,9 +380,19 @@ void popupRing(QPainter* p, const QWidget* w, const QRect& r, const QColor& edge
 
 // A popup's face: in a dark scheme a shade lighter than the window, as a
 // surface nearer the light is, since a shadow hardly shows on a dark one.
+// In the Frosted acrylic look, the color a card has on a frosted window:
+// its own coat over the window's tint, at full strength (popupPanel gives
+// it the card's opacity).
 QColor popupFace(const Colors& c)
 {
-    return c.dark ? shade(c.bg, 0.07) : c.bg;
+    const qreal frost = popupFrost();
+    if (frost <= 0)
+        return c.dark ? shade(c.bg, 0.07) : c.bg;
+    const qreal tint = frost * (c.dark ? 0.72 : 0.9);
+    const qreal coat = (frost - tint) / (1 - tint);
+    const QColor face = shade(c.bg, c.dark ? 0.07 : 0.5);
+    // The window's share of what shows, the card's being the rest.
+    return mix(c.bg, face, tint * (1 - coat) / frost);
 }
 
 // --- frosted acrylic -------------------------------------------------------
@@ -385,6 +411,9 @@ const char* const kAcrylic = "custard-acrylic";
 const char* const kHadNoBackground = "custard-had-no-background";
 // A child whose own fill was turned off, so the window's tint shows.
 const char* const kFillOff = "custard-fill-off";
+// A see-through popup given a frosted palette, so what is drawn on its
+// card (a menu's check boxes, a list's scroll bar) is frosted too.
+const char* const kFrostedPopup = "custard-frosted-popup";
 
 // Apps that draw video or a canvas edge to edge, where a see-through window
 // would show the desktop through what they draw. [Acrylic] skip adds more,
@@ -424,6 +453,11 @@ const Acrylic& acrylic()
         return a;
     }();
     return a;
+}
+
+qreal popupFrost()
+{
+    return acrylic().on ? acrylic().frost : 0;
 }
 
 // A window of the kind that turns see-through: a main window, a dialog or
@@ -511,6 +545,27 @@ void frostPalette(QWidget* w, bool fromApp)
 {
     const QPalette pal = w->palette();
     w->setPalette(frostedPalette(pal, fromApp ? QApplication::palette(w) : pal));
+}
+
+// A see-through popup's palette, frosted again when Qt or the app has given
+// it an opaque one: a combo box copies its own palette to its list. Its
+// card is drawn by popupPanel, not filled with the tint.
+void frostPopup(QWidget* w)
+{
+    if (w->palette().color(QPalette::Window).alpha() == 255)
+        frostPalette(w, false);
+}
+
+// `w`'s palette with its Window color opaque again.
+void unfrostPalette(QWidget* w)
+{
+    QPalette pal = w->palette();
+    for (const auto g : { QPalette::Active, QPalette::Inactive, QPalette::Disabled }) {
+        QColor c = pal.color(g, QPalette::Window);
+        c.setAlpha(255);
+        pal.setColor(g, QPalette::Window, c);
+    }
+    w->setPalette(pal);
 }
 
 // Inside a see-through window, a widget that fills itself with the window's
@@ -846,6 +901,12 @@ void Style::polish(QWidget* w)
             // A menu: its items stay on the card.
             w->setContentsMargins(0, 0, s, s);
         }
+        // A tooltip has nothing on it but its text.
+        if (acrylic().on && !w->inherits("QTipLabel")) {
+            w->setProperty(kFrostedPopup, true);
+            frostPopup(w);
+            w->installEventFilter(this);
+        }
     }
     if (auto* area = framelessView(w)) {
         QWidget* port = area->viewport();
@@ -892,13 +953,12 @@ void Style::unpolish(QWidget* w)
 {
     if (frosted(w)) {
         w->removeEventFilter(this);
-        QPalette pal = w->palette();
-        for (const auto g : { QPalette::Active, QPalette::Inactive, QPalette::Disabled }) {
-            QColor c = pal.color(g, QPalette::Window);
-            c.setAlpha(255);
-            pal.setColor(g, QPalette::Window, c);
-        }
-        w->setPalette(pal);
+        unfrostPalette(w);
+    }
+    if (w->property(kFrostedPopup).isValid()) {
+        w->setProperty(kFrostedPopup, QVariant());
+        w->removeEventFilter(this);
+        unfrostPalette(w);
     }
     if (w->property(kFillOff).isValid()) {
         w->setProperty(kFillOff, QVariant());
@@ -952,6 +1012,13 @@ bool Style::eventFilter(QObject* o, QEvent* e)
         } else if (e->type() == QEvent::ApplicationPaletteChange) {
             frostPalette(top, true);
         }
+        return QProxyStyle::eventFilter(o, e);
+    }
+    if (auto* popup = qobject_cast<QWidget*>(o); popup && popup->property(kFrostedPopup).isValid()) {
+        if (e->type() == QEvent::PaletteChange)
+            frostPopup(popup);
+        else if (e->type() == QEvent::ApplicationPaletteChange)
+            frostPalette(popup, true);
         return QProxyStyle::eventFilter(o, e);
     }
     if (e->type() == QEvent::Paint) {
@@ -1222,9 +1289,8 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
     case PE_FrameTabBarBase:
         return;
 
-    // Menus, and a combo box's list: the window's color, edged as the
-    // app's dropdown is. A popup window is opaque, so its corners are
-    // square and no shadow falls outside it.
+    // Menus, and a combo box's list: a card, see-through where windows are
+    // composited (popupPanel); elsewhere square, opaque and edged.
     case PE_PanelMenu: {
         const Colors c = Colors::from(opt->palette);
         popupPanel(p, w, opt->rect, popupFace(c));

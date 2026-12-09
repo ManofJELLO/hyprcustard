@@ -257,7 +257,8 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
                     // One shadow, cast straight down, outside the face
                     // only; and a rim of light a pixel and a half wide
                     // just inside the edge, brightest along the top.
-                    const Px drop = scale(dark, soft(box(px, py - o, hx, hy, r)));
+                    const float dhx = std::max(1.0f, hx - float(n.dropInset));
+                    const Px drop = scale(dark, soft(box(px, py - o, dhx, hy, std::min(r, std::min(dhx, hy)))));
                     const float band = std::clamp(d * fdpr + 1.5f, 0.0f, 1.0f) * cover;
                     const float top = 0.3f + 0.7f * std::clamp(0.5f - 0.5f * py / std::max(hy, 1.0f), 0.0f, 1.0f);
                     c = over(scale(light, band * top), over(scale(face, cover), scale(drop, 1 - cover)));
@@ -311,10 +312,10 @@ void draw(QPainter* p, const QRect& face, const Neu& n)
         return;
     const int room = n.sunk ? 0 : reach(n.depth);
     const qreal dpr = p->device() ? p->device()->devicePixelRatio() : 1.0;
-    const QString key = QString::asprintf("custard-neu:%dx%d:%.2f:%.2f:%d:%d:%08x:%08x:%08x:%08x:%.3f:%.2f:%.3f",
+    const QString key = QString::asprintf("custard-neu:%dx%d:%.2f:%.2f:%d:%d:%08x:%08x:%08x:%08x:%.3f:%.2f:%.3f:%.2f",
                                           face.width(), face.height(), n.radius, n.depth, int(n.sunk), int(n.glass),
                                           n.fill.rgba(), n.dark.rgba(), n.light.rgba(), n.ground.rgba(),
-                                          dpr, n.strength, n.convex);
+                                          dpr, n.strength, n.convex, n.dropInset);
     QPixmap pix;
     if (!QPixmapCache::find(key, &pix)) {
         pix = QPixmap::fromImage(render(face, room, n, dpr));

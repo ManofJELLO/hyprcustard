@@ -324,8 +324,10 @@ Item {
                     }
                 }
 
+                // Frosted acrylic menus are as see-through as its cards.
                 LabeledSlider {
                     width: parent.width
+                    visible: page.custardLook.look !== "acrylic"
                     label: "Menus and tooltips: opacity (%)"
                     from: 30
                     to: 100
@@ -338,9 +340,12 @@ Item {
 
                 Text {
                     width: parent.width
-                    text: "Under 100%, what is behind a menu shows through, and Hyprland blurs it while "
-                          + "\"Blur popups\" is on, on the Look page. Open Qt apps use it from their next "
-                          + "menu. Qt apps running through XWayland keep opaque, square menus."
+                    text: page.custardLook.look === "acrylic"
+                          ? "Menus and drop-down lists are frosted cards, as see-through as the rest. "
+                            + "Hyprland blurs what is behind them while \"Blur popups\" is on, on the Look page."
+                          : "Under 100%, what is behind a menu shows through, and Hyprland blurs it while "
+                            + "\"Blur popups\" is on, on the Look page. Open Qt apps use it from their next "
+                            + "menu. Qt apps running through XWayland keep opaque, square menus."
                     color: Theme.muted
                     font.pixelSize: Theme.fontSizeSmall
                     wrapMode: Text.WordWrap
