@@ -18,9 +18,14 @@ ApplicationWindow {
     visible: !Backend.startInTray
     title: "HyprCustard"
            + (App.anyUnsaved ? " — unsaved changes" : "")
-    // See-through in the acrylic style: the window has an alpha channel
-    // (src/window.cpp), and Hyprland blurs the desktop behind it.
-    color: Theme.windowFill
+    // Always clear, in every style: the background is painted by the first
+    // rectangle inside `shot`. The window has an alpha channel
+    // (src/window.cpp), but an opaque color here tells Qt to drop it, and
+    // on Wayland Qt then marks the whole window opaque at its next resize and
+    // never takes that back. Hyprland does not blur behind an opaque window,
+    // so after one switch to a solid style and back, Frosted acrylic showed
+    // the desktop sharp instead of blurred.
+    color: "transparent"
     opacity: Theme.windowOpacity
 
     // Everything in this app styles its own background and contentItem, with
@@ -285,15 +290,16 @@ ApplicationWindow {
     }
 
     // Everything is drawn inside `shot`, so the screenshot aid below can
-    // grab the whole interface as one image. The window's own color does not
-    // show in a grabbed image, so in shot mode it is painted here too.
+    // grab the whole interface as one image, background included.
     Item {
         id: shot
         anchors.fill: parent
 
+        // The window's background: see-through in Frosted acrylic, where
+        // Hyprland blurs the desktop behind it, solid otherwise. Painted here
+        // rather than as the window's color; see `color` above.
         Rectangle {
             anchors.fill: parent
-            visible: Backend.shotDir !== ""
             color: Theme.windowFill
         }
 
