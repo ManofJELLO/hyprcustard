@@ -457,6 +457,11 @@ ApplicationWindow {
                     id: navScroll
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    // It clips, so it reaches out to the sidebar's edges and
+                    // the pages are brought back in: a raised page's shadow
+                    // (acrylic) has room at its sides instead of being cut.
+                    Layout.leftMargin: -Theme.gap
+                    Layout.rightMargin: -Theme.gap
                     clip: true
                     contentHeight: navList.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
@@ -467,7 +472,8 @@ ApplicationWindow {
 
                     ColumnLayout {
                         id: navList
-                        width: navScroll.width
+                        x: Theme.gap
+                        width: navScroll.width - 2 * Theme.gap
                         spacing: 2
 
                         Repeater {
