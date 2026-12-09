@@ -21,7 +21,7 @@ PanelWindow {
     readonly property bool left: Config.notifyPosition.endsWith("left")
     readonly property bool right: Config.notifyPosition.endsWith("right")
     // Room around each card for its shadow.
-    readonly property int pad: Config.shaped ? Theme.reach(Theme.depth) + 1 : 4
+    readonly property int pad: Config.shaped ? Theme.floatReach(Theme.depth) + 1 : 4
     readonly property int slot: center.cardHeight + 2 * pad + 4
 
     visible: center.stack.length > 0

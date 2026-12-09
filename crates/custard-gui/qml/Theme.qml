@@ -145,6 +145,9 @@ QtObject {
     readonly property int specDepthNormal: 4
     readonly property int specDepthSmall: 3
     readonly property real specNeuConvex: dark ? 0.05 : 0.035
+    readonly property real specNeuFloatAlpha: dark ? 0.8 : 0.35
+    readonly property real specNeuFloatBlur: 2.5
+    readonly property real specNeuFloatOffset: 1.0
     readonly property real specNeuInnerDarkAlpha: dark ? 0.9 : 0.6
     readonly property real specNeuInnerDarkShade: dark ? -0.75 : -0.32
     readonly property real specNeuInnerLightAlpha: dark ? 0.55 : 0.8

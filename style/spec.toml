@@ -44,6 +44,14 @@ raised_blur = 0.9
 sunk_blur = 1.1
 # How far a pressed-in shape's shading is moved, as a share of its depth.
 sunk_offset = 0.6
+# A raised shape standing on something that is not its own color (the bar,
+# its menus and its notifications on the wallpaper) casts one plain shadow
+# to the bottom right instead of the light and dark pair, which only reads
+# as a surface bending up when it is the same color as the shape. Its
+# alpha, and its blur and offset as shares of the depth.
+float_alpha = [0.8, 0.35]
+float_blur = 2.5
+float_offset = 1.0
 
 # Acrylic: frosted sheets over the blurred desktop, lit from straight above.
 [acrylic]

@@ -52,7 +52,7 @@ PopupWindow {
 
     readonly property real pad: 4
     // Room around the card for its shadow, in the bar's style.
-    readonly property int room: Config.shaped ? Theme.reach(Theme.depthSmall) + 1 : 1
+    readonly property int room: Config.shaped ? Theme.floatReach(Theme.depthSmall) + 1 : 1
     readonly property int slack: room - 1
 
     color: "transparent"
@@ -129,6 +129,7 @@ PopupWindow {
     // menu over a window is only readable see-through when it is blurred,
     // as acrylic's is.
     Neu {
+        floating: true
         visible: Config.shaped
         anchors.fill: card
         depth: Theme.depthSmall

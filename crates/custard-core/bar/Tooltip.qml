@@ -22,7 +22,7 @@ PopupWindow {
     visible: shown && text !== ""
     color: "transparent"
     // Room around the card for its shadow, in the bar's style.
-    readonly property int room: Config.shaped ? Theme.reach(Theme.depthSmall) + 1 : 8
+    readonly property int room: Config.shaped ? Theme.floatReach(Theme.depthSmall) + 1 : 8
     implicitWidth: card.width + 2 * room
     implicitHeight: card.height + 2 * room
 
@@ -43,6 +43,7 @@ PopupWindow {
         border.color: Qt.rgba(Theme.shadow.r, Theme.shadow.g, Theme.shadow.b, 0.6)
     }
     Neu {
+        floating: true
         visible: Config.shaped
         anchors.fill: card
         depth: Theme.depthSmall

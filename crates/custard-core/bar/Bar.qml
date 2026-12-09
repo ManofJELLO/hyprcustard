@@ -21,7 +21,7 @@ PanelWindow {
 
     // Room around the box for its shadow: a neumorphic or neubrutal shadow
     // reaches further than the flat one.
-    readonly property int pad: Config.shaped ? Theme.reach(Theme.depth) + 1 : 4
+    readonly property int pad: Config.shaped ? Theme.floatReach(Theme.depth) + 1 : 4
     // The spaces set on the Bar page are measured to the box itself. On the
     // screen's side the shadow's room comes out of that space, and a shadow
     // with no room there runs off the screen.
@@ -80,6 +80,7 @@ PanelWindow {
         }
 
         Neu {
+            floating: true
             visible: Config.shaped
             anchors.fill: parent
             radius: 8

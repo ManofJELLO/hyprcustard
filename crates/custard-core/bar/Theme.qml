@@ -54,6 +54,9 @@ Singleton {
     readonly property int specDepthNormal: 3
     readonly property int specDepthSmall: 2
     readonly property real specNeuConvex: dark ? 0.05 : 0.035
+    readonly property real specNeuFloatAlpha: dark ? 0.8 : 0.35
+    readonly property real specNeuFloatBlur: 2.5
+    readonly property real specNeuFloatOffset: 1.0
     readonly property real specNeuInnerDarkAlpha: dark ? 0.9 : 0.6
     readonly property real specNeuInnerDarkShade: dark ? -0.75 : -0.32
     readonly property real specNeuInnerLightAlpha: dark ? 0.55 : 0.8
@@ -109,6 +112,7 @@ Singleton {
     readonly property color innerDark: wash(shade(base, specNeuInnerDarkShade), specNeuInnerDarkAlpha)
     readonly property color innerLight: wash(shade(base, specNeuInnerLightShade), specNeuInnerLightAlpha)
     readonly property color well: shade(base, specNeuWellShade)
+    readonly property color floatShadow: Qt.rgba(0, 0, 0, specNeuFloatAlpha)
     // How far a small raised face curves toward the light.
     readonly property real convex: specNeuConvex
     // How far a shape stands out: the bar and the menus, and the small
@@ -118,6 +122,12 @@ Singleton {
     // How far a shadow reaches past its shape before it is under half a
     // level: room to leave around a shape, and half the space between two.
     function reach(d) { return Config.brutal ? d + 2 : d + Math.ceil(d * blurShare * 2); }
+    // Neumorphic, a shape on the wallpaper casts one plain shadow instead
+    // (Neu.floating); it reaches this far, most of it to the bottom right.
+    readonly property bool floats: !Config.acrylic && !Config.brutal
+    function floatReach(d) {
+        return floats ? Math.ceil(d * specNeuFloatOffset + d * specNeuFloatBlur * 2) : reach(d);
+    }
     // A raised shape's shadow blur, as a share of its depth: acrylic's
     // floating sheet has a softer, wider one.
     readonly property real blurShare: Config.acrylic ? specAcrylicDropBlur : specNeuRaisedBlur

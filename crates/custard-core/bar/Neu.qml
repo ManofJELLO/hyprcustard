@@ -19,6 +19,10 @@ Item {
     id: neu
 
     property bool sunk: false
+    // Standing on the wallpaper rather than on the bar's own color: in
+    // neumorphic, one plain shadow to the bottom right instead of the light
+    // and dark pair, which would not belong to anything there.
+    property bool floating: false
     property real radius: 6
     property real depth: neu.sunk ? Theme.depth : Theme.depth
     property color fill: Config.acrylic ? (neu.sunk ? Theme.frostWell : Theme.frostFace)
@@ -27,7 +31,10 @@ Item {
     // A pressed-in shape never shades more than a quarter of its height.
     readonly property real _depth: neu.sunk ? Math.min(neu.depth, Math.min(neu.width, neu.height) / 4)
                                             : neu.depth
-    readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? Theme.specNeuSunkBlur : Theme.blurShare))
+    readonly property bool _float: neu.floating && !neu.sunk && Theme.floats
+    readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? Theme.specNeuSunkBlur
+                                                            : neu._float ? Theme.specNeuFloatBlur
+                                                            : Theme.blurShare))
     readonly property real _room: neu.sunk ? 0 : Math.ceil(neu._depth + neu._blur * 3)
     readonly property bool _software: GraphicsInfo.api === GraphicsInfo.Software
     readonly property bool _brutal: Config.brutal
@@ -47,13 +54,16 @@ Item {
         // Acrylic's sheet is lit from straight above, so its shadow falls
         // down, a little short of the depth.
         readonly property real offset: neu.sunk ? neu._depth * Theme.specNeuSunkOffset
+                                                : neu._float ? neu._depth * Theme.specNeuFloatOffset
                                                 : neu._depth * (Config.acrylic ? Theme.specAcrylicDropOffset : 1)
         readonly property real blur: neu._blur
         readonly property real sunk: neu.sunk ? 1 : 0
         readonly property color fill: neu.fill
         readonly property color dark: Config.acrylic ? (neu.sunk ? Theme.innerShadow : Theme.dropShadow)
+                                                     : neu._float ? Theme.floatShadow
                                                      : neu.sunk ? Theme.innerDark : Theme.shadowDark
         readonly property color light: Config.acrylic ? Theme.rim
+                                                      : neu._float ? "transparent"
                                                       : neu.sunk ? Theme.innerLight : Theme.shadowLight
         readonly property color ground: Theme.base
         readonly property real glass: Config.acrylic ? 1 : 0
