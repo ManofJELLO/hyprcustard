@@ -75,6 +75,31 @@ pub fn serve(show: impl Fn() -> bool + Send + 'static) {
     });
 }
 
+/// Start a new copy of this program once this one has exited, with the
+/// same arguments but `--tray`: a restart asked for from the window shows
+/// the window. It waits for this copy to be gone, since a copy started
+/// while this one listens would only ask it to show itself. Whether the
+/// waiter started.
+pub fn restart_after_exit() -> bool {
+    use std::os::unix::process::CommandExt;
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--tray").collect();
+    std::process::Command::new("sh")
+        .arg("-c")
+        .arg(r#"pid=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done; exec "$@""#)
+        .arg("hyprcustard-restart")
+        .arg(std::process::id().to_string())
+        .arg(exe)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        // Its own process group, so it outlives this one.
+        .process_group(0)
+        .spawn()
+        .is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

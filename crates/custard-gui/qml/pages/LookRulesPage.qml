@@ -556,7 +556,7 @@ Item {
                                 y: Theme.gap
                                 width: parent.width - Theme.gap * 2
                                 text: page.selectedHand ? page.selectedHand.text : ""
-                                font.family: "monospace"
+                                font.family: Theme.monoFamily
                                 font.pixelSize: Theme.fontSizeSmall
                                 color: Theme.fg
                                 wrapMode: Text.WrapAnywhere
@@ -769,7 +769,7 @@ Item {
                                     Text {
                                         Layout.fillWidth: true
                                         text: fixedRow.visible ? editHost.byKey[effectSlot.modelData].value : ""
-                                        font.family: "monospace"
+                                        font.family: Theme.monoFamily
                                         color: Theme.fg
                                         font.pixelSize: Theme.fontSize
                                     }
@@ -798,7 +798,7 @@ Item {
                                 FitText {
                                     Layout.fillWidth: true
                                     text: extraRow.modelData.value + "   (kept as written)"
-                                    font.family: "monospace"
+                                    font.family: Theme.monoFamily
                                     color: Theme.muted
                                     font.pixelSize: Theme.fontSize
                                     elide: Text.ElideRight
@@ -847,7 +847,7 @@ Item {
                                 y: Theme.gap
                                 width: parent.width - Theme.gap * 2
                                 text: page.selected ? page.selected.lua : ""
-                                font.family: "monospace"
+                                font.family: Theme.monoFamily
                                 font.pixelSize: Theme.fontSizeSmall
                                 color: page.selected && page.selected.incomplete ? Theme.muted : Theme.fg
                                 wrapMode: Text.WrapAnywhere

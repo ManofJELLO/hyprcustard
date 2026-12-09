@@ -451,6 +451,124 @@ Item {
                     onPick: function (id) { page.previewQt(id) }
                 }
             }
+
+            Card {
+                id: fontsCard
+                Layout.fillWidth: true
+                visible: page.view.scanned === true
+                title: "Fonts"
+                subtitle: "The desktop's fonts for Qt and GTK apps: set in qt6ct and qt5ct, GTK 3's and "
+                          + "GTK 4's settings.ini and gsettings, wherever those are. GTK apps follow at once; "
+                          + "Qt apps when they next start. This app's own font is in Settings."
+
+                readonly property var fonts: page.view.fonts || ({})
+                readonly property var sizes: page.view.fontSizes || [6, 32]
+                readonly property var families: Qt.fontFamilies()
+                readonly property var monoFamilies: String(Backend.monoFamilies()).split("\n").filter(f => f !== "")
+                // What is set now, or the font Qt started with where nothing is.
+                readonly property var ui: fontsCard.fonts.interface
+                                          || ({ family: Backend.systemFontFamily(), size: 10 })
+                readonly property var mono: fontsCard.fonts.mono || ({ family: "monospace", size: 10 })
+
+                function apply(changes) {
+                    const next = {
+                        interface: { family: fontsCard.ui.family, size: fontsCard.ui.size },
+                        mono: { family: fontsCard.mono.family, size: fontsCard.mono.size },
+                        desktop: fontsCard.fonts.desktop === true
+                    }
+                    for (const k in changes)
+                        next[k] = changes[k]
+                    App.run("toolkits.fonts", next)
+                }
+                // A size typed in, if it is one; otherwise the one there was.
+                function size(text, was) {
+                    const n = parseInt(text, 10)
+                    return n >= fontsCard.sizes[0] && n <= fontsCard.sizes[1] ? n : was
+                }
+
+                FieldRow {
+                    width: parent.width
+                    label: "Interface"
+                    hint: "Window text: menus, buttons, labels. Size in points."
+
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.gapSmall
+                        Dropdown {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            model: fontsCard.families
+                            currentIndex: fontsCard.families.indexOf(fontsCard.ui.family)
+                            onActivated: function (index) {
+                                fontsCard.apply({ interface: { family: fontsCard.families[index],
+                                                               size: fontsCard.ui.size } })
+                            }
+                        }
+                        LineEdit {
+                            Layout.preferredWidth: 56
+                            text: String(fontsCard.ui.size)
+                            onCommit: function (value) {
+                                const s = fontsCard.size(value, fontsCard.ui.size)
+                                if (s !== fontsCard.ui.size)
+                                    fontsCard.apply({ interface: { family: fontsCard.ui.family, size: s } })
+                                else
+                                    text = String(fontsCard.ui.size)
+                            }
+                        }
+                    }
+                }
+
+                FieldRow {
+                    width: parent.width
+                    label: "Monospace"
+                    hint: "Code, terminals that follow the desktop, and fixed-width text in apps. Only "
+                          + "monospaced fonts are listed."
+
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.gapSmall
+                        Dropdown {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            model: fontsCard.monoFamilies
+                            currentIndex: fontsCard.monoFamilies.indexOf(fontsCard.mono.family)
+                            onActivated: function (index) {
+                                fontsCard.apply({ mono: { family: fontsCard.monoFamilies[index],
+                                                          size: fontsCard.mono.size } })
+                            }
+                        }
+                        LineEdit {
+                            Layout.preferredWidth: 56
+                            text: String(fontsCard.mono.size)
+                            onCommit: function (value) {
+                                const s = fontsCard.size(value, fontsCard.mono.size)
+                                if (s !== fontsCard.mono.size)
+                                    fontsCard.apply({ mono: { family: fontsCard.mono.family, size: s } })
+                                else
+                                    text = String(fontsCard.mono.size)
+                            }
+                        }
+                    }
+                }
+
+                Toggle {
+                    width: Math.min(implicitWidth, parent.width)
+                    text: "Make these the desktop's default sans-serif and monospace fonts"
+                    checked: fontsCard.fonts.desktop === true
+                    onToggled: fontsCard.apply({ desktop: checked })
+                }
+
+                Text {
+                    width: parent.width
+                    text: "Off unless you turn it on. It reaches further than Qt and GTK: terminals, "
+                          + "browsers and anything that asks fontconfig for a sans-serif or monospace "
+                          + "font. It is a marked block at the end of ~/.config/fontconfig/fonts.conf, "
+                          + "after any rules of your own, and turning it off takes it out again."
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                }
+            }
         }
     }
 

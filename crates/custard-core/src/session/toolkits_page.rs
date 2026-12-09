@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::Session;
 use crate::colors::{self, pins, toolkits};
 use crate::error::{Error, Result};
+use crate::fonts;
 use crate::paths;
 use crate::toolkit_themes::{self as tt, PreviewJob};
 
@@ -28,6 +29,8 @@ pub(super) struct ToolkitScan {
     pub qt_now: tt::QtNow,
     /// The palette Custard draws in.
     pub custard_palette: Option<std::path::PathBuf>,
+    /// The desktop's fonts.
+    pub fonts: Option<fonts::SystemFonts>,
 }
 
 /// What the page has cards for, as installed.
@@ -199,6 +202,33 @@ impl Session {
                 tt::set_custard_look(&home, &look, keep)?;
                 Ok(Some("Saved. Qt apps using Custard take it when they next start".into()))
             }
+            "toolkits.fonts" => {
+                let font = |key: &str| -> Result<fonts::Font> {
+                    let f = payload.get(key);
+                    let family = f.and_then(|f| f.get("family")).and_then(Value::as_str);
+                    let size = f.and_then(|f| f.get("size")).and_then(Value::as_u64);
+                    match (family, size) {
+                        (Some(family), Some(size)) => {
+                            Ok(fonts::Font { family: family.to_string(), size: size as u32 })
+                        }
+                        _ => Err(Error::other(format!("{name} needs {key}'s family and size"))),
+                    }
+                };
+                let desktop = payload.get("desktop").and_then(Value::as_bool).unwrap_or(false);
+                let changed =
+                    fonts::set(&home, &font("interface")?, &font("mono")?, desktop, keep)?;
+                if changed.is_empty() {
+                    return Ok(Some("Nothing needed changing".into()));
+                }
+                // Qt apps on qt6ct re-read their settings when its folder
+                // changes; they take a new font that way, or when they
+                // next start.
+                toolkits::nudge_ct(&home.join("qt6ct"));
+                Ok(Some(format!(
+                    "Set in {}. GTK apps follow at once; Qt apps and terminals when they next start",
+                    changed.join(", ")
+                )))
+            }
             "toolkits.takePins" => {
                 let files = self.take_out_pins(&["gtk-theme"])?;
                 if files.is_empty() {
@@ -234,6 +264,7 @@ impl Session {
             gtk_pins: pins::find(&sources).into_iter().filter(|p| p.key == "gtk-theme").collect(),
             qt_now: tt::qt_now(&home, &desk),
             custard_palette: tt::custard_palette(&home),
+            fonts: Some(fonts::read(&home)),
             gtk_now: desk.gtk_theme,
             prefer_dark,
         });
@@ -351,6 +382,8 @@ impl Session {
                 "popupOpacity": tt::custard_popup_opacity(&paths::apps_config_home()),
                 "look": tt::custard_look(&paths::apps_config_home()),
             },
+            "fonts": scan.fonts,
+            "fontSizes": [fonts::SIZES.0, fonts::SIZES.1],
         })
     }
 }

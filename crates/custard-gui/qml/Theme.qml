@@ -353,7 +353,10 @@ QtObject {
     readonly property int fontSizeLarge: 16
     readonly property int fontSizeTitle: 19
 
-    readonly property string monoFamily: "monospace"
+    // Code, paths and values: the app's font when it is itself monospaced,
+    // otherwise the desktop's monospace. Main.qml sets it from
+    // Backend.monoFamily(); fixed for the run, as the app's font is.
+    property string monoFamily: "monospace"
 
     // A translucent wash of a color, for badges and hover states.
     function wash(c, amount) {

@@ -35,6 +35,21 @@ pub mod qobject {
         #[namespace = "hyprcustard"]
         #[rust_name = "startup_font_family"]
         fn system_font_family() -> QString;
+
+        /// The family chosen in Settings when the app started.
+        #[namespace = "hyprcustard"]
+        #[rust_name = "startup_app_font_family"]
+        fn startup_app_font() -> QString;
+
+        /// The family for code-like text.
+        #[namespace = "hyprcustard"]
+        #[rust_name = "mono_family"]
+        fn app_mono_family() -> QString;
+
+        /// The installed monospaced families, one per line.
+        #[namespace = "hyprcustard"]
+        #[rust_name = "fixed_pitch_families"]
+        fn fixed_families() -> QString;
     }
 
     extern "RustQt" {
@@ -130,6 +145,28 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "systemFontFamily"]
         fn system_font_family(self: &Backend) -> QString;
+
+        /// The font chosen in Settings when the app started; empty for the
+        /// system's. A different one now needs a restart to show.
+        #[qinvokable]
+        #[cxx_name = "startupAppFont"]
+        fn startup_app_font(self: &Backend) -> QString;
+
+        /// The family code, paths and values are drawn in.
+        #[qinvokable]
+        #[cxx_name = "monoFamily"]
+        fn mono_family(self: &Backend) -> QString;
+
+        /// The installed monospaced families, one per line.
+        #[qinvokable]
+        #[cxx_name = "monoFamilies"]
+        fn mono_families(self: &Backend) -> QString;
+
+        /// Start a new copy of the app once this one has exited. The caller
+        /// quits.
+        #[qinvokable]
+        #[cxx_name = "restartAfterExit"]
+        fn restart_after_exit(self: &Backend) -> bool;
 
         #[qinvokable]
         #[cxx_name = "lookTry"]
@@ -379,6 +416,22 @@ impl cxx_qt::Initialize for qobject::Backend {
 impl qobject::Backend {
     fn system_font_family(&self) -> QString {
         qobject::startup_font_family()
+    }
+
+    fn startup_app_font(&self) -> QString {
+        qobject::startup_app_font_family()
+    }
+
+    fn mono_family(&self) -> QString {
+        qobject::mono_family()
+    }
+
+    fn mono_families(&self) -> QString {
+        qobject::fixed_pitch_families()
+    }
+
+    fn restart_after_exit(&self) -> bool {
+        crate::instance::restart_after_exit()
     }
 
     /// Run a command and push the new state.

@@ -7,6 +7,21 @@ import dev.hyprcustard.gui
 Item {
     id: page
 
+    // Close and open again, for a font chosen here. Not over unsaved work,
+    // which a restart would lose: the toast says so instead.
+    function restartApp() {
+        if (App.anyUnsaved || App.hyprpmBusy) {
+            Backend.notify("Save or discard your changes first: restarting now would lose them.", true)
+            return
+        }
+        if (!Backend.restartAfterExit()) {
+            Backend.notify("hyprcustard could not restart itself. Close it and open it again.", true)
+            return
+        }
+        App.previewStop()
+        Qt.quit()
+    }
+
     function updateSettings(changes) {
         var copy = JSON.parse(JSON.stringify(App.settings))
         for (var k in changes)
@@ -301,21 +316,37 @@ Item {
                     id: fontRow
                     width: parent.width
                     label: "Font"
-                    hint: "Following the system uses the font Qt is given by qt6ct or your desktop. "
-                          + "A change shows the next time hyprcustard opens."
+                    hint: "Following the system uses the font Qt is given by qt6ct or your desktop; the "
+                          + "GTK and Qt page sets that. A monospaced font is used for code and values too. "
+                          + "A change shows once hyprcustard restarts."
 
                     readonly property var families: Qt.fontFamilies()
+                    // Chosen since the app started: it shows after a restart.
+                    readonly property bool changed: (App.settings.font || "") !== Backend.startupAppFont()
 
-                    Dropdown {
+                    RowLayout {
                         width: parent.width
-                        model: ["Follow the system (" + Backend.systemFontFamily() + ")"]
-                               .concat(fontRow.families)
-                        currentIndex: {
-                            var f = App.settings.font || ""
-                            return f === "" ? 0 : fontRow.families.indexOf(f) + 1
+                        spacing: Theme.gapSmall
+
+                        Dropdown {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            model: ["Follow the system (" + Backend.systemFontFamily() + ")"]
+                                   .concat(fontRow.families)
+                            currentIndex: {
+                                const f = App.settings.font || ""
+                                return f === "" ? 0 : fontRow.families.indexOf(f) + 1
+                            }
+                            onActivated: function (index) {
+                                page.updateSettings({ font: index === 0 ? "" : fontRow.families[index - 1] })
+                            }
                         }
-                        onActivated: function (index) {
-                            page.updateSettings({ font: index === 0 ? "" : fontRow.families[index - 1] })
+                        PillButton {
+                            visible: fontRow.changed
+                            primary: true
+                            text: "Restart now"
+                            tooltip: "Close hyprcustard and open it again in the new font"
+                            onClicked: page.restartApp()
                         }
                     }
                 }

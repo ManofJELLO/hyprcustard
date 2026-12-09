@@ -97,6 +97,7 @@ ApplicationWindow {
     function syncState() {
         App.rawState = Backend.stateJson
         Theme.rawState = Backend.stateJson
+        Theme.monoFamily = Backend.monoFamily()
     }
 
     Connections {
