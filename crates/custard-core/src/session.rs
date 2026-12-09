@@ -3505,6 +3505,38 @@ mod tests {
     }
 
     #[test]
+    fn blurring_notifications_adds_one_rule_and_saves_it() {
+        let (_dir, cfg, mut s) = rule_session("hl.config({ general = { gaps_in = 4 } })\n");
+        assert_eq!(s.state()["bar"]["notify"]["blurred"], false);
+        let msg = s.command("bar.blurNotifications", &json!({})).unwrap().unwrap();
+        assert!(msg.contains("Saved to"), "{msg}");
+        assert!(!s.dirty());
+        let text = std::fs::read_to_string(&cfg).unwrap();
+        assert!(text.contains(r#"namespace = "notifications""#), "{text}");
+        assert!(text.contains("ignore_alpha = 0.7"), "{text}");
+        assert_eq!(s.state()["bar"]["notify"]["blurred"], true);
+        let again = s.command("bar.blurNotifications", &json!({})).unwrap().unwrap();
+        assert!(again.contains("already"), "{again}");
+        assert_eq!(s.look.rules.len(), 1);
+    }
+
+    #[test]
+    fn a_blur_rule_of_their_own_counts_and_other_edits_are_not_saved_with_it() {
+        let theirs = "hl.layer_rule({\n    match = { namespace = \"notifications\" },\n    blur = true,\n})\n";
+        let (_dir, _cfg, s) = rule_session(theirs);
+        assert_eq!(s.state()["bar"]["notify"]["blurred"], true);
+
+        let (_dir, cfg, mut s) = rule_session("");
+        s.command("rule.addLook", &json!({ "kind": "layer", "matches": { "namespace": "waybar" }, "effects": { "blur": true } }))
+            .unwrap();
+        let msg = s.command("bar.blurNotifications", &json!({})).unwrap().unwrap();
+        assert!(msg.contains("Save to keep it"), "{msg}");
+        assert!(s.dirty());
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "");
+        assert_eq!(s.look.rules.len(), 2);
+    }
+
+    #[test]
     fn starting_at_login_adds_a_block_and_takes_it_out_again() {
         let mine = "hl.config({ general = { gaps_in = 4 } })\n";
         let (_dir, cfg, mut s) = rule_session(mine);

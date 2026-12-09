@@ -797,6 +797,30 @@ Item {
                     markValue: 4
                     onSettled: function (v) { page.set({ notify_max: Math.round(v) }) }
                 }
+                FieldRow {
+                    width: parent.width
+                    visible: notesCard.on
+                    label: "Blur behind them"
+                    hint: notesCard.info.blurred
+                          ? "A layer rule for \"notifications\" blurs what is behind the popups and the "
+                            + "list. It is on the Look rules page, to change or take away."
+                          : "No rule blurs behind them yet. This adds one on the Look rules page for the "
+                            + "layer named \"notifications\", which dunst and mako use too."
+                    PillButton {
+                        visible: !notesCard.info.blurred
+                        text: "Add a blur rule"
+                        tooltip: "Adds a layer rule that blurs behind the popups and the list, leaving "
+                                 + "the clear room around them alone. A backup of your config is made first."
+                        onClicked: App.run("bar.blurNotifications", {})
+                    }
+                    Text {
+                        visible: notesCard.info.blurred === true
+                        y: 7
+                        text: "On"
+                        color: Theme.fg
+                        font.pixelSize: Theme.fontSize
+                    }
+                }
 
                 Text {
                     visible: notesCard.on

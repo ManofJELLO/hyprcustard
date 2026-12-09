@@ -9,7 +9,10 @@ use serde_json::{json, Value};
 
 use super::Session;
 use crate::error::{Error, Result};
-use crate::{bar, bar_keys, colors, hyprctl, notify, paths};
+use crate::{bar, bar_keys, colors, hyprctl, notify, paths, rules};
+
+/// The layer namespace the bar's notification popups and list use.
+const NOTIFY_LAYER: &str = "notifications";
 
 /// What the page last found about the machine.
 #[derive(Debug, Clone, Default)]
@@ -93,6 +96,34 @@ impl Session {
                         names.join(" and ")
                     ),
                 }))
+            }
+            "bar.blurNotifications" => {
+                if self.layer_blurred(NOTIFY_LAYER) {
+                    return Ok(Some("A rule already blurs behind notifications".into()));
+                }
+                // Saved at once like the rest of this page, unless other
+                // edits are waiting for Save: those are not this button's to
+                // write, so the rule waits with them.
+                let waiting = self.dirty();
+                // Below the cards' own opacity, so only the cards blur and not
+                // the clear room around them, and above their shadow's.
+                let ignore =
+                    ((self.settings.bar.opacity - 0.1).clamp(0.0, 0.79) * 100.0).round() / 100.0;
+                self.add_look_rule(&json!({
+                    "kind": "layer",
+                    "label": "Blur behind the bar's notifications",
+                    "matches": { "namespace": NOTIFY_LAYER },
+                    "effects": { "blur": true, "ignore_alpha": ignore },
+                }))?;
+                if waiting {
+                    return Ok(Some(
+                        "Blur added on the Look rules page. Save to keep it, along with your \
+                         other changes"
+                            .into(),
+                    ));
+                }
+                let saved = self.save()?;
+                Ok(Some(format!("Notifications blur what is behind them. {saved}")))
             }
             "bar.set" => self.set_bar_choices(payload),
             "bar.install" => {
@@ -277,6 +308,21 @@ impl Session {
 
     /// Look again at who serves notifications, once a daemon stopped or
     /// started has had a moment to let go of the name or take it.
+    /// Whether a rule that is on, the app's or the user's own, blurs behind
+    /// layer surfaces named `namespace`. A rule of theirs the app cannot read
+    /// counts when it names the layer and blur, so no duplicate is offered.
+    fn layer_blurred(&self, namespace: &str) -> bool {
+        self.look.rules.iter().any(|r| rules::blurs_layer(r, namespace))
+            || self.hand_rules.iter().filter(|h| !self.is_moving(&h.text)).any(|h| match &h.rule {
+                Some(r) => rules::blurs_layer(r, namespace),
+                None => {
+                    h.kind == rules::RuleKind::Layer
+                        && h.code.contains(namespace)
+                        && h.code.contains("blur")
+                }
+            })
+    }
+
     fn rescan_serving(&mut self) {
         if cfg!(test) {
             return;
@@ -384,6 +430,7 @@ impl Session {
                 "others": scan.map(|s| s.others.clone()).unwrap_or_default(),
                 "lines": self.desk.notify_lines.iter().map(line).collect::<Vec<_>>(),
                 "moved": self.desk.notify_moved.iter().map(line).collect::<Vec<_>>(),
+                "blurred": self.layer_blurred(NOTIFY_LAYER),
             },
             "power": bar::power_commands(&bar::BarSettings::default(), &machine),
             "keys": keys,

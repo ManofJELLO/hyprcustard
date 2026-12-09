@@ -722,6 +722,25 @@ pub fn live_all(rules: &[Rule], theirs: &[String]) -> String {
     out
 }
 
+/// Whether `rule` is on and blurs layer surfaces named `namespace`. Hyprland
+/// reads a namespace match as a regular expression over the whole name, so
+/// `notif.*` counts; one that is not a valid expression counts only when it
+/// is the name itself.
+pub fn blurs_layer(rule: &Rule, namespace: &str) -> bool {
+    if !rule.enabled || rule.kind != RuleKind::Layer {
+        return false;
+    }
+    if rule.effects.get("blur") != Some(&LookValue::Bool(true)) {
+        return false;
+    }
+    match rule.matches.get("namespace") {
+        Some(LookValue::Text(pattern)) => regex::Regex::new(&format!("^(?:{pattern})$"))
+            .map(|re| re.is_match(namespace))
+            .unwrap_or(pattern == namespace),
+        _ => false,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The user's own rules
 // ---------------------------------------------------------------------------
@@ -1540,5 +1559,25 @@ hl.window_rule({ match = { class = "x" .. y }, no_blur = true })
         );
         let back: Rule = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
+    }
+    #[test]
+    fn a_layer_blur_is_found_by_name_or_pattern() {
+        let blur = |ns: &str| {
+            rule(
+                RuleKind::Layer,
+                &[("namespace", LookValue::Text(ns.into()))],
+                &[("blur", LookValue::Bool(true))],
+            )
+        };
+        assert!(blurs_layer(&blur("notifications"), "notifications"));
+        assert!(blurs_layer(&blur("notif.*"), "notifications"));
+        assert!(!blurs_layer(&blur("notif"), "notifications"), "the whole name has to match");
+        assert!(!blurs_layer(&blur("waybar"), "notifications"));
+        let mut off = blur("notifications");
+        off.enabled = false;
+        assert!(!blurs_layer(&off, "notifications"));
+        let mut no_blur = blur("notifications");
+        no_blur.effects.insert("blur".into(), LookValue::Bool(false));
+        assert!(!blurs_layer(&no_blur, "notifications"));
     }
 }
