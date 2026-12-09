@@ -399,23 +399,72 @@ Item {
                 title: "Look"
 
                 FieldRow {
+                    id: styleRow
                     width: parent.width
+                    // What the bar is drawn in, "app" resolved to this
+                    // window's own style.
+                    readonly property string drawn: page.bar.drawnStyle || page.choice.style || "flat"
+                    readonly property var names: ({ neumorphic: "neumorphic", neubrutalism: "neubrutalism",
+                                                    acrylic: "acrylic", flat: "flat" })
                     label: "Style"
-                    hint: page.choice.style === "neumorphic"
+                    hint: (page.choice.style === "app"
+                           ? "The same as this window, " + styleRow.names[styleRow.drawn]
+                             + " now, and it follows when you change it in Settings. " : "")
+                          + (styleRow.drawn === "neumorphic"
                           ? "Raised and pressed-in shapes with soft shadows. It looks best with the "
                             + "background opacity near 1; the bar grows a little to make room for its shadow."
-                          : page.choice.style === "neubrutalism"
+                          : styleRow.drawn === "neubrutalism"
                           ? "Thick outlines and hard shadows offset to the bottom right, with colored "
                             + "edges between modules. The bar grows a little to make room for its shadow."
-                          : "Flat, with a thin shadow and colored edges between modules."
+                          : styleRow.drawn === "acrylic"
+                          ? "Frosted sheets over the blurred desktop, with a soft shadow cast straight "
+                            + "down and a lit rim. The background opacity is how frosted they are."
+                          : "Flat, with a thin shadow and colored edges between modules.")
+                          + " The launcher, power menu, tray menus, tooltips and notifications are drawn "
+                          + "in it too."
                     Dropdown {
                         // Kept on the dropdown: FieldRow puts its control in an
                         // inner holder, so `parent` here is not the row.
-                        readonly property var styles: ["flat", "neumorphic", "neubrutalism"]
+                        readonly property var styles: ["app", "flat", "neumorphic", "neubrutalism", "acrylic"]
                         width: 260
-                        model: ["Flat", "Neumorphic", "Neubrutalism"]
+                        model: ["Same as hyprcustard", "Flat", "Neumorphic", "Neubrutalism", "Acrylic"]
                         currentIndex: Math.max(0, styles.indexOf(page.choice.style))
                         onActivated: function (index) { page.set({ style: styles[index] }) }
+                    }
+                }
+
+                FieldRow {
+                    id: barBlurRow
+                    width: parent.width
+                    readonly property var state: (page.bar.blur || {}).quickshell || ({})
+                    readonly property bool done: barBlurRow.state.blurred === true && barBlurRow.state.popups === true
+                    // Acrylic is frosted only where Hyprland blurs what is
+                    // under it; in the other styles this is the user's own
+                    // business, so it is not offered.
+                    visible: styleRow.drawn === "acrylic"
+                    label: "Blur behind it"
+                    hint: barBlurRow.done
+                          ? "A layer rule for \"quickshell\" blurs behind the bar, its menus and its "
+                            + "tooltips. It is on the Look rules page."
+                          : barBlurRow.state.blurred
+                          ? "A rule blurs behind the bar but not its menus and tooltips, which then show "
+                            + "whatever is under them unblurred."
+                          : "Nothing blurs behind the bar yet, so acrylic shows the desktop sharp. This "
+                            + "adds a layer rule on the Look rules page for the bar and its menus."
+                    PillButton {
+                        visible: !barBlurRow.done
+                        text: barBlurRow.state.blurred ? "Blur its menus too" : "Add a blur rule"
+                        tooltip: "Blurs behind the bar, its launcher and power menu, and its tray menus "
+                                 + "and tooltips, leaving the clear room around them alone. A backup of "
+                                 + "your config is made first."
+                        onClicked: App.run("bar.blurLayer", { namespace: "quickshell" })
+                    }
+                    Text {
+                        visible: barBlurRow.done
+                        y: 7
+                        text: "On"
+                        color: Theme.fg
+                        font.pixelSize: Theme.fontSize
                     }
                 }
 
@@ -650,6 +699,7 @@ Item {
                 Layout.fillWidth: true
                 readonly property var info: page.bar.notify || ({})
                 readonly property bool on: page.choice.notifications === true
+                readonly property bool blurred: ((page.bar.blur || {}).notifications || {}).blurred === true
                 readonly property var serving: notesCard.info.serving || null
                 readonly property var others: notesCard.info.others || []
                 readonly property var lines: notesCard.info.lines || []
@@ -801,20 +851,20 @@ Item {
                     width: parent.width
                     visible: notesCard.on
                     label: "Blur behind them"
-                    hint: notesCard.info.blurred
+                    hint: notesCard.blurred
                           ? "A layer rule for \"notifications\" blurs what is behind the popups and the "
                             + "list. It is on the Look rules page, to change or take away."
                           : "No rule blurs behind them yet. This adds one on the Look rules page for the "
                             + "layer named \"notifications\", which dunst and mako use too."
                     PillButton {
-                        visible: !notesCard.info.blurred
+                        visible: !notesCard.blurred
                         text: "Add a blur rule"
                         tooltip: "Adds a layer rule that blurs behind the popups and the list, leaving "
                                  + "the clear room around them alone. A backup of your config is made first."
-                        onClicked: App.run("bar.blurNotifications", {})
+                        onClicked: App.run("bar.blurLayer", { namespace: "notifications" })
                     }
                     Text {
-                        visible: notesCard.info.blurred === true
+                        visible: notesCard.blurred === true
                         y: 7
                         text: "On"
                         color: Theme.fg

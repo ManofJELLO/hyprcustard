@@ -158,15 +158,28 @@ Item {
             topPadding: 4
             Repeater {
                 model: body.hasActions ? entry.actions : []
-                delegate: Rectangle {
+                delegate: Item {
                     required property string modelData
                     required property int index
                     width: Math.min(label.implicitWidth + 20, (column.width - 12) / Math.max(1, entry.actions.length))
                     height: Math.round(body.line * 1.4)
-                    radius: 4
-                    color: buttonHover.hovered ? Theme.selection : Theme.glass(Theme.well)
-                    border.width: Config.brutal ? 1 : 0
-                    border.color: Theme.ink
+                    Rectangle {
+                        visible: !Config.shaped
+                        anchors.fill: parent
+                        radius: 4
+                        color: buttonHover.hovered ? Theme.selection : Theme.glass(Theme.well)
+                    }
+                    // Pressed into the card, in the bar's style; lit when the
+                    // pointer is on it. Its place and size never change.
+                    Neu {
+                        visible: Config.shaped
+                        anchors.fill: parent
+                        sunk: true
+                        depth: Theme.depthSmall
+                        radius: 4
+                        fill: buttonHover.hovered ? Theme.glass(Theme.selection)
+                              : Config.acrylic ? Theme.frostWell : Theme.glass(Theme.well)
+                    }
                     Text {
                         id: label
                         anchors.centerIn: parent

@@ -9,10 +9,20 @@ use serde_json::{json, Value};
 
 use super::Session;
 use crate::error::{Error, Result};
+use crate::look::LookValue;
 use crate::{bar, bar_keys, colors, hyprctl, notify, paths, rules};
 
 /// The layer namespace the bar's notification popups and list use.
 const NOTIFY_LAYER: &str = "notifications";
+/// The layer namespace of the bar, its launcher and its power menu.
+const BAR_LAYER: &str = "quickshell";
+
+/// Whether a layer is blurred, and its popups too.
+#[derive(Debug, Default, serde::Serialize)]
+struct LayerBlur {
+    blurred: bool,
+    popups: bool,
+}
 
 /// What the page last found about the machine.
 #[derive(Debug, Clone, Default)]
@@ -97,34 +107,7 @@ impl Session {
                     ),
                 }))
             }
-            "bar.blurNotifications" => {
-                if self.layer_blurred(NOTIFY_LAYER) {
-                    return Ok(Some("A rule already blurs behind notifications".into()));
-                }
-                // Saved at once like the rest of this page, unless other
-                // edits are waiting for Save: those are not this button's to
-                // write, so the rule waits with them.
-                let waiting = self.dirty();
-                // Below the cards' own opacity, so only the cards blur and not
-                // the clear room around them, and above their shadow's.
-                let ignore =
-                    ((self.settings.bar.opacity - 0.1).clamp(0.0, 0.79) * 100.0).round() / 100.0;
-                self.add_look_rule(&json!({
-                    "kind": "layer",
-                    "label": "Blur behind the bar's notifications",
-                    "matches": { "namespace": NOTIFY_LAYER },
-                    "effects": { "blur": true, "ignore_alpha": ignore },
-                }))?;
-                if waiting {
-                    return Ok(Some(
-                        "Blur added on the Look rules page. Save to keep it, along with your \
-                         other changes"
-                            .into(),
-                    ));
-                }
-                let saved = self.save()?;
-                Ok(Some(format!("Notifications blur what is behind them. {saved}")))
-            }
+            "bar.blurLayer" => self.blur_layer(payload),
             "bar.notifyTrySound" => {
                 let machine = self.bar_machine();
                 let Some(player) = machine.sound_player else {
@@ -155,7 +138,7 @@ impl Session {
                     colors::build(&colors::ColorSettings::default(), &colors::named::builtins())
                         .map(|b| b.scheme)
                 })?;
-                bar::install(&home, &self.settings.bar, &self.bar_machine(), &scheme)?;
+                bar::install(&home, &self.bar_drawn(), &self.bar_machine(), &scheme)?;
                 Ok(Some(format!(
                     "The bar is set up in {}. Start it now, or have it start at login",
                     paths::contract(&bar::dir(&home))
@@ -330,23 +313,85 @@ impl Session {
         }
     }
 
-    /// Look again at who serves notifications, once a daemon stopped or
-    /// started has had a moment to let go of the name or take it.
     /// Whether a rule that is on, the app's or the user's own, blurs behind
-    /// layer surfaces named `namespace`. A rule of theirs the app cannot read
-    /// counts when it names the layer and blur, so no duplicate is offered.
-    fn layer_blurred(&self, namespace: &str) -> bool {
-        self.look.rules.iter().any(|r| rules::blurs_layer(r, namespace))
-            || self.hand_rules.iter().filter(|h| !self.is_moving(&h.text)).any(|h| match &h.rule {
-                Some(r) => rules::blurs_layer(r, namespace),
-                None => {
-                    h.kind == rules::RuleKind::Layer
-                        && h.code.contains(namespace)
-                        && h.code.contains("blur")
-                }
-            })
+    /// layer surfaces named `namespace`, and whether one blurs their popups
+    /// too. A rule of theirs the app cannot read counts when it names the
+    /// layer and blur, so no duplicate is offered.
+    fn layer_blur(&self, namespace: &str) -> LayerBlur {
+        let theirs = self.hand_rules.iter().filter(|h| !self.is_moving(&h.text));
+        let mut out = LayerBlur::default();
+        for r in self.look.rules.iter().chain(theirs.clone().filter_map(|h| h.rule.as_ref())) {
+            if rules::blurs_layer(r, namespace) {
+                out.blurred = true;
+                out.popups |= r.effects.get("blur_popups") == Some(&LookValue::Bool(true));
+            }
+        }
+        for h in theirs.filter(|h| h.rule.is_none() && h.kind == rules::RuleKind::Layer) {
+            if h.code.contains(namespace) && h.code.contains("blur") {
+                out.blurred = true;
+                out.popups |= h.code.contains("blur_popups");
+            }
+        }
+        out
     }
 
+    /// Blur behind the bar's layer `namespace`, and its popups too where
+    /// they are the bar's menus and tooltips: a new rule when none blurs it,
+    /// else popups added to the app's own rule that does.
+    fn blur_layer(&mut self, payload: &Value) -> Result<Option<String>> {
+        let namespace = payload.get("namespace").and_then(Value::as_str).unwrap_or_default();
+        let (label, popups, what) = match namespace {
+            BAR_LAYER => ("Blur behind the bar and its menus", true, "The bar and its menus blur"),
+            NOTIFY_LAYER => ("Blur behind the bar's notifications", false, "Notifications blur"),
+            _ => return Err(Error::other("the bar has no such layer")),
+        };
+        let now = self.layer_blur(namespace);
+        if now.blurred && (now.popups || !popups) {
+            return Ok(Some("A rule already blurs behind them".into()));
+        }
+        // Saved at once like the rest of this page, unless other edits are
+        // waiting for Save: those are not this button's to write, so the
+        // rule waits with them.
+        let waiting = self.dirty();
+        if now.blurred {
+            let Some(at) = self.look.rules.iter().position(|r| rules::blurs_layer(r, namespace))
+            else {
+                return Err(Error::other(
+                    "Your own rule in hyprland.lua blurs the bar: add blur_popups = true to it for \
+                     its menus, or move it to the Look rules page and come back here",
+                ));
+            };
+            let mut rule = self.look.rules[at].clone();
+            rule.effects.insert("blur_popups".into(), LookValue::Bool(true));
+            self.put_look_rule(Some(at), rule)?;
+        } else {
+            // Below the sheets' own opacity, so only they blur and not the
+            // clear room around them, and above their shadows'.
+            let ignore =
+                ((self.settings.bar.opacity - 0.1).clamp(0.0, 0.79) * 100.0).round() / 100.0;
+            let mut effects = json!({ "blur": true, "ignore_alpha": ignore });
+            if popups {
+                effects["blur_popups"] = json!(true);
+            }
+            self.add_look_rule(&json!({
+                "kind": "layer",
+                "label": label,
+                "matches": { "namespace": namespace },
+                "effects": effects,
+            }))?;
+        }
+        if waiting {
+            return Ok(Some(
+                "Blur added on the Look rules page. Save to keep it, along with your other changes"
+                    .into(),
+            ));
+        }
+        let saved = self.save()?;
+        Ok(Some(format!("{what} what is behind them. {saved}")))
+    }
+
+    /// Look again at who serves notifications, once a daemon stopped or
+    /// started has had a moment to let go of the name or take it.
     fn rescan_serving(&mut self) {
         if cfg!(test) {
             return;
@@ -358,7 +403,12 @@ impl Session {
         }
     }
 
-    fn bar_machine(&self) -> bar::Machine {
+    /// The bar's settings as it is given them, its style resolved.
+    pub(super) fn bar_drawn(&self) -> bar::BarSettings {
+        self.settings.bar.drawn(&self.settings.style)
+    }
+
+    pub(super) fn bar_machine(&self) -> bar::Machine {
         match &self.desk.bar_scan {
             Some(s) => s.machine.clone(),
             None => bar::Machine::detect(),
@@ -386,7 +436,7 @@ impl Session {
         }
         let home = paths::apps_config_home();
         if bar::installed(&home) {
-            bar::write_settings(&home, &self.settings.bar, &self.bar_machine())?;
+            bar::write_settings(&home, &self.bar_drawn(), &self.bar_machine())?;
         }
         Ok(None)
     }
@@ -449,13 +499,17 @@ impl Session {
             "terminalFound": machine.terminal,
             "laptop": machine.laptop,
             "soundPlayer": machine.sound_player,
+            "drawnStyle": self.bar_drawn().style,
+            "blur": {
+                BAR_LAYER: self.layer_blur(BAR_LAYER),
+                NOTIFY_LAYER: self.layer_blur(NOTIFY_LAYER),
+            },
             "notify": {
                 "positions": bar::NOTIFY_POSITIONS,
                 "serving": scan.map(|s| s.serving.clone()),
                 "others": scan.map(|s| s.others.clone()).unwrap_or_default(),
                 "lines": self.desk.notify_lines.iter().map(line).collect::<Vec<_>>(),
                 "moved": self.desk.notify_moved.iter().map(line).collect::<Vec<_>>(),
-                "blurred": self.layer_blurred(NOTIFY_LAYER),
             },
             "power": bar::power_commands(&bar::BarSettings::default(), &machine),
             "keys": keys,

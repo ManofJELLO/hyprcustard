@@ -21,8 +21,10 @@ PopupWindow {
 
     visible: shown && text !== ""
     color: "transparent"
-    implicitWidth: card.width + 16
-    implicitHeight: card.height + 16
+    // Room around the card for its shadow, in the bar's style.
+    readonly property int room: Config.shaped ? Theme.reach(Theme.depthSmall) + 1 : 8
+    implicitWidth: card.width + 2 * room
+    implicitHeight: card.height + 2 * room
 
     property bool shown: false
     onHoveredChanged: {
@@ -32,6 +34,7 @@ PopupWindow {
     Timer { id: delay; interval: 400; onTriggered: tip.shown = true }
 
     Rectangle {
+        visible: !Config.shaped
         anchors.fill: card
         anchors.margins: -1
         radius: 3
@@ -39,13 +42,20 @@ PopupWindow {
         border.width: 1
         border.color: Qt.rgba(Theme.shadow.r, Theme.shadow.g, Theme.shadow.b, 0.6)
     }
+    Neu {
+        visible: Config.shaped
+        anchors.fill: card
+        depth: Theme.depthSmall
+        radius: 4
+        fill: Theme.popupFace
+    }
     Rectangle {
         id: card
-        x: 8; y: 8
+        x: tip.room; y: tip.room
         width: label.implicitWidth + 8
         height: label.implicitHeight + 8
         radius: 2
-        color: Theme.background
+        color: Config.shaped ? "transparent" : Theme.background
         Text {
             id: label
             anchors.centerIn: parent

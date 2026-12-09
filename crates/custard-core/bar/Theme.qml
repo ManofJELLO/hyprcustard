@@ -82,10 +82,31 @@ Singleton {
     readonly property int depthSmall: 2
     // How far a shadow reaches past its shape before it is under half a
     // level: room to leave around a shape, and half the space between two.
-    function reach(d) { return Config.brutal ? d + 2 : d + Math.ceil(d * 0.9 * 2); }
+    function reach(d) { return Config.brutal ? d + 2 : d + Math.ceil(d * blurShare * 2); }
+    // A raised shape's shadow blur, as a share of its depth: acrylic's
+    // floating sheet has a softer, wider one.
+    readonly property real blurShare: Config.acrylic ? 1.6 : 0.9
     // Neubrutalism's outline, and its hard shadow: near black on a light
     // background, close to the text color on a dark one, where a dark
     // shadow would not show.
     readonly property color ink: dark ? mix(foreground, base, 0.85) : shade(foreground, -0.7)
     readonly property int inkWidth: 2
+
+    // Acrylic, as hyprcustard's own window draws it (crates/custard-gui/qml/
+    // Theme.qml). A sheet is the bar's opacity in all, a little lighter than
+    // the background; a pressed-in shape is a darker coat over the sheet.
+    // Their shadows are not worked out from the background, as the
+    // neumorphic pair are: what is under them is the blurred desktop.
+    readonly property real frost: Config.opacity
+    // The alpha that takes a coat over a sheet to `a` in all.
+    function coat(a) { return Math.max(0, (a - frost) / (1 - Math.min(frost, 0.99))); }
+    readonly property color frostFace: wash(shade(base, dark ? 0.07 : 0.5), frost)
+    readonly property color frostWell: wash(shade(base, dark ? -0.45 : -0.12),
+                                            Math.max(0.12, coat(Math.min(0.95, frost + 0.05))))
+    readonly property color dropShadow: Qt.rgba(0, 0, 0, dark ? 0.55 : 0.22)
+    readonly property color rim: Qt.rgba(1, 1, 1, dark ? 0.11 : 0.6)
+    readonly property color innerShadow: Qt.rgba(0, 0, 0, dark ? 0.6 : 0.2)
+    // A popup's face: a tooltip's or a tray menu's. Frosted when Hyprland
+    // blurs the bar's popups; the Bar page offers the rule that does.
+    readonly property color popupFace: Config.acrylic ? frostFace : background
 }

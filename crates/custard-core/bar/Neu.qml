@@ -5,6 +5,10 @@ import QtQuick
 // shading is one shader (neu.frag.qsb, beside this file), so the shadows
 // are smooth rather than banded; without a GPU it is a flat shape.
 //
+// In acrylic (Config.acrylic) it is a frosted sheet with a shadow cast
+// straight down and a lit rim along its top; sunk, a darker coat shaded
+// along its top edge.
+//
 // In neubrutalism (Config.brutal) it is a face with a thick outline over a
 // hard shadow offset to the bottom right; sunk, it has no shadow. The
 // shadow is drawn outside the face only, so a see-through face stays
@@ -15,12 +19,13 @@ Item {
     property bool sunk: false
     property real radius: 6
     property real depth: neu.sunk ? Theme.depth : Theme.depth
-    property color fill: neu.sunk ? Theme.glass(Theme.well) : Theme.background
+    property color fill: Config.acrylic ? (neu.sunk ? Theme.frostWell : Theme.frostFace)
+                                        : neu.sunk ? Theme.glass(Theme.well) : Theme.background
 
     // A pressed-in shape never shades more than a quarter of its height.
     readonly property real _depth: neu.sunk ? Math.min(neu.depth, Math.min(neu.width, neu.height) / 4)
                                             : neu.depth
-    readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? 1.1 : 0.9))
+    readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? 1.1 : Theme.blurShare))
     readonly property real _room: neu.sunk ? 0 : Math.ceil(neu._depth + neu._blur * 3)
     readonly property bool _software: GraphicsInfo.api === GraphicsInfo.Software
     readonly property bool _brutal: Config.brutal
@@ -41,9 +46,12 @@ Item {
         readonly property real blur: neu._blur
         readonly property real sunk: neu.sunk ? 1 : 0
         readonly property color fill: neu.fill
-        readonly property color dark: neu.sunk ? Theme.innerDark : Theme.shadowDark
-        readonly property color light: neu.sunk ? Theme.innerLight : Theme.shadowLight
+        readonly property color dark: Config.acrylic ? (neu.sunk ? Theme.innerShadow : Theme.dropShadow)
+                                                     : neu.sunk ? Theme.innerDark : Theme.shadowDark
+        readonly property color light: Config.acrylic ? Theme.rim
+                                                      : neu.sunk ? Theme.innerLight : Theme.shadowLight
         readonly property color ground: Theme.base
+        readonly property real glass: Config.acrylic ? 1 : 0
 
         fragmentShader: Qt.resolvedUrl("neu.frag.qsb")
     }

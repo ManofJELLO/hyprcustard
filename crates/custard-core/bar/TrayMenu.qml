@@ -39,20 +39,25 @@ PopupWindow {
     property Item subRow: null
 
     anchor.item: anchorItem
-    anchor.rect.x: isSub ? (anchorItem ? anchorItem.width : 0) : 0
-    anchor.rect.y: isSub ? -pad
-                         : Config.bottom ? -gap
-                         : (anchorItem ? anchorItem.height + gap : 0)
+    // The card keeps its place in every style: the window grows by the room
+    // its shadow needs, and moves back by as much.
+    anchor.rect.x: isSub ? (anchorItem ? anchorItem.width - slack : 0) : 0
+    anchor.rect.y: isSub ? -pad - slack
+                         : Config.bottom ? -(gap - slack)
+                         : (anchorItem ? anchorItem.height + gap - slack : 0)
     anchor.rect.width: isSub ? 0 : (anchorItem ? anchorItem.width : 0)
     anchor.rect.height: 0
     anchor.edges: isSub ? (Edges.Top | Edges.Left) : Config.bottom ? Edges.Top : Edges.Bottom
     anchor.gravity: isSub ? (Edges.Bottom | Edges.Right) : Config.bottom ? Edges.Top : Edges.Bottom
 
     readonly property real pad: 4
+    // Room around the card for its shadow, in the bar's style.
+    readonly property int room: Config.shaped ? Theme.reach(Theme.depthSmall) + 1 : 1
+    readonly property int slack: room - 1
 
     color: "transparent"
-    implicitWidth: card.width + 2
-    implicitHeight: card.height + 2
+    implicitWidth: card.width + 2 * room
+    implicitHeight: card.height + 2 * room
     visible: false
 
     onOpenChanged: {
@@ -112,6 +117,7 @@ PopupWindow {
     function label(t) { return (t || "").replace(/_(_)?/g, "$1"); }
 
     Rectangle {
+        visible: !Config.shaped
         anchors.fill: card
         anchors.margins: -1
         radius: 3
@@ -119,14 +125,24 @@ PopupWindow {
         border.width: 1
         border.color: Qt.rgba(Theme.shadow.r, Theme.shadow.g, Theme.shadow.b, 0.6)
     }
+    // Solid in the neumorphic and neubrutal styles, as the flat one is: a
+    // menu over a window is only readable see-through when it is blurred,
+    // as acrylic's is.
+    Neu {
+        visible: Config.shaped
+        anchors.fill: card
+        depth: Theme.depthSmall
+        radius: 6
+        fill: Config.acrylic ? Theme.popupFace : Theme.base
+    }
 
     Rectangle {
         id: card
-        x: 1; y: 1
+        x: root.room; y: root.room
         width: Math.max(list.implicitWidth, 120) + 2 * root.pad
         height: list.implicitHeight + 2 * root.pad
         radius: 2
-        color: Theme.hardBackground
+        color: Config.shaped ? "transparent" : Theme.hardBackground
 
         focus: true
         Keys.onEscapePressed: root.dismissed()
@@ -158,11 +174,20 @@ PopupWindow {
                     }
 
                     Rectangle {
-                        visible: !row.entry.isSeparator && row.entry.enabled
+                        visible: !Config.shaped && !row.entry.isSeparator && row.entry.enabled
                                  && (rowHover.hovered || row.isOpenSub)
                         anchors.fill: parent
                         radius: 2
                         color: Qt.rgba(Theme.blue.r, Theme.blue.g, Theme.blue.b, 0.25)
+                    }
+                    // In the shaped styles the row under the pointer is
+                    // pressed in, as the launcher's chosen row is.
+                    Neu {
+                        visible: Config.shaped && !row.entry.isSeparator && row.entry.enabled
+                                 && (rowHover.hovered || row.isOpenSub)
+                        anchors.fill: parent
+                        sunk: true
+                        radius: 4
                     }
 
                     RowLayout {

@@ -1395,8 +1395,14 @@ impl Session {
             "settings.update" => {
                 let settings: Settings = from_field(payload, "settings")?;
                 let path_changed = settings.config_path != self.settings.config_path;
+                let restyled = settings.style != self.settings.style;
                 self.settings = settings;
                 self.settings.save()?;
+                // A bar drawn in the app's style follows it.
+                let home = paths::apps_config_home();
+                if restyled && self.settings.bar.style == "app" && crate::bar::installed(&home) {
+                    crate::bar::write_settings(&home, &self.bar_drawn(), &self.bar_machine())?;
+                }
                 if path_changed {
                     return self.reload_from_disk().map(Some);
                 }
@@ -3507,29 +3513,73 @@ mod tests {
     #[test]
     fn blurring_notifications_adds_one_rule_and_saves_it() {
         let (_dir, cfg, mut s) = rule_session("hl.config({ general = { gaps_in = 4 } })\n");
-        assert_eq!(s.state()["bar"]["notify"]["blurred"], false);
-        let msg = s.command("bar.blurNotifications", &json!({})).unwrap().unwrap();
+        assert_eq!(s.state()["bar"]["blur"]["notifications"]["blurred"], false);
+        let msg =
+            s.command("bar.blurLayer", &json!({ "namespace": "notifications" })).unwrap().unwrap();
         assert!(msg.contains("Saved to"), "{msg}");
         assert!(!s.dirty());
         let text = std::fs::read_to_string(&cfg).unwrap();
         assert!(text.contains(r#"namespace = "notifications""#), "{text}");
         assert!(text.contains("ignore_alpha = 0.7"), "{text}");
-        assert_eq!(s.state()["bar"]["notify"]["blurred"], true);
-        let again = s.command("bar.blurNotifications", &json!({})).unwrap().unwrap();
+        assert_eq!(s.state()["bar"]["blur"]["notifications"]["blurred"], true);
+        let again =
+            s.command("bar.blurLayer", &json!({ "namespace": "notifications" })).unwrap().unwrap();
         assert!(again.contains("already"), "{again}");
         assert_eq!(s.look.rules.len(), 1);
+    }
+
+    #[test]
+    fn the_bars_blur_takes_in_its_menus_and_adds_them_to_a_rule_it_has() {
+        let (_dir, cfg, mut s) = rule_session("");
+        let blur = |s: &Session| s.state()["bar"]["blur"]["quickshell"].clone();
+        assert_eq!(blur(&s), json!({ "blurred": false, "popups": false }));
+        s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap();
+        assert_eq!(blur(&s), json!({ "blurred": true, "popups": true }));
+        assert!(std::fs::read_to_string(&cfg).unwrap().contains("blur_popups = true"));
+
+        // One of the app's rules that blurs it without its popups gains them.
+        let (_dir, _cfg, mut s) = rule_session("");
+        s.command(
+            "rule.addLook",
+            &json!({ "kind": "layer", "matches": { "namespace": "quickshell" }, "effects": { "blur": true } }),
+        )
+        .unwrap();
+        s.save().unwrap();
+        assert_eq!(blur(&s), json!({ "blurred": true, "popups": false }));
+        s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap();
+        assert_eq!(blur(&s), json!({ "blurred": true, "popups": true }));
+        assert_eq!(s.look.rules.len(), 1);
+
+        // Theirs is theirs: the page says what to add.
+        let theirs =
+            "hl.layer_rule({\n    match = { namespace = \"quickshell\" },\n    blur = true,\n})\n";
+        let (_dir, _cfg, mut s) = rule_session(theirs);
+        let err = s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap_err();
+        assert!(err.to_string().contains("blur_popups"), "{err}");
+        assert!(s.command("bar.blurLayer", &json!({ "namespace": "waybar" })).is_err());
+    }
+
+    #[test]
+    fn a_bar_in_the_apps_style_follows_it() {
+        let mut s = session();
+        s.settings.style = "acrylic".into();
+        assert_eq!(s.state()["bar"]["settings"]["style"], "app");
+        assert_eq!(s.state()["bar"]["drawnStyle"], "acrylic");
+        s.settings.bar.style = "flat".into();
+        assert_eq!(s.state()["bar"]["drawnStyle"], "flat");
     }
 
     #[test]
     fn a_blur_rule_of_their_own_counts_and_other_edits_are_not_saved_with_it() {
         let theirs = "hl.layer_rule({\n    match = { namespace = \"notifications\" },\n    blur = true,\n})\n";
         let (_dir, _cfg, s) = rule_session(theirs);
-        assert_eq!(s.state()["bar"]["notify"]["blurred"], true);
+        assert_eq!(s.state()["bar"]["blur"]["notifications"]["blurred"], true);
 
         let (_dir, cfg, mut s) = rule_session("");
         s.command("rule.addLook", &json!({ "kind": "layer", "matches": { "namespace": "waybar" }, "effects": { "blur": true } }))
             .unwrap();
-        let msg = s.command("bar.blurNotifications", &json!({})).unwrap().unwrap();
+        let msg =
+            s.command("bar.blurLayer", &json!({ "namespace": "notifications" })).unwrap().unwrap();
         assert!(msg.contains("Save to keep it"), "{msg}");
         assert!(s.dirty());
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "");

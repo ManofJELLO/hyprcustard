@@ -13,7 +13,8 @@
 // steps. The dither is sized by what reaches the screen, not by the shadow's
 // alpha: a faint shadow tail is where the levels are widest apart, so that is
 // where the dither is needed most. `make shaders` compiles this into neu.frag.qsb beside it, which is committed
-// and written into the bar's folder with its QML.
+// and written into the bar's folder with its QML. Acrylic's floating look is ported from
+// it as it is there.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -31,6 +32,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 dark;
     vec4 light;
     vec4 ground;    // the background the shadows fall on
+    float glass;    // 1: acrylic's floating look, lit from straight above
 };
 
 float box(vec2 p, vec2 half_, float r)
@@ -72,7 +74,17 @@ void main()
     float cover = clamp(0.5 - d, 0.0, 1.0);
 
     vec4 c;
-    if (sunk < 0.5) {
+    if (sunk < 0.5 && glass > 0.5) {
+        // Acrylic: a floating sheet. One shadow cast straight down, outside
+        // the sheet only, so its see-through face does not show it; and a
+        // rim of light a pixel and a half wide just inside the edge,
+        // brightest along the top, as on frosted acrylic. As in hyprcustard's
+        // own shader.
+        vec4 drop = dark * soft(box(p - vec2(0.0, offset), half_, r));
+        float band = clamp(d + 1.5, 0.0, 1.0) * cover;
+        float top = mix(0.3, 1.0, clamp(0.5 - 0.5 * p.y / max(half_.y, 1.0), 0.0, 1.0));
+        c = over(light * (band * top), over(fill * cover, drop * (1.0 - cover)));
+    } else if (sunk < 0.5) {
         // Lit at the top left, so the dark shadow falls to the bottom right
         // and the light one to the top left.
         vec4 shadows = over(light * soft(box(p + o, half_, r)),
@@ -81,8 +93,11 @@ void main()
     } else {
         // The rim stands over the floor: its top and left edges shade it,
         // and light comes back off its bottom and right.
-        float shade = 1.0 - soft(box(p - o, half_, r));
-        float glint = 1.0 - soft(box(p + o, half_, r));
+        // In acrylic the light is straight above: shade along the top
+        // only, light along the bottom.
+        vec2 so = glass > 0.5 ? vec2(0.0, offset) : o;
+        float shade = 1.0 - soft(box(p - so, half_, r));
+        float glint = 1.0 - soft(box(p + so, half_, r));
         c = over(light * glint, over(dark * shade, fill)) * cover;
     }
 

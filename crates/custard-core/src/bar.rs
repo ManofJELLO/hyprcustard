@@ -217,8 +217,10 @@ pub struct BarSettings {
     pub power_reboot: String,
     /// Shut down. Empty: `systemctl poweroff`.
     pub power_shutdown: String,
+    /// `app`: the same as hyprcustard's window (its Settings style);
     /// `flat`; `neumorphic`: raised and pressed-in shapes with soft
-    /// shadows; or `neubrutalism`: thick outlines and hard, offset shadows.
+    /// shadows; `neubrutalism`: thick outlines and hard, offset shadows; or
+    /// `acrylic`: frosted sheets over the blurred desktop.
     pub style: String,
     /// `auto` (the color scheme's own), `light` or `dark`. A scheme of the
     /// other kind is built for the bar from the same seed color.
@@ -260,8 +262,8 @@ pub const POWER_ITEMS: &[(&str, &str)] = &[
     ("shutdown", "Shut down"),
 ];
 
-/// The bar's styles.
-pub const BAR_STYLES: &[&str] = &["flat", "neumorphic", "neubrutalism"];
+/// The bar's styles. `app` draws it in hyprcustard's own window style.
+pub const BAR_STYLES: &[&str] = &["app", "flat", "neumorphic", "neubrutalism", "acrylic"];
 
 /// Where the menus can open.
 pub const MENU_POSITIONS: &[&str] = &[
@@ -309,7 +311,7 @@ impl Default for BarSettings {
             power_suspend: String::new(),
             power_reboot: String::new(),
             power_shutdown: String::new(),
-            style: "flat".into(),
+            style: "app".into(),
             mode: "auto".into(),
             menu_position: "center".into(),
             menu_margin: 12,
@@ -389,6 +391,22 @@ impl BarSettings {
             self.power_layout = "row".into();
         }
         self
+    }
+}
+
+impl BarSettings {
+    /// These settings as the bar is given them: `app` becomes the style
+    /// hyprcustard's own window is drawn in, `app_style`.
+    pub fn drawn(&self, app_style: &str) -> BarSettings {
+        let mut out = self.clone();
+        if out.style == "app" {
+            out.style = match app_style {
+                "neumorphic" | "neubrutalism" | "acrylic" => app_style,
+                _ => "neumorphic",
+            }
+            .into();
+        }
+        out
     }
 }
 
@@ -1059,6 +1077,18 @@ mod control_tests {
             let s = BarSettings { style: style.to_string(), ..Default::default() }.sanitized();
             assert_eq!(s.style, *style);
         }
+    }
+
+    #[test]
+    fn the_app_style_is_handed_to_the_bar_as_the_windows_own() {
+        let s = BarSettings::default();
+        assert_eq!(s.style, "app");
+        assert_eq!(s.drawn("acrylic").style, "acrylic");
+        assert_eq!(s.drawn("neubrutalism").style, "neubrutalism");
+        assert_eq!(s.drawn("something new").style, "neumorphic");
+        let own = BarSettings { style: "flat".into(), ..Default::default() };
+        assert_eq!(own.drawn("acrylic").style, "flat");
+        assert_eq!(settings_json(&s.drawn("acrylic"), &Machine::default())["style"], "acrylic");
     }
 
     #[test]

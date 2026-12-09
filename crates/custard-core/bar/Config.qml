@@ -47,8 +47,12 @@ Singleton {
     readonly property bool neumorphic: get("style", "flat") === "neumorphic"
     // Neubrutalism: thick outlines and hard, offset shadows.
     readonly property bool brutal: get("style", "flat") === "neubrutalism"
-    // Either of the two that draw their shapes with Neu.qml.
-    readonly property bool shaped: root.neumorphic || root.brutal
+    // Frosted acrylic: see-through sheets over the blurred desktop, with a
+    // shadow cast straight down and a lit rim, like hyprcustard's window in
+    // its acrylic style. The bar's opacity is how frosted a sheet is.
+    readonly property bool acrylic: get("style", "flat") === "acrylic"
+    // The styles that draw their shapes with Neu.qml.
+    readonly property bool shaped: root.neumorphic || root.brutal || root.acrylic
     // "auto" keeps the color scheme's own light or dark; "light" and "dark"
     // ask for that one, which colors.json carries as well.
     readonly property string mode: get("mode", "auto")
