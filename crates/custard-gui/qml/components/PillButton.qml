@@ -11,6 +11,26 @@ Button {
     // Badge-sized, for a button that sits inside a row of labels rather than
     // in a row of its own.
     property bool compact: false
+    // Every label the button can show, for one whose text changes: it keeps
+    // the width of the widest, so a button beside it never moves.
+    property var labels: []
+
+    readonly property real _widest: {
+        let w = 0
+        for (let i = 0; i < control.labels.length; ++i)
+            w = Math.max(w, labelMetrics.advanceWidth(control.labels[i]))
+        return Math.ceil(w)
+    }
+
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                            implicitContentWidth + leftPadding + rightPadding,
+                            _widest + leftPadding + rightPadding)
+
+    FontMetrics {
+        id: labelMetrics
+        font.pixelSize: control.compact ? Theme.fontSizeSmall : Theme.fontSize
+        font.weight: control.primary || control.compact ? Font.DemiBold : Font.Normal
+    }
 
     implicitHeight: control.compact ? 22 : Theme.rowHeight
     padding: control.compact ? 2 : Theme.gap

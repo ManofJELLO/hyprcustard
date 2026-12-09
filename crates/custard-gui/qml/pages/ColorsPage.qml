@@ -88,10 +88,7 @@ Item {
                           + "you turn on below. Choose a palette, or build one from your "
                           + "wallpaper or from any color. Nothing changes until you press Apply."
 
-                RowLayout {
-                    width: parent.width
-                    spacing: Theme.gapSmall
-
+                ButtonRow {
                     Repeater {
                         model: [
                             { id: "palette", label: "A palette" },
@@ -114,21 +111,29 @@ Item {
                             }
                         }
                     }
-                    Item {
-                        Layout.fillWidth: true
-                    }
-                    Text {
-                        visible: !!page.colors.applied
-                        text: "Applied now: " + (page.colors.applied ? page.colors.applied.name : "")
-                        color: Theme.muted
-                        font.pixelSize: Theme.fontSizeSmall
-                    }
+                }
+
+                // On a line of its own that never wraps: the name in it changes
+                // with each pick, and a wrap would move everything below.
+                RowLayout {
+                    width: parent.width
+                    spacing: Theme.gap
+
                     PillButton {
                         text: page.scheme ? "Apply " + page.scheme.name : "Apply"
                         primary: true
                         enabled: !!page.scheme && !page.building
                         tooltip: "Write this scheme for every app turned on below, and reload them"
                         onClicked: App.run("colors.apply", {})
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        elide: Text.ElideRight
+                        visible: !!page.colors.applied
+                        text: "Applied now: " + (page.colors.applied ? page.colors.applied.name : "")
+                        color: Theme.muted
+                        font.pixelSize: Theme.fontSizeSmall
                     }
                 }
 
@@ -282,6 +287,7 @@ Item {
                     }
                 }
                 Toggle {
+                    width: Math.min(implicitWidth, parent.width)
                     visible: page.mode === "wallpaper"
                     text: "Tint surfaces from the wallpaper itself, not the seed"
                     tooltip: "Material, like matugen, gives backgrounds the seed's hue, so an "
@@ -291,6 +297,7 @@ Item {
                     onToggled: page.set({ wallpaper_surfaces: checked })
                 }
                 Toggle {
+                    width: Math.min(implicitWidth, parent.width)
                     visible: page.mode === "wallpaper"
                     text: "Build every color from the wallpaper's three main hues"
                     tooltip: "On, the wallpaper's three most-used hues make the whole scheme: the "
@@ -332,6 +339,7 @@ Item {
                     }
                 }
                 Toggle {
+                    width: Math.min(implicitWidth, parent.width)
                     visible: page.mode === "wallpaper" && !!page.built && page.built.ok
                              && !!page.built.wallpaper && page.built.wallpaper.folder
                     text: "Use every file in the folder, not just the one showing"
@@ -1170,6 +1178,7 @@ Item {
                 }
 
                 Toggle {
+                    width: Math.min(implicitWidth, parent.width)
                     text: "Use the applied scheme for hyprcustard's own window too"
                     checked: page.colors.appUsesScheme === true
                     onToggled: App.run("config.update", { theme: checked ? "scheme" : "system" })

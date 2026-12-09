@@ -338,8 +338,10 @@ ApplicationWindow {
 
             ColumnLayout {
                 spacing: 0
+                Layout.maximumWidth: Math.ceil(implicitWidth)
 
                 Text {
+                    Layout.minimumWidth: Math.ceil(implicitWidth)
                     text: "hypr<font color='" + Theme.accent + "'>custard</font>"
                     textFormat: Text.StyledText
                     color: Theme.fg
@@ -347,6 +349,9 @@ ApplicationWindow {
                     font.weight: Font.Bold
                 }
                 Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideMiddle
                     text: App.configPathDisplay
                     color: Theme.muted
                     font.pixelSize: Theme.fontSizeSmall
@@ -354,11 +359,12 @@ ApplicationWindow {
                 }
             }
 
+            // Live status, at the right; the page note beside it shortens
+            // rather than push the buttons out of a narrow window.
             Item {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
             }
-
-            // Live status.
             Row {
                 spacing: Theme.gapSmall
 
@@ -390,6 +396,12 @@ ApplicationWindow {
 
             Text {
                 readonly property string saves: window.pages[window.currentPage].saves || ""
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                // Rounded up: the layout rounds widths down, and a text a
+                // fraction of a pixel short of its own width elides.
+                Layout.maximumWidth: Math.ceil(implicitWidth)
+                elide: Text.ElideRight
                 visible: text !== ""
                 text: window.savesText[saves] || ""
                 color: saves === "save" && App.dirty ? Theme.warn : Theme.muted

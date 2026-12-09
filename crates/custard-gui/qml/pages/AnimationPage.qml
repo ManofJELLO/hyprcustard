@@ -142,8 +142,11 @@ Item {
         // ------------------------------------------------------------------
         Rectangle {
             Layout.preferredWidth: Theme.listWidth
-            Layout.minimumWidth: Theme.listWidth
+            Layout.minimumWidth: Theme.listMinWidth
             Layout.maximumWidth: Theme.listWidth
+            // Filling lets it shrink when the page is short of room; it never
+            // grows past its own width.
+            Layout.fillWidth: true
             Layout.fillHeight: true
             radius: Theme.radius
             color: "transparent"
@@ -235,6 +238,9 @@ Item {
         PageScroll {
             id: scroll
             Layout.fillWidth: true
+            // The list beside it gives up width first, down to its own minimum.
+            Layout.minimumWidth: Math.min(Theme.detailMinWidth,
+                                          parent.width - Theme.listMinWidth - parent.spacing)
             Layout.fillHeight: true
 
             ColumnLayout {
@@ -333,6 +339,7 @@ Item {
 
                     Toggle {
                         id: commentToggle
+                        width: Math.min(implicitWidth, parent.width)
                         visible: page.leaf !== null && page.leaf.overridden === true
                                  && (page.leaf.theirs || []).some(function (t) { return t.alone })
                         text: "Comment out my line on Save"
@@ -604,13 +611,12 @@ Item {
                         }
                     }
 
-                    RowLayout {
-                        width: parent.width
+                    ButtonRow {
                         spacing: Theme.gap
 
                         LineEdit {
                             id: newName
-                            Layout.preferredWidth: 200
+                            width: Math.min(200, parent.width)
                             mono: true
                             placeholderText: "new-curve-name"
                         }
@@ -627,9 +633,8 @@ Item {
                                 newName.text = ""
                             }
                         }
-                        Item {
-                            Layout.fillWidth: true
-                        }
+                        // Kept apart from the others, so it is not hit by mistake.
+                        Item { width: Theme.gap * 2; height: 1 }
                         PillButton {
                             text: "Remove"
                             danger: true

@@ -127,7 +127,7 @@ Item {
                     font.pixelSize: Theme.fontSizeSmall
                 }
 
-                RowLayout {
+                ButtonRow {
                     spacing: Theme.gapSmall
 
                     // Every button keeps its place: one that does not apply
@@ -164,9 +164,8 @@ Item {
                         tooltip: "Check again for Quickshell, fonts, monitors and apps"
                         onClicked: App.run("bar.refresh")
                     }
-                    Item {
-                        Layout.fillWidth: true
-                    }
+                    // Kept apart from the others, so it is not hit by mistake.
+                    Item { width: Theme.gap * 2; height: 1 }
                     PillButton {
                         enabled: page.installed && page.busy === ""
                         danger: true
@@ -254,7 +253,7 @@ Item {
                     }
                 }
 
-                RowLayout {
+                ButtonRow {
                     spacing: Theme.gapSmall
 
                     PillButton {
@@ -777,7 +776,7 @@ Item {
                     font.pixelSize: Theme.fontSizeSmall
                 }
 
-                RowLayout {
+                ButtonRow {
                     spacing: Theme.gapSmall
                     PillButton {
                         visible: notesCard.on && (notesCard.lines.length > 0 || notesCard.others.length > 0)
@@ -994,7 +993,7 @@ Item {
                                 font.pixelSize: Theme.fontSizeSmall
                             }
 
-                            RowLayout {
+                            ButtonRow {
                                 visible: page.installed && (keyRow.lines.length > 0 || keyRow.moved.length > 0)
                                 spacing: Theme.gapSmall
                                 PillButton {

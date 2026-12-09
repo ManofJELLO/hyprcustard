@@ -5,6 +5,7 @@ fn main() {
         "qml/Main.qml",
         "qml/components/AnimationDemo.qml",
         "qml/components/Badge.qml",
+        "qml/components/ButtonRow.qml",
         "qml/components/Card.qml",
         "qml/components/ColorButton.qml",
         "qml/components/ConfirmDialog.qml",

@@ -415,46 +415,46 @@ Item {
                     label: "A whole folder"
                     hint: "Without a timer, mpv decides: each video plays to its end, and your "
                           + "loop options may keep one playing. Your other mpvpaper options stay as they are."
-                    Row {
+                    ButtonRow {
                         spacing: Theme.gap
                         Toggle {
                             id: timerSwitch
-                            anchors.verticalCenter: parent.verticalCenter
+                            height: Theme.rowHeight
                             text: "Next file every"
                             checked: page.mpv.changeEvery > 0
                             onToggled: page.setMpv({ change_every: checked ? page.lastTimer : 0 })
                         }
-                        LineEdit {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 72
-                            enabled: timerSwitch.checked
-                            horizontalAlignment: TextInput.AlignRight
-                            inputMethodHints: Qt.ImhFormattedNumbersOnly
-                            text: page.minutes(page.mpv.changeEvery > 0 ? page.mpv.changeEvery : page.lastTimer)
-                            onCommit: function (v) {
-                                var m = parseFloat(String(v).replace(",", "."))
-                                var secs = Math.round(m * 60)
-                                if (!(secs >= 1)) {
-                                    text = page.minutes(page.mpv.changeEvery || page.lastTimer)
-                                    return
+                        // The number stays with its unit.
+                        Row {
+                            spacing: Theme.gap
+                            LineEdit {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 72
+                                enabled: timerSwitch.checked
+                                horizontalAlignment: TextInput.AlignRight
+                                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                text: page.minutes(page.mpv.changeEvery > 0 ? page.mpv.changeEvery : page.lastTimer)
+                                onCommit: function (v) {
+                                    var m = parseFloat(String(v).replace(",", "."))
+                                    var secs = Math.round(m * 60)
+                                    if (!(secs >= 1)) {
+                                        text = page.minutes(page.mpv.changeEvery || page.lastTimer)
+                                        return
+                                    }
+                                    page.lastTimer = secs
+                                    if (secs !== page.mpv.changeEvery)
+                                        page.setMpv({ change_every: secs })
                                 }
-                                page.lastTimer = secs
-                                if (secs !== page.mpv.changeEvery)
-                                    page.setMpv({ change_every: secs })
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "minutes"
+                                color: Theme.fgDim
+                                font.pixelSize: Theme.fontSize
                             }
                         }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "minutes"
-                            color: Theme.fgDim
-                            font.pixelSize: Theme.fontSize
-                        }
-                        Item {
-                            width: Theme.gap
-                            height: 1
-                        }
                         Toggle {
-                            anchors.verticalCenter: parent.verticalCenter
+                            height: Theme.rowHeight
                             text: "Shuffle"
                             checked: page.mpv.shuffle === true
                             onToggled: page.setMpv({ shuffle: checked })
@@ -463,6 +463,7 @@ Item {
                 }
 
                 Toggle {
+                    width: Math.min(implicitWidth, parent.width)
                     text: page.wall.colorsFollow
                           ? "Colors follow the wallpaper (Colors page), so each pick recolors the desktop at once"
                           : "Recolor the desktop to match each pick, with the Colors page's style and apps"
@@ -565,7 +566,7 @@ Item {
                     font.pixelSize: Theme.fontSizeSmall
                 }
 
-                RowLayout {
+                ButtonRow {
                     spacing: Theme.gapSmall
                     PillButton {
                         visible: !page.startup.managed

@@ -8,7 +8,7 @@ Switch {
     // Shown on hover, when set.
     property string tooltip: ""
 
-    implicitHeight: 26
+    implicitHeight: Math.max(26, contentItem.implicitHeight)
     font.pixelSize: Theme.fontSize
 
     // A pressed-in track with a raised knob. On, the track fills with the
@@ -44,6 +44,9 @@ Switch {
         font: control.font
         leftPadding: control.indicator.width + Theme.gap
         verticalAlignment: Text.AlignVCenter
+        // Wraps when the toggle is narrower than its label; one that is
+        // given no width keeps the label on one line.
+        wrapMode: Text.WordWrap
     }
 
     Tip {

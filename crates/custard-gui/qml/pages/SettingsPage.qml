@@ -320,7 +320,7 @@ Item {
                     }
                 }
 
-                RowLayout {
+                ButtonRow {
                     width: parent.width
                     spacing: Theme.gapSmall
 
@@ -333,9 +333,6 @@ Item {
                     PillButton {
                         text: "Reload themes"
                         onClicked: App.run("theme.reload", {})
-                    }
-                    Item {
-                        Layout.fillWidth: true
                     }
                 }
 

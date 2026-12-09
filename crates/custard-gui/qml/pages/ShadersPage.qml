@@ -76,8 +76,11 @@ Item {
             // space to whichever item will take it, and a list of rules does not
             // get better by being 900px wide.
             Layout.preferredWidth: Theme.listWidth
-            Layout.minimumWidth: Theme.listWidth
+            Layout.minimumWidth: Theme.listMinWidth
             Layout.maximumWidth: Theme.listWidth
+            // Filling lets it shrink when the page is short of room; it never
+            // grows past its own width.
+            Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: Theme.gap
 
@@ -205,7 +208,7 @@ Item {
                 }
             }
 
-            RowLayout {
+            ButtonRow {
                 Layout.fillWidth: true
                 spacing: Theme.gapSmall
 
@@ -231,6 +234,9 @@ Item {
         // ------------------------------------------------------------------
         Item {
             Layout.fillWidth: true
+            // The list beside it gives up width first, down to its own minimum.
+            Layout.minimumWidth: Math.min(Theme.detailMinWidth,
+                                          parent.width - Theme.listMinWidth - parent.spacing)
             Layout.fillHeight: true
 
             EmptyState {

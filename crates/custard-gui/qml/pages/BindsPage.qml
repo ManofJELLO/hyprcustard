@@ -64,12 +64,12 @@ Item {
 
                     Layout.fillWidth: true
 
-                    RowLayout {
-                        width: parent.width
+                    // Wraps when the card is too narrow for it all.
+                    ButtonRow {
                         spacing: Theme.gap
 
                         LineEdit {
-                            Layout.preferredWidth: 200
+                            width: Math.min(200, parent.width)
                             mono: true
                             placeholderText: "SUPER + W"
                             text: bindCard.modelData.key
@@ -79,13 +79,10 @@ Item {
                         }
 
                         Toggle {
+                            height: Theme.rowHeight
                             text: "enabled"
                             checked: bindCard.modelData.enabled
                             onToggled: page.updateBind(bindCard.modelData, { enabled: checked })
-                        }
-
-                        Item {
-                            Layout.fillWidth: true
                         }
 
                         PillButton {
@@ -141,18 +138,14 @@ Item {
 
                     Layout.fillWidth: true
 
-                    RowLayout {
-                        width: parent.width
+                    ButtonRow {
                         spacing: Theme.gap
 
                         Toggle {
+                            height: Theme.rowHeight
                             text: "enabled"
                             checked: startCard.modelData.enabled
                             onToggled: page.updateStartup(startCard.modelData, { enabled: checked })
-                        }
-
-                        Item {
-                            Layout.fillWidth: true
                         }
 
                         PillButton {

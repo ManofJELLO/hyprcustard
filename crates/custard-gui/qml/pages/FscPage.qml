@@ -401,6 +401,7 @@ Item {
                     onToggled: page.setKeys(function (s) { s.autostart = checked })
                 }
                 Toggle {
+                    width: Math.min(implicitWidth, parent.width)
                     text: "Float the window at the top center, on every workspace"
                     enabled: !page.blocked
                     checked: page.settings.window_rule === true

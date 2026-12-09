@@ -221,6 +221,7 @@ Item {
                           + "everything else stays as your config has it."
 
                 Toggle {
+                    width: Math.min(implicitWidth, parent.width)
                     text: "Show changes on the desktop as you make them"
                     checked: page.liveEdits
                     enabled: page.running
@@ -267,7 +268,7 @@ Item {
                     text: "Hyprland said: " + page.lastError
                 }
 
-                Row {
+                ButtonRow {
                     spacing: Theme.gap
 
                     PillButton {

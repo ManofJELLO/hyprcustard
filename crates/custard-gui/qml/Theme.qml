@@ -278,6 +278,10 @@ QtObject {
     readonly property int rowHeight: 34
     readonly property int sidebarWidth: 188
     readonly property int listWidth: 300
+    // How narrow a list may get in a small window.
+    readonly property int listMinWidth: 220
+    // The page beside a list keeps this much before the list is narrowed.
+    readonly property int detailMinWidth: 360
 
     // The widest a page's column of cards is allowed to get, centered in
     // whatever is left over. Past this a wider window only stretches the

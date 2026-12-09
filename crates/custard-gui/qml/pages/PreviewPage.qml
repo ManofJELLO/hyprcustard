@@ -64,7 +64,7 @@ Item {
                     }
                 }
 
-                RowLayout {
+                ButtonRow {
                     width: parent.width
                     spacing: Theme.gapSmall
 
@@ -85,9 +85,8 @@ Item {
                             "Discard", true,
                             function () { App.run("config.reload", {}) })
                     }
-                    Item {
-                        Layout.fillWidth: true
-                    }
+                    // Kept apart from the others, so it is not hit by mistake.
+                    Item { width: Theme.gap * 2; height: 1 }
                     PillButton {
                         text: "Remove managed block"
                         danger: true
@@ -114,7 +113,7 @@ Item {
                           "string literals and concatenations with locals defined in the same file, " +
                           "and skips anything it cannot read rather than guessing."
 
-                RowLayout {
+                ButtonRow {
                     width: parent.width
                     spacing: Theme.gapSmall
 

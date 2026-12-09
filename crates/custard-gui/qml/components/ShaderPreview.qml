@@ -112,29 +112,21 @@ Item {
         anchors.fill: parent
         spacing: Theme.gap
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.gapSmall
-
+        ButtonRow {
             Text {
+                height: 22
+                verticalAlignment: Text.AlignVCenter
                 text: "Preview"
                 color: Theme.fg
                 font.pixelSize: Theme.fontSize
                 font.weight: Font.DemiBold
             }
 
-            Badge {
-                visible: pane.showingThis
-                text: "live"
-                tint: Theme.ok
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
+            Item { width: Theme.gap; height: 1 }
 
             PillButton {
                 compact: true
+                labels: ["On your wallpaper", "On a plain color"]
                 text: pane.desktopBackdrop ? "On your wallpaper" : "On a plain color"
                 tooltip: pane.desktopBackdrop
                          ? "Standing on your own wallpaper, photographed without any of your "
@@ -155,11 +147,19 @@ Item {
             PillButton {
                 compact: true
                 enabled: !App.previewBusy && App.hyprlandRunning && pane.shaderPath !== ""
+                labels: ["Starting…", "Stop", "Run it"]
                 text: App.previewBusy ? "Starting…" : (pane.showingThis ? "Stop" : "Run it")
                 tooltip: App.hyprlandRunning
                          ? "Run this shader in a Hyprland of its own and watch it here"
                          : "Hyprland is not running, so there is nothing to run a preview in"
                 onClicked: pane.showingThis ? App.previewStop() : pane.start()
+            }
+
+            // Last, so its showing up moves neither button.
+            Badge {
+                visible: pane.showingThis
+                text: "live"
+                tint: Theme.ok
             }
         }
 
