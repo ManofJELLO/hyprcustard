@@ -62,6 +62,8 @@ fn main() {
         // Only for the Qt preview, drawn in a child process (src/render.rs).
         .qt_module("Widgets")
         .cpp_file("src/qt_preview.cpp")
+        // The window's alpha channel, for the acrylic style (src/main.rs).
+        .cpp_file("src/window.cpp")
         .files(["src/bridge.rs"])
         // PNGs, so the app needs no SVG support to show its own icon. `make
         // icons` renders them from the SVGs beside them. The shader is

@@ -28,6 +28,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 ground;    // the background the shadows fall on
     float convex;   // how far a raised face curves toward the light, 0 flat
     float framed;   // 1: a pressed-in shape paints the ground around itself
+    float glass;    // 1: a raised shape's shadows stop at its edge, under a see-through face
 };
 
 float box(vec2 p, vec2 half_, float r)
@@ -83,7 +84,9 @@ void main()
         float t = clamp(-(p.x / max(half_.x, 1.0) + p.y / max(half_.y, 1.0)) * 0.5, -1.0, 1.0);
         vec4 face = fill;
         face.rgb = mix(fill.rgb, vec3(t > 0.0 ? fill.a : 0.0), bend * abs(t));
-        c = over(face * cover, shadows);
+        // Under a see-through face (acrylic) the shadows would show
+        // through it, so there they stop at the edge.
+        c = over(face * cover, shadows * (1.0 - cover * glass));
     } else {
         // The rim stands over the floor: its top and left edges shade it,
         // and light comes back off its bottom and right.

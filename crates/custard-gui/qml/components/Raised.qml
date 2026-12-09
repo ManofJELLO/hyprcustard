@@ -18,7 +18,7 @@ Item {
     property bool sunk: false
     property real radius: Theme.radius
     property real depth: neu.sunk ? Theme.depthInset : Theme.depth
-    property color fill: neu.sunk ? Theme.well : (Theme.brutal ? Theme.surface : Theme.bg)
+    property color fill: neu.sunk ? Theme.well : Theme.face
     // What has the keyboard's focus. It shows as depth, not as an outline: a
     // raised shape stands further out with darker shadows, and a pressed-in
     // one sinks further in. Neubrutalism outlines it in `ringColor`.
@@ -65,6 +65,9 @@ Item {
         readonly property color ground: Theme.bg
         readonly property real convex: neu.sunk ? 0 : Theme.convex
         readonly property real framed: neu.sunk && neu.framed ? 1 : 0
+        // Acrylic: the shadows only outside a raised face, so the face
+        // stays see-through instead of showing its own shadow.
+        readonly property real glass: Theme.acrylic && !neu.sunk ? 1 : 0
 
         fragmentShader: "qrc:/qt/qml/dev/hyprcustard/gui/shaders/neu.frag.qsb"
     }

@@ -234,16 +234,43 @@ Item {
                     width: parent.width
                     label: "Style"
                     hint: "Neumorphic shapes are raised and pressed in, with soft shadows. "
-                          + "Neubrutalism draws thick outlines and hard, offset shadows."
+                          + "Neubrutalism draws thick outlines and hard, offset shadows. "
+                          + "Frosted acrylic lets the desktop show through the window, "
+                          + "blurred by Hyprland, with soft shadows for height."
 
                     Dropdown {
+                        // In the order of settings::STYLES.
+                        readonly property var styles: ["neumorphic", "neubrutalism", "acrylic"]
                         width: parent.width
-                        model: ["Neumorphic", "Neubrutalism"]
-                        currentIndex: App.settings.style === "neubrutalism" ? 1 : 0
+                        model: ["Neumorphic", "Neubrutalism", "Frosted acrylic"]
+                        currentIndex: Math.max(0, styles.indexOf(App.settings.style))
                         onActivated: function (index) {
-                            page.updateSettings({ style: index === 1 ? "neubrutalism" : "neumorphic" })
+                            page.updateSettings({ style: styles[index] })
                         }
                     }
+                }
+
+                LabeledSlider {
+                    visible: App.settings.style === "acrylic"
+                    width: parent.width
+                    label: "Opacity (percent): lower shows more of the desktop"
+                    from: 30
+                    to: 95
+                    stepSize: 1
+                    integer: true
+                    value: Math.round((App.settings.acrylic_opacity || 0.7) * 100)
+                    markValue: 70
+                    onSettled: function (v) { page.updateSettings({ acrylic_opacity: v / 100 }) }
+                }
+                Text {
+                    visible: App.settings.style === "acrylic"
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: "The blur is Hyprland's: with blur off on the Look page, the desktop "
+                          + "shows through sharp. Popups and dialogs stay solid, as nothing "
+                          + "blurs what is under them inside the window."
                 }
 
                 FieldRow {

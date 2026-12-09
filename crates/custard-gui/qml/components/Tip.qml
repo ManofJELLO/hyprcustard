@@ -36,7 +36,7 @@ ToolTip {
     }
 
     background: Rectangle {
-        color: Theme.bgAlt
+        color: Theme.opaque(Theme.bgAlt)
         border.width: 1
         border.color: Theme.border
         radius: Theme.radiusSmall

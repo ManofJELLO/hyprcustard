@@ -37,7 +37,7 @@ Button {
         ringColor: control._tint
         // Neubrutalism fills a primary or danger button with its color.
         fill: control._filled ? control._tint
-              : (control._sunk ? Theme.well : (Theme.brutal ? Theme.surface : Theme.bg))
+              : (control._sunk ? Theme.well : Theme.face)
     }
 
     contentItem: Text {

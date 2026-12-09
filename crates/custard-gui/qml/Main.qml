@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Effects
 import Qt.labs.platform as Platform
 import dev.hyprcustard.gui
 
@@ -17,7 +18,9 @@ ApplicationWindow {
     visible: !Backend.startInTray
     title: "HyprCustard"
            + (App.anyUnsaved ? " — unsaved changes" : "")
-    color: Theme.bg
+    // See-through in the acrylic style: the window has an alpha channel
+    // (src/window.cpp), and Hyprland blurs the desktop behind it.
+    color: Theme.windowFill
     opacity: Theme.windowOpacity
 
     // Everything in this app styles its own background and contentItem, with
@@ -34,7 +37,7 @@ ApplicationWindow {
     palette.mid: Theme.border
     palette.dark: Theme.border
     palette.text: Theme.fg
-    palette.window: Theme.bgAlt
+    palette.window: Theme.opaque(Theme.bgAlt)
     palette.windowText: Theme.fg
     palette.light: Theme.surfaceHi
     palette.midlight: Theme.selection
@@ -291,7 +294,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             visible: Backend.shotDir !== ""
-            color: Theme.bg
+            color: Theme.windowFill
         }
 
     ColumnLayout {
@@ -309,7 +312,9 @@ ApplicationWindow {
         Layout.preferredHeight: 58
         implicitHeight: 58
         z: 1
-        color: Theme.bg
+        // On the window's own color; in acrylic that is see-through, and a
+        // second coat would make the header darker than the rest.
+        color: Theme.acrylic ? "transparent" : Theme.bg
 
         // Clicks and scrolls on the header stay on it rather than reaching
         // a page scrolled underneath.
@@ -415,7 +420,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             // Over the pages, as the header is.
             z: 1
-            color: Theme.bg
+            color: Theme.acrylic ? "transparent" : Theme.bg
 
             MouseArea {
                 anchors.fill: parent
@@ -565,6 +570,16 @@ ApplicationWindow {
                 anchors.fill: parent
                 // The well's edge is where a scrolled page goes under.
                 clip: true
+                // In acrylic the rim cannot paint the window's color over
+                // the well's corners, as that color is see-through: the
+                // pages are cut to the well's rounded shape instead.
+                layer.enabled: Theme.acrylic
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: wellMask
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1.0
+                }
                 currentIndex: window.currentPage
 
                 Item {
@@ -671,12 +686,24 @@ ApplicationWindow {
                 }
             }
 
+            Item {
+                id: wellMask
+                anchors.fill: parent
+                visible: false
+                layer.enabled: Theme.acrylic
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Theme.radius
+                    color: "black"
+                }
+            }
+
             // The rim, over the pages: a clear floor, so only its shading
             // shows, and the window's color in its corners.
             Raised {
                 anchors.fill: parent
                 sunk: true
-                framed: true
+                framed: !Theme.acrylic
                 fill: "transparent"
                 radius: Theme.radius
                 depth: Theme.depth + 2

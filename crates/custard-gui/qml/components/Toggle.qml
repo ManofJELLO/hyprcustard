@@ -30,7 +30,7 @@ Switch {
             radius: 8
             depth: 2
             // Neubrutalism fills the track instead, so the knob stays plain.
-            fill: control.checked && !Theme.brutal ? Theme.accent : (Theme.brutal ? Theme.surface : Theme.bg)
+            fill: control.checked && !Theme.brutal ? Theme.accent : Theme.face
 
             Behavior on x {
                 NumberAnimation { duration: 110; easing.type: Easing.OutCubic }

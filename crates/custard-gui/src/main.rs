@@ -8,6 +8,11 @@ pub mod render;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
+extern "C" {
+    /// Gives windows an alpha channel (src/window.cpp).
+    fn custard_window_alpha();
+}
+
 const HELP: &str = "\
 hyprcustard - a theming GUI for Hyprland
 
@@ -153,6 +158,11 @@ fn main() {
     // so it is set once, here, before the interface is built.
     let (settings, _) = custard_core::settings::Settings::load();
     bridge::qobject::apply_app_font(&QString::from(settings.font.as_str()));
+
+    // Before any window is made: see src/window.cpp.
+    // SAFETY: a plain C function with no arguments, called on the GUI
+    // thread once the QGuiApplication exists.
+    unsafe { custard_window_alpha() };
 
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {

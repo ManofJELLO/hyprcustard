@@ -42,9 +42,13 @@ pub struct Settings {
     /// the one Qt is given by qt6ct or the desktop.
     pub font: String,
     /// How the app's shapes are drawn: `neumorphic` (raised and pressed in,
-    /// with soft shadows) or `neubrutalism` (thick outlines and hard,
-    /// offset shadows).
+    /// with soft shadows), `neubrutalism` (thick outlines and hard, offset
+    /// shadows) or `acrylic` (frosted: see-through shapes over the blurred
+    /// desktop, with soft shadows for height).
     pub style: String,
+    /// How opaque the acrylic style's window is, 0.3 to 0.95: the rest is
+    /// the desktop behind it, which Hyprland blurs when its blur is on.
+    pub acrylic_opacity: f64,
     /// The Fishsticks & Custard page's start and key choices.
     pub fsc: crate::fsc::FscSettings,
     /// The Bar page's choices.
@@ -52,7 +56,13 @@ pub struct Settings {
 }
 
 /// The app's styles, the default first.
-pub const STYLES: &[&str] = &["neumorphic", "neubrutalism"];
+pub const STYLES: &[&str] = &["neumorphic", "neubrutalism", "acrylic"];
+
+/// The acrylic style's window opacity unless set.
+pub const ACRYLIC_OPACITY: f64 = 0.7;
+/// The range the acrylic style's window opacity can be set in. Under 0.3 a
+/// busy wallpaper wins over the text.
+pub const ACRYLIC_OPACITIES: (f64, f64) = (0.3, 0.95);
 
 /// Where the plugin is installed from unless someone says otherwise.
 pub const DEFAULT_PLUGIN_REPO: &str = "https://github.com/ManofJELLO/HyprWindowShade";
@@ -76,6 +86,7 @@ impl Default for Settings {
             tray: false,
             font: String::new(),
             style: STYLES[0].to_string(),
+            acrylic_opacity: ACRYLIC_OPACITY,
             fsc: crate::fsc::FscSettings::default(),
             bar: crate::bar::BarSettings::default(),
         }
@@ -131,6 +142,11 @@ impl Settings {
         if !STYLES.contains(&self.style.as_str()) {
             self.style = STYLES[0].to_string();
         }
+        self.acrylic_opacity = if self.acrylic_opacity.is_finite() {
+            self.acrylic_opacity.clamp(ACRYLIC_OPACITIES.0, ACRYLIC_OPACITIES.1)
+        } else {
+            ACRYLIC_OPACITY
+        };
         self.colors = self.colors.sanitized();
         self.wallpaper = self.wallpaper.sanitized();
         self.fsc = self.fsc.sanitized();
@@ -169,11 +185,23 @@ mod tests {
     }
 
     #[test]
+    fn acrylic_opacity_defaults_and_stays_in_range() {
+        let s: Settings = toml::from_str("").unwrap();
+        assert_eq!(s.sanitized().acrylic_opacity, ACRYLIC_OPACITY);
+        let s: Settings = toml::from_str("acrylic_opacity = 0.05\n").unwrap();
+        assert_eq!(s.sanitized().acrylic_opacity, ACRYLIC_OPACITIES.0);
+        let s: Settings = toml::from_str("acrylic_opacity = 4.0\n").unwrap();
+        assert_eq!(s.sanitized().acrylic_opacity, ACRYLIC_OPACITIES.1);
+    }
+
+    #[test]
     fn an_unknown_style_falls_back_to_neumorphic() {
         let s: Settings = toml::from_str("style = \"bauhaus\"\n").unwrap();
         assert_eq!(s.sanitized().style, "neumorphic");
         let s: Settings = toml::from_str("style = \"neubrutalism\"\n").unwrap();
         assert_eq!(s.sanitized().style, "neubrutalism");
+        let s: Settings = toml::from_str("style = \"acrylic\"\n").unwrap();
+        assert_eq!(s.sanitized().style, "acrylic");
     }
 
     #[test]

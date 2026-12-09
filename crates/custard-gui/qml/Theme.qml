@@ -57,8 +57,12 @@ QtObject {
 
     readonly property color bg: _useSystem ? _sys.window
                                            : (_c.bg || "#282828")
-    readonly property color bgAlt: _useSystem ? _shade(_sys.window, dark ? -0.30 : -0.05)
-                                              : (_c.bg_alt || "#1d2021")
+    readonly property color _bgAltSolid: _useSystem ? _shade(_sys.window, dark ? -0.30 : -0.05)
+                                                    : (_c.bg_alt || "#1d2021")
+    // A darker box: a preview, a code view. See-through in acrylic, so it
+    // does not sit on the frosted window as a solid patch; a popup that
+    // uses it takes opaque(bgAlt).
+    readonly property color bgAlt: acrylic ? wash(_bgAltSolid, 0.45) : _bgAltSolid
     readonly property color surface: _useSystem ? _sys.base
                                                 : (_c.surface || "#32302f")
     readonly property color surfaceHi: _useSystem ? _shade(_sys.base, dark ? 0.09 : -0.07)
@@ -132,6 +136,27 @@ QtObject {
     // it, only its shadow goes.
 
     readonly property bool brutal: (_state.settings || {}).style === "neubrutalism"
+
+    // Frosted acrylic: the window is the background color, see-through by
+    // `frost`, over the desktop, which Hyprland blurs when its blur is on.
+    // Raised shapes are a lighter frost over it, with soft shadows outside
+    // them only, so the face stays see-through; pressed-in ones a darker
+    // frost. Popups, dialogs and tooltips stay solid: nothing blurs what is
+    // under them inside the window, and a see-through popup over the page
+    // would be a muddle of both.
+    readonly property bool acrylic: (_state.settings || {}).style === "acrylic"
+    // How opaque the window is, from Settings (0.3 to 0.95).
+    readonly property real frost: {
+        var o = (_state.settings || {}).acrylic_opacity
+        return typeof o === "number" ? Math.max(0.3, Math.min(0.95, o)) : 0.7
+    }
+    // The window's own color.
+    readonly property color windowFill: acrylic ? wash(bg, frost) : bg
+    // A raised shape's face: the window color, a surface in neubrutalism,
+    // and in acrylic a lighter frost, so a card stands out from the window
+    // by its face as well as its shadow.
+    readonly property color face: brutal ? surface
+                                         : (acrylic ? wash(_shade(bg, dark ? 0.10 : 0.45), 0.4) : bg)
     // The outline, and the hard shadow under it, in one ink: near black on
     // a light background, and close to the text color on a dark one. A dark
     // shadow on a dark background does not show, and a shadow that does not
@@ -172,7 +197,8 @@ QtObject {
     // where its dark shadow cannot show.
     readonly property color popupFill: dark ? _shade(bg, 0.07) : bg
     // The floor of a pressed-in shape.
-    readonly property color well: _shade(bg, dark ? -0.16 : -0.05)
+    readonly property color well: acrylic ? wash(_shade(bg, dark ? -0.45 : -0.12), 0.45)
+                                          : _shade(bg, dark ? -0.16 : -0.05)
     // How far a raised shape stands out, and how deep a pressed one goes.
     readonly property int depth: 4
     readonly property int depthSmall: 3
