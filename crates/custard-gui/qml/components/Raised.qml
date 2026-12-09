@@ -56,18 +56,25 @@ Item {
         readonly property size size: Qt.size(width, height)
         readonly property rect shape: Qt.rect(neu._room, neu._room, neu.width, neu.height)
         readonly property real radius: neu.radius
-        readonly property real offset: neu.sunk ? neu._depth * 0.6 : neu._depth
+        // Acrylic's floating card is lit from straight above, so its
+        // shadow falls down rather than to the bottom right.
+        readonly property real offset: neu.sunk ? neu._depth * 0.6 : neu._depth * (Theme.acrylic ? 0.8 : 1)
         readonly property real blur: neu._blur
         readonly property real sunk: neu.sunk ? 1 : 0
         readonly property color fill: neu.fill
-        readonly property color dark: neu._stronger(neu.sunk ? Theme.innerDark : Theme.shadowDark)
-        readonly property color light: neu._stronger(neu.sunk ? Theme.innerLight : Theme.shadowLight)
+        readonly property color dark: neu._stronger(Theme.acrylic
+            ? (neu.sunk ? Theme.innerShadow : Theme.dropShadow)
+            : (neu.sunk ? Theme.innerDark : Theme.shadowDark))
+        readonly property color light: neu._stronger(Theme.acrylic
+            ? Theme.rim
+            : (neu.sunk ? Theme.innerLight : Theme.shadowLight))
         readonly property color ground: Theme.bg
-        readonly property real convex: neu.sunk ? 0 : Theme.convex
+        readonly property real convex: neu.sunk || Theme.acrylic ? 0 : Theme.convex
         readonly property real framed: neu.sunk && neu.framed ? 1 : 0
-        // Acrylic: the shadows only outside a raised face, so the face
-        // stays see-through instead of showing its own shadow.
-        readonly property real glass: Theme.acrylic && !neu.sunk ? 1 : 0
+        // Acrylic: a raised card floats, with one shadow under it outside
+        // its edge only, so the face stays see-through, and a lit rim; a
+        // pressed-in one is shaded from straight above.
+        readonly property real glass: Theme.acrylic ? 1 : 0
 
         fragmentShader: "qrc:/qt/qml/dev/hyprcustard/gui/shaders/neu.frag.qsb"
     }

@@ -28,7 +28,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 ground;    // the background the shadows fall on
     float convex;   // how far a raised face curves toward the light, 0 flat
     float framed;   // 1: a pressed-in shape paints the ground around itself
-    float glass;    // 1: a raised shape's shadows stop at its edge, under a see-through face
+    float glass;    // 1: acrylic's floating look, lit from straight above
 };
 
 float box(vec2 p, vec2 half_, float r)
@@ -70,7 +70,16 @@ void main()
     float cover = clamp(0.5 - d, 0.0, 1.0);
 
     vec4 c;
-    if (sunk < 0.5) {
+    if (sunk < 0.5 && glass > 0.5) {
+        // A floating card: one shadow cast straight down, outside the card
+        // only, so its see-through face does not show it; and a rim of
+        // light a pixel and a half wide just inside the edge, brightest
+        // along the top, as on a sheet of frosted acrylic.
+        vec4 drop = dark * soft(box(p - vec2(0.0, offset), half_, r));
+        float band = clamp(d + 1.5, 0.0, 1.0) * cover;
+        float top = mix(0.3, 1.0, clamp(0.5 - 0.5 * p.y / max(half_.y, 1.0), 0.0, 1.0));
+        c = over(light * (band * top), over(fill * cover, drop * (1.0 - cover)));
+    } else if (sunk < 0.5) {
         // Lit at the top left, so the dark shadow falls to the bottom right
         // and the light one to the top left.
         vec4 shadows = over(light * soft(box(p + o, half_, r)),
@@ -84,14 +93,15 @@ void main()
         float t = clamp(-(p.x / max(half_.x, 1.0) + p.y / max(half_.y, 1.0)) * 0.5, -1.0, 1.0);
         vec4 face = fill;
         face.rgb = mix(fill.rgb, vec3(t > 0.0 ? fill.a : 0.0), bend * abs(t));
-        // Under a see-through face (acrylic) the shadows would show
-        // through it, so there they stop at the edge.
-        c = over(face * cover, shadows * (1.0 - cover * glass));
+        c = over(face * cover, shadows);
     } else {
         // The rim stands over the floor: its top and left edges shade it,
         // and light comes back off its bottom and right.
-        float shade = 1.0 - soft(box(p - o, half_, r));
-        float glint = 1.0 - soft(box(p + o, half_, r));
+        // In acrylic the light is straight above: shade along the top
+        // only, light along the bottom.
+        vec2 so = glass > 0.5 ? vec2(0.0, offset) : o;
+        float shade = 1.0 - soft(box(p - so, half_, r));
+        float glint = 1.0 - soft(box(p + so, half_, r));
         c = over(light * glint, over(dark * shade, fill)) * cover;
         // Framed, the ground covers what lies outside the shape, so content
         // scrolling in a rounded well is hidden in its corners too.

@@ -236,7 +236,7 @@ Item {
                     hint: "Neumorphic shapes are raised and pressed in, with soft shadows. "
                           + "Neubrutalism draws thick outlines and hard, offset shadows. "
                           + "Frosted acrylic lets the desktop show through the window, "
-                          + "blurred by Hyprland, with soft shadows for height."
+                          + "blurred by Hyprland, with frosted cards floating over it."
 
                     Dropdown {
                         // In the order of settings::STYLES.
@@ -253,7 +253,7 @@ Item {
                 LabeledSlider {
                     visible: App.settings.style === "acrylic"
                     width: parent.width
-                    label: "Opacity (percent): lower shows more of the desktop"
+                    label: "Card opacity (percent): lower shows more of the desktop"
                     from: 30
                     to: 95
                     stepSize: 1
@@ -268,7 +268,8 @@ Item {
                     wrapMode: Text.WordWrap
                     color: Theme.fgDim
                     font.pixelSize: Theme.fontSizeSmall
-                    text: "The blur is Hyprland's: with blur off on the Look page, the desktop "
+                    text: "The window around the cards is a lighter tint that follows this. "
+                          + "The blur is Hyprland's: with blur off on the Look page, the desktop "
                           + "shows through sharp. Popups and dialogs stay solid, as nothing "
                           + "blurs what is under them inside the window."
                 }

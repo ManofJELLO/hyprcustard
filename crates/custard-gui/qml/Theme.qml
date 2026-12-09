@@ -137,26 +137,43 @@ QtObject {
 
     readonly property bool brutal: (_state.settings || {}).style === "neubrutalism"
 
-    // Frosted acrylic: the window is the background color, see-through by
-    // `frost`, over the desktop, which Hyprland blurs when its blur is on.
-    // Raised shapes are a lighter frost over it, with soft shadows outside
-    // them only, so the face stays see-through; pressed-in ones a darker
-    // frost. Popups, dialogs and tooltips stay solid: nothing blurs what is
-    // under them inside the window, and a see-through popup over the page
-    // would be a muddle of both.
+    // Frosted acrylic: the desktop shows through the window, which Hyprland
+    // blurs when its blur is on, and the cards float over it like the bar
+    // does. The window itself is only a light tint; a raised card is a
+    // panel of frost `frost` opaque in all, with one soft shadow under it
+    // and a faint lit rim, brightest along its top; a pressed-in card is a
+    // darker panel with the shadow inside its top edge. Popups, dialogs and
+    // tooltips stay solid: nothing blurs what is under them inside the
+    // window, and a see-through popup over the page would be a muddle of
+    // both.
     readonly property bool acrylic: (_state.settings || {}).style === "acrylic"
-    // How opaque the window is, from Settings (0.3 to 0.95).
+    // How opaque a card is, window tint included, from Settings (0.3 to
+    // 0.95).
     readonly property real frost: {
         var o = (_state.settings || {}).acrylic_opacity
         return typeof o === "number" ? Math.max(0.3, Math.min(0.95, o)) : 0.7
     }
+    // The window's tint: short of a card's, so the cards stand apart from
+    // it, but enough for the sidebar's text to read. Dark text on a light
+    // tint needs more of it: a mid-toned desktop shows through a light
+    // tint as gray, the color of the small text.
+    readonly property real _tint: frost * (dark ? 0.72 : 0.9)
+    // The alpha that takes a coat over the window's tint to `a` in all.
+    function _coat(a) {
+        return Math.max(0, (a - _tint) / (1 - _tint))
+    }
     // The window's own color.
-    readonly property color windowFill: acrylic ? wash(bg, frost) : bg
+    readonly property color windowFill: acrylic ? wash(bg, _tint) : bg
     // A raised shape's face: the window color, a surface in neubrutalism,
-    // and in acrylic a lighter frost, so a card stands out from the window
-    // by its face as well as its shadow.
+    // and in acrylic a frosted panel, a little lighter than the window.
     readonly property color face: brutal ? surface
-                                         : (acrylic ? wash(_shade(bg, dark ? 0.10 : 0.45), 0.4) : bg)
+                                         : (acrylic ? wash(_shade(bg, dark ? 0.07 : 0.5), _coat(frost)) : bg)
+    // Acrylic's shadows: a floating card's one shadow, cast straight down,
+    // and its rim. They are not drawn from the background as the
+    // neumorphic pair are: what is under them is the blurred desktop.
+    readonly property color dropShadow: Qt.rgba(0, 0, 0, dark ? 0.55 : 0.22)
+    readonly property color rim: Qt.rgba(1, 1, 1, dark ? 0.11 : 0.6)
+    readonly property color innerShadow: Qt.rgba(0, 0, 0, dark ? 0.6 : 0.2)
     // The outline, and the hard shadow under it, in one ink: near black on
     // a light background, and close to the text color on a dark one. A dark
     // shadow on a dark background does not show, and a shadow that does not
@@ -197,14 +214,15 @@ QtObject {
     // where its dark shadow cannot show.
     readonly property color popupFill: dark ? _shade(bg, 0.07) : bg
     // The floor of a pressed-in shape.
-    readonly property color well: acrylic ? wash(_shade(bg, dark ? -0.45 : -0.12), 0.45)
+    readonly property color well: acrylic ? wash(_shade(bg, dark ? -0.45 : -0.12), _coat(Math.min(0.95, frost + 0.05)))
                                           : _shade(bg, dark ? -0.16 : -0.05)
     // How far a raised shape stands out, and how deep a pressed one goes.
     readonly property int depth: 4
     readonly property int depthSmall: 3
     readonly property int depthInset: 4
-    // A raised shape's shadow blur, as a share of its depth.
-    readonly property real raisedBlur: 0.9
+    // A raised shape's shadow blur, as a share of its depth. A floating
+    // card's shadow is softer and wider.
+    readonly property real raisedBlur: acrylic ? 1.6 : 0.9
     // How far a raised shape's shadow reaches past its edge before it is
     // under half a level: the offset plus two blur widths.
     function shadowReach(d) {
