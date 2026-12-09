@@ -1,0 +1,101 @@
+# hyprcustard's styles, in numbers. This is the one place they are set.
+#
+# Three things draw the styles: hyprcustard's own window
+# (crates/custard-gui/qml/Theme.qml), its Quickshell bar
+# (crates/custard-core/bar/Theme.qml) and the Custard Qt style
+# (qtstyle/spec.h). `make style-spec` writes these numbers into each of them,
+# and a test fails when one of them no longer matches this file. A change to
+# a style starts here, so it reaches all three together.
+#
+# A value is a number, or a pair: [on a dark background, on a light one].
+# A table named after one of the three (`app`, `bar` or `qt`) under a style
+# holds what that one does differently, on purpose, and says why.
+#
+# Colors are worked out from the background as
+#   wash(shade(background, s), a)
+# where a shade toward 1 is toward white, toward -1 toward black, and `a` is
+# the alpha.
+
+# Neumorphic: raised and pressed-in shapes, lit at the top left.
+[neu]
+# A raised shape's dark shadow, to the bottom right. On a dark background a
+# shadow has little room to be darker than the ground, so the lit edge
+# carries the depth.
+shadow_dark_shade = [-0.75, -0.28]
+shadow_dark_alpha = [1.0, 1.0]
+# Its lit edge, to the top left. White on a light background.
+shadow_light_shade = [0.22, 1.0]
+shadow_light_alpha = [0.85, 0.95]
+# The same pair along the inside of a pressed-in shape.
+inner_dark_shade = [-0.75, -0.32]
+inner_dark_alpha = [0.9, 0.6]
+inner_light_shade = [0.2, 1.0]
+inner_light_alpha = [0.55, 0.8]
+# The floor of a pressed-in shape.
+well_shade = [-0.16, -0.05]
+# A popup's face (a menu, a dropdown, a tooltip) on a dark background is
+# this much lighter than the background, so it stands apart where its dark
+# shadow cannot show. On a light background it is the background.
+popup_shade = 0.07
+# How far a small raised face curves toward the light.
+convex = [0.05, 0.035]
+# A raised shape's shadow blur, and a pressed one's, as shares of its depth.
+raised_blur = 0.9
+sunk_blur = 1.1
+# How far a pressed-in shape's shading is moved, as a share of its depth.
+sunk_offset = 0.6
+
+# Acrylic: frosted sheets over the blurred desktop, lit from straight above.
+[acrylic]
+# A sheet's face: a little lighter than the background, frost opaque in all.
+face_shade = [0.07, 0.5]
+# A pressed-in shape: darker, and this much more opaque than a sheet.
+well_shade = [-0.45, -0.12]
+well_extra = 0.05
+# The one shadow a sheet casts, straight down, its lit rim, and the shading
+# inside a pressed-in shape. Not worked out from the background: what is
+# under them is the blurred desktop.
+drop_alpha = [0.55, 0.22]
+rim_alpha = [0.11, 0.6]
+inner_alpha = [0.6, 0.2]
+# How far down the shadow falls, and how soft it is, as shares of depth.
+drop_offset = 0.8
+drop_blur = 1.6
+# A window's own tint, as a share of a sheet's frost: short of a sheet's, so
+# the sheets stand apart, but enough for small text. Dark text on a light
+# tint needs more. (The window and Qt only; the bar has no window under it.)
+window_tint = [0.72, 0.9]
+
+[acrylic.qt]
+# A Qt widget has a fixed room around it for its shadow, sized for a
+# neumorphic one: 0.8 + 2 x 1.0 reaches as far as 1 + 2 x 0.9.
+drop_blur = 1.0
+
+# Neubrutalism: flat faces with thick outlines over hard, offset shadows.
+[brutal]
+# The outline and its shadow, in one ink. On a dark background, the text
+# color with this share of it against the background; on a light one, the
+# text color darkened by this much. A dark shadow on a dark background
+# does not show, and a shadow that does not show is not this style.
+ink_mix = 0.85
+ink_shade = -0.7
+ink_width = 2
+
+# How far shapes stand out, in pixels. Each of the three is laid out at its
+# own size, so each has its own.
+[depth.app]
+# A card and a button; a small shape; how deep a pressed one goes.
+normal = 4
+small = 3
+inset = 4
+
+[depth.bar]
+# The bar is thin: a step shallower than the window.
+normal = 3
+small = 2
+
+[depth.qt]
+# A widget's, a group box card's and a popup's.
+normal = 3
+card = 4
+popup = 4

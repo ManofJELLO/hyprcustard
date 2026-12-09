@@ -126,6 +126,39 @@ QtObject {
         return Qt.rgba(c.r, c.g, c.b, 1)
     }
 
+    // BEGIN style-spec: written from style/spec.toml by `make style-spec`. Do not edit
+    // here: change the spec, which the window, the bar and Qt share.
+    readonly property real specAcrylicDropAlpha: dark ? 0.55 : 0.22
+    readonly property real specAcrylicDropBlur: 1.6
+    readonly property real specAcrylicDropOffset: 0.8
+    readonly property real specAcrylicFaceShade: dark ? 0.07 : 0.5
+    readonly property real specAcrylicInnerAlpha: dark ? 0.6 : 0.2
+    readonly property real specAcrylicRimAlpha: dark ? 0.11 : 0.6
+    readonly property real specAcrylicWellExtra: 0.05
+    readonly property real specAcrylicWellShade: dark ? -0.45 : -0.12
+    readonly property real specAcrylicWindowTint: dark ? 0.72 : 0.9
+    readonly property real specBrutalInkMix: 0.85
+    readonly property real specBrutalInkShade: -0.7
+    readonly property int specBrutalInkWidth: 2
+    readonly property int specDepthInset: 4
+    readonly property int specDepthNormal: 4
+    readonly property int specDepthSmall: 3
+    readonly property real specNeuConvex: dark ? 0.05 : 0.035
+    readonly property real specNeuInnerDarkAlpha: dark ? 0.9 : 0.6
+    readonly property real specNeuInnerDarkShade: dark ? -0.75 : -0.32
+    readonly property real specNeuInnerLightAlpha: dark ? 0.55 : 0.8
+    readonly property real specNeuInnerLightShade: dark ? 0.2 : 1.0
+    readonly property real specNeuPopupShade: 0.07
+    readonly property real specNeuRaisedBlur: 0.9
+    readonly property real specNeuShadowDarkAlpha: dark ? 1.0 : 1.0
+    readonly property real specNeuShadowDarkShade: dark ? -0.75 : -0.28
+    readonly property real specNeuShadowLightAlpha: dark ? 0.85 : 0.95
+    readonly property real specNeuShadowLightShade: dark ? 0.22 : 1.0
+    readonly property real specNeuSunkBlur: 1.1
+    readonly property real specNeuSunkOffset: 0.6
+    readonly property real specNeuWellShade: dark ? -0.16 : -0.05
+    // END style-spec
+
     // --- style ---------------------------------------------------------------
     //
     // Neumorphic (the default) or neubrutalism, from the app's settings.
@@ -157,7 +190,7 @@ QtObject {
     // it, but enough for the sidebar's text to read. Dark text on a light
     // tint needs more of it: a mid-toned desktop shows through a light
     // tint as gray, the color of the small text.
-    readonly property real _tint: frost * (dark ? 0.72 : 0.9)
+    readonly property real _tint: frost * specAcrylicWindowTint
     // The alpha that takes a coat over the window's tint to `a` in all.
     function _coat(a) {
         return Math.max(0, (a - _tint) / (1 - _tint))
@@ -167,20 +200,20 @@ QtObject {
     // A raised shape's face: the window color, a surface in neubrutalism,
     // and in acrylic a frosted panel, a little lighter than the window.
     readonly property color face: brutal ? surface
-                                         : (acrylic ? wash(_shade(bg, dark ? 0.07 : 0.5), _coat(frost)) : bg)
+                                         : (acrylic ? wash(_shade(bg, specAcrylicFaceShade), _coat(frost)) : bg)
     // Acrylic's shadows: a floating card's one shadow, cast straight down,
     // and its rim. They are not drawn from the background as the
     // neumorphic pair are: what is under them is the blurred desktop.
-    readonly property color dropShadow: Qt.rgba(0, 0, 0, dark ? 0.55 : 0.22)
-    readonly property color rim: Qt.rgba(1, 1, 1, dark ? 0.11 : 0.6)
-    readonly property color innerShadow: Qt.rgba(0, 0, 0, dark ? 0.6 : 0.2)
+    readonly property color dropShadow: Qt.rgba(0, 0, 0, specAcrylicDropAlpha)
+    readonly property color rim: Qt.rgba(1, 1, 1, specAcrylicRimAlpha)
+    readonly property color innerShadow: Qt.rgba(0, 0, 0, specAcrylicInnerAlpha)
     // The outline, and the hard shadow under it, in one ink: near black on
     // a light background, and close to the text color on a dark one. A dark
     // shadow on a dark background does not show, and a shadow that does not
     // show is not this style.
-    readonly property color ink: dark ? _mix(fg, bg, 0.85) : _shade(fg, -0.7)
+    readonly property color ink: dark ? _mix(fg, bg, specBrutalInkMix) : _shade(fg, specBrutalInkShade)
     readonly property color drop: ink
-    readonly property int inkWidth: 2
+    readonly property int inkWidth: specBrutalInkWidth
 
     // Black or white, whichever reads on `c`.
     function onColor(c) {
@@ -199,30 +232,29 @@ QtObject {
     // The same values as the Custard Qt style (qtstyle/neu.cpp), so Qt apps
     // and this one look alike. On a very dark background the dark shadow can
     // hardly be darker than the ground, so the lit edge carries the depth.
-    readonly property color shadowDark: _shade(bg, dark ? -0.75 : -0.28)
-    readonly property color shadowLight: dark ? wash(_shade(bg, 0.22), 0.85)
-                                              : Qt.rgba(1, 1, 1, 0.95)
+    readonly property color shadowDark: wash(_shade(bg, specNeuShadowDarkShade), specNeuShadowDarkAlpha)
+    readonly property color shadowLight: wash(_shade(bg, specNeuShadowLightShade), specNeuShadowLightAlpha)
     // The same pair, for the inner edges of a pressed-in shape.
-    readonly property color innerDark: wash(_shade(bg, dark ? -0.75 : -0.32), dark ? 0.9 : 0.6)
-    readonly property color innerLight: dark ? wash(_shade(bg, 0.2), 0.55)
-                                             : Qt.rgba(1, 1, 1, 0.8)
+    readonly property color innerDark: wash(_shade(bg, specNeuInnerDarkShade), specNeuInnerDarkAlpha)
+    readonly property color innerLight: wash(_shade(bg, specNeuInnerLightShade), specNeuInnerLightAlpha)
     // How far a raised face curves toward the light: lighter at the top
     // left, darker at the bottom right, by this share at the corners.
-    readonly property real convex: dark ? 0.05 : 0.035
+    readonly property real convex: specNeuConvex
     // The face of a popup, a dialog or a toast. Raised over the page with no
     // outline; on a dark background a little lighter, so it stands apart
     // where its dark shadow cannot show.
-    readonly property color popupFill: dark ? _shade(bg, 0.07) : bg
+    readonly property color popupFill: dark ? _shade(bg, specNeuPopupShade) : bg
     // The floor of a pressed-in shape.
-    readonly property color well: acrylic ? wash(_shade(bg, dark ? -0.45 : -0.12), _coat(Math.min(0.95, frost + 0.05)))
-                                          : _shade(bg, dark ? -0.16 : -0.05)
+    readonly property color well: acrylic ? wash(_shade(bg, specAcrylicWellShade),
+                                                 _coat(Math.min(0.95, frost + specAcrylicWellExtra)))
+                                          : _shade(bg, specNeuWellShade)
     // How far a raised shape stands out, and how deep a pressed one goes.
-    readonly property int depth: 4
-    readonly property int depthSmall: 3
-    readonly property int depthInset: 4
+    readonly property int depth: specDepthNormal
+    readonly property int depthSmall: specDepthSmall
+    readonly property int depthInset: specDepthInset
     // A raised shape's shadow blur, as a share of its depth. A floating
     // card's shadow is softer and wider.
-    readonly property real raisedBlur: acrylic ? 1.6 : 0.9
+    readonly property real raisedBlur: acrylic ? specAcrylicDropBlur : specNeuRaisedBlur
     // How far a raised shape's shadow reaches past its edge before it is
     // under half a level: the offset plus two blur widths.
     function shadowReach(d) {

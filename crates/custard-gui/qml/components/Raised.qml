@@ -40,7 +40,7 @@ Item {
         ? Math.min(neu.depth + (neu._lift ? 2 : 0), Math.min(neu.width, neu.height) / 4)
         : neu.depth + (neu._lift ? 1.5 : 0)
     readonly property real _strength: neu._lift && !neu.sunk ? 1.5 : 1
-    readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? 1.1 : Theme.raisedBlur))
+    readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? Theme.specNeuSunkBlur : Theme.raisedBlur))
     // Room around a raised shape for its shadows to fade out in.
     readonly property real _room: neu.sunk ? 0 : Math.ceil(neu._depth + neu._blur * 3)
     readonly property bool _software: GraphicsInfo.api === GraphicsInfo.Software
@@ -58,7 +58,8 @@ Item {
         readonly property real radius: neu.radius
         // Acrylic's floating card is lit from straight above, so its
         // shadow falls down rather than to the bottom right.
-        readonly property real offset: neu.sunk ? neu._depth * 0.6 : neu._depth * (Theme.acrylic ? 0.8 : 1)
+        readonly property real offset: neu.sunk ? neu._depth * Theme.specNeuSunkOffset
+                                                : neu._depth * (Theme.acrylic ? Theme.specAcrylicDropOffset : 1)
         readonly property real blur: neu._blur
         readonly property real sunk: neu.sunk ? 1 : 0
         readonly property color fill: neu.fill
@@ -75,6 +76,9 @@ Item {
         // its edge only, so the face stays see-through, and a lit rim; a
         // pressed-in one is shaded from straight above.
         readonly property real glass: Theme.acrylic ? 1 : 0
+        // The window is opaque under its shapes: their shadows may fall
+        // under them (the bar draws its shadows only outside).
+        readonly property real outside: 0
 
         fragmentShader: "qrc:/qt/qml/dev/hyprcustard/gui/shaders/neu.frag.qsb"
     }

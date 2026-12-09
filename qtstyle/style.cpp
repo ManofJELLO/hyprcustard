@@ -1,6 +1,7 @@
 #include "style.h"
 
 #include "neu.h"
+#include "spec.h"
 
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
@@ -41,9 +42,9 @@ namespace {
 
 // Raised controls: buttons and closed combo boxes. Their shadows need
 // reach(kDepth) pixels around the face, inside the widget.
-constexpr qreal kDepth = 3;
+constexpr qreal kDepth = spec::depthNormal;
 // Group boxes: cards, as deep as the app's.
-constexpr qreal kCardDepth = 4;
+constexpr qreal kCardDepth = spec::depthCard;
 // A held button sinks this deep.
 constexpr qreal kHeld = 4;
 // Text fields; deeper while typed in.
@@ -259,7 +260,7 @@ QColor popupEdge(const Colors& c)
 // stay square and opaque.
 
 // As the app's dropdown stands out.
-constexpr qreal kPopupDepth = 4;
+constexpr qreal kPopupDepth = spec::depthPopup;
 const char* const kSeeThrough = "custard-see-through";
 
 int popupShadow()
@@ -361,7 +362,7 @@ void popupPanel(QPainter* p, const QWidget* w, const QRect& r, const QColor& fil
     n.ground = Qt::transparent;
     if (frost > 0) {
         n.glass = true;
-        n.light = QColor::fromRgbF(1, 1, 1, luma(fill) < 0.5 ? 0.11f : 0.6f);
+        n.light = QColor::fromRgbF(1, 1, 1, float(spec::acrylicRimAlpha(luma(fill) < 0.5)));
         // The window ends at the card's left edge, where the popup meets
         // what opened it: the shadow is drawn in from the sides far enough
         // to fade out before it.
@@ -387,10 +388,10 @@ QColor popupFace(const Colors& c)
 {
     const qreal frost = popupFrost();
     if (frost <= 0)
-        return c.dark ? shade(c.bg, 0.07) : c.bg;
-    const qreal tint = frost * (c.dark ? 0.72 : 0.9);
+        return c.dark ? shade(c.bg, spec::neuPopupShade) : c.bg;
+    const qreal tint = frost * spec::acrylicWindowTint(c.dark);
     const qreal coat = (frost - tint) / (1 - tint);
-    const QColor face = shade(c.bg, c.dark ? 0.07 : 0.5);
+    const QColor face = shade(c.bg, spec::acrylicFaceShade(c.dark));
     // The window's share of what shows, the card's being the rest.
     return mix(c.bg, face, tint * (1 - coat) / frost);
 }
@@ -531,7 +532,7 @@ QPalette frostedPalette(QPalette pal, const QPalette& from)
     for (const auto g : { QPalette::Active, QPalette::Inactive, QPalette::Disabled }) {
         QColor c = from.color(g, QPalette::Window);
         c.setAlpha(255);
-        const qreal tint = acrylic().frost * (luma(c) < 0.5 ? 0.72 : 0.9);
+        const qreal tint = acrylic().frost * spec::acrylicWindowTint(luma(c) < 0.5);
         c.setAlphaF(float(tint));
         pal.setColor(g, QPalette::Window, c);
     }

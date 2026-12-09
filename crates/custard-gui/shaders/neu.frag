@@ -8,7 +8,11 @@
 // shadow that crosses only a handful of 8-bit levels does not show them as
 // steps. The dither is sized by what reaches the screen, not by the shadow's
 // alpha: a faint shadow tail is where the levels are widest apart, so that is
-// where the dither is needed most. `make shaders` compiles this into neu.frag.qsb, which is committed.
+// where the dither is needed most. `make shaders` compiles this into neu.frag.qsb, which is committed,
+// and copies it into the Quickshell bar (crates/custard-core/bar), which
+// draws with it too: one shader for both, and a test holds them the same.
+// The Custard Qt style draws the same shapes in C++ (qtstyle/neu.cpp). The
+// numbers they are drawn with are in style/spec.toml.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -29,6 +33,8 @@ layout(std140, binding = 0) uniform buf {
     float convex;   // how far a raised face curves toward the light, 0 flat
     float framed;   // 1: a pressed-in shape paints the ground around itself
     float glass;    // 1: acrylic's floating look, lit from straight above
+    float outside;  // 1: a raised shape's shadows only outside it, so a
+                    // see-through face (the bar's) does not show them
 };
 
 float box(vec2 p, vec2 half_, float r)
@@ -93,7 +99,7 @@ void main()
         float t = clamp(-(p.x / max(half_.x, 1.0) + p.y / max(half_.y, 1.0)) * 0.5, -1.0, 1.0);
         vec4 face = fill;
         face.rgb = mix(fill.rgb, vec3(t > 0.0 ? fill.a : 0.0), bend * abs(t));
-        c = over(face * cover, shadows);
+        c = over(face * cover, shadows * (1.0 - cover * outside));
     } else {
         // The rim stands over the floor: its top and left edges shade it,
         // and light comes back off its bottom and right.

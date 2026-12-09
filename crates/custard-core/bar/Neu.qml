@@ -2,8 +2,10 @@ import QtQuick
 
 // A shape raised out of the background or pressed into it, lit at the top
 // left and shadowed at the bottom right, like hyprcustard's own window. The
-// shading is one shader (neu.frag.qsb, beside this file), so the shadows
-// are smooth rather than banded; without a GPU it is a flat shape.
+// shading is hyprcustard's own shape shader (neu.frag.qsb, beside this file,
+// built from crates/custard-gui/shaders/neu.frag), so the shadows are smooth
+// rather than banded; without a GPU it is a flat shape. Its numbers come
+// from style/spec.toml, shared with the window and the Qt style.
 //
 // In acrylic (Config.acrylic) it is a frosted sheet with a shadow cast
 // straight down and a lit rim along its top; sunk, a darker coat shaded
@@ -25,7 +27,7 @@ Item {
     // A pressed-in shape never shades more than a quarter of its height.
     readonly property real _depth: neu.sunk ? Math.min(neu.depth, Math.min(neu.width, neu.height) / 4)
                                             : neu.depth
-    readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? 1.1 : Theme.blurShare))
+    readonly property real _blur: Math.max(1, neu._depth * (neu.sunk ? Theme.specNeuSunkBlur : Theme.blurShare))
     readonly property real _room: neu.sunk ? 0 : Math.ceil(neu._depth + neu._blur * 3)
     readonly property bool _software: GraphicsInfo.api === GraphicsInfo.Software
     readonly property bool _brutal: Config.brutal
@@ -42,7 +44,10 @@ Item {
         readonly property size size: Qt.size(width, height)
         readonly property rect shape: Qt.rect(neu._room, neu._room, neu.width, neu.height)
         readonly property real radius: neu.radius
-        readonly property real offset: neu.sunk ? neu._depth * 0.6 : neu._depth
+        // Acrylic's sheet is lit from straight above, so its shadow falls
+        // down, a little short of the depth.
+        readonly property real offset: neu.sunk ? neu._depth * Theme.specNeuSunkOffset
+                                                : neu._depth * (Config.acrylic ? Theme.specAcrylicDropOffset : 1)
         readonly property real blur: neu._blur
         readonly property real sunk: neu.sunk ? 1 : 0
         readonly property color fill: neu.fill
@@ -52,6 +57,11 @@ Item {
                                                       : neu.sunk ? Theme.innerLight : Theme.shadowLight
         readonly property color ground: Theme.base
         readonly property real glass: Config.acrylic ? 1 : 0
+        readonly property real convex: neu.sunk || Config.acrylic ? 0 : Theme.convex
+        readonly property real framed: 0
+        // The bar floats over the wallpaper and its fill may be see-through:
+        // a shadow under the fill would darken it and hide the wallpaper.
+        readonly property real outside: 1
 
         fragmentShader: Qt.resolvedUrl("neu.frag.qsb")
     }

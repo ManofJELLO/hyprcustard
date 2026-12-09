@@ -1,4 +1,5 @@
 #include "neu.h"
+#include "spec.h"
 
 #include <QImage>
 #include <QPainter>
@@ -56,35 +57,35 @@ Colors Colors::from(const QPalette& pal)
 #endif
     c.accent.setAlpha(255);
     c.onAccent = luma(c.accent) > 0.55 ? QColor(0x10, 0x10, 0x10) : QColor(Qt::white);
-    c.well = shade(c.bg, c.dark ? -0.16 : -0.05);
+    c.well = shade(c.bg, spec::neuWellShade(c.dark));
     // Theme.qml's depth colors, stronger: on a dark scheme a shadow has
     // little room to be darker than the window, so the lit edge carries
     // most of the depth.
-    c.shadowDark = shade(c.bg, c.dark ? -0.75 : -0.28);
-    c.shadowLight = c.dark ? wash(shade(c.bg, 0.22), 0.85) : QColor::fromRgbF(1, 1, 1, 0.95f);
-    c.innerDark = wash(shade(c.bg, c.dark ? -0.75 : -0.32), c.dark ? 0.9 : 0.6);
-    c.innerLight = c.dark ? wash(shade(c.bg, 0.2), 0.55) : QColor::fromRgbF(1, 1, 1, 0.8f);
+    const bool d = c.dark;
+    c.shadowDark = wash(shade(c.bg, spec::neuShadowDarkShade(d)), spec::neuShadowDarkAlpha(d));
+    c.shadowLight = wash(shade(c.bg, spec::neuShadowLightShade(d)), spec::neuShadowLightAlpha(d));
+    c.innerDark = wash(shade(c.bg, spec::neuInnerDarkShade(d)), spec::neuInnerDarkAlpha(d));
+    c.innerLight = wash(shade(c.bg, spec::neuInnerLightShade(d)), spec::neuInnerLightAlpha(d));
     c.face = c.bg;
 
-    // Frosted acrylic, as the app's Theme.qml has it. The window's tint is
-    // the card opacity times 0.72 on a dark scheme and 0.9 on a light one,
-    // where dark text needs more behind it; the card opacity is read back
-    // from it.
+    // Frosted acrylic, as the app's Theme.qml has it (style/spec.toml). The
+    // window's tint is the card opacity times the spec's window_tint; the
+    // card opacity is read back from it.
     const qreal tint = pal.color(QPalette::Window).alphaF();
     if (tint < 1) {
         c.frosted = true;
-        c.frost = std::clamp(tint / (c.dark ? 0.72 : 0.9), 0.3, 0.95);
+        c.frost = std::clamp(tint / spec::acrylicWindowTint(c.dark), 0.3, 0.95);
         // The alpha that takes a coat over the window's tint to `a` in all.
         const auto coat = [tint](qreal a) { return std::max<qreal>(0, (a - tint) / (1 - tint)); };
-        const qreal sunk = coat(std::min(0.95, c.frost + 0.05));
-        c.face = wash(shade(c.bg, c.dark ? 0.07 : 0.5), coat(c.frost));
-        c.well = wash(shade(c.bg, c.dark ? -0.45 : -0.12), sunk);
+        const qreal sunk = coat(std::min(0.95, c.frost + spec::acrylicWellExtra));
+        c.face = wash(shade(c.bg, spec::acrylicFaceShade(c.dark)), coat(c.frost));
+        c.well = wash(shade(c.bg, spec::acrylicWellShade(c.dark)), sunk);
         QColor base = c.base;
         base.setAlpha(255);
         c.base = wash(base, sunk);
-        c.drop = QColor::fromRgbF(0, 0, 0, c.dark ? 0.55f : 0.22f);
-        c.rim = QColor::fromRgbF(1, 1, 1, c.dark ? 0.11f : 0.6f);
-        c.inner = QColor::fromRgbF(0, 0, 0, c.dark ? 0.6f : 0.2f);
+        c.drop = QColor::fromRgbF(0, 0, 0, float(spec::acrylicDropAlpha(c.dark)));
+        c.rim = QColor::fromRgbF(1, 1, 1, float(spec::acrylicRimAlpha(c.dark)));
+        c.inner = QColor::fromRgbF(0, 0, 0, float(spec::acrylicInnerAlpha(c.dark)));
     }
     return c;
 }
@@ -97,7 +98,7 @@ Neu Neu::raised(const Colors& c, qreal depth)
     n.dark = c.frosted ? c.drop : c.shadowDark;
     n.light = c.frosted ? c.rim : c.shadowLight;
     n.ground = c.bg;
-    n.convex = c.frosted ? 0 : (c.dark ? 0.05 : 0.035);
+    n.convex = c.frosted ? 0 : spec::neuConvex(c.dark);
     n.glass = c.frosted;
     return n;
 }
@@ -123,10 +124,11 @@ namespace {
 
 // A raised shape's blur, as a share of its depth (Theme.raisedBlur); a
 // pressed one's, as Raised.qml has it.
-constexpr qreal kRaisedBlur = 0.9;
-constexpr qreal kSunkBlur = 1.1;
-// A floating card's, which reaches no further: 0.8 + 2 x 1.0 = 1 + 2 x 0.9.
-constexpr qreal kFloatBlur = 1.0;
+constexpr qreal kRaisedBlur = spec::neuRaisedBlur;
+constexpr qreal kSunkBlur = spec::neuSunkBlur;
+// A floating card's, which reaches no further: 0.8 + 2 x 1.0 = 1 + 2 x 0.9
+// (style/spec.toml's [acrylic.qt]).
+constexpr qreal kFloatBlur = spec::acrylicDropBlur;
 
 } // namespace
 
@@ -211,7 +213,8 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
     // shorter, so it reaches no further than the neumorphic pair: the room
     // left for shadows is the same in both looks.
     const bool floating = n.glass && !n.sunk;
-    const float o = n.sunk ? depth * 0.6f : depth * (floating ? 0.8f : 1.0f);
+    const float o = n.sunk ? depth * float(spec::neuSunkOffset)
+                           : depth * (floating ? float(spec::acrylicDropOffset) : 1.0f);
     const float blur = std::max(1.0f, depth * float(n.sunk ? kSunkBlur : (floating ? kFloatBlur : kRaisedBlur)));
     // Pressed in, frosted: lit from straight above.
     const float ox = n.glass ? 0.0f : o;

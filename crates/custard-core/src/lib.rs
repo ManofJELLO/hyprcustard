@@ -50,6 +50,10 @@ pub mod theme;
 pub mod toolkit_themes;
 pub mod walls;
 
+// Holds the styles' numbers the same in the window, the bar and Qt; written
+// by `make style-spec`.
+#[cfg(test)]
+mod style_spec;
 // Run by `make upstream-check` before a release.
 #[cfg(test)]
 mod upstream;

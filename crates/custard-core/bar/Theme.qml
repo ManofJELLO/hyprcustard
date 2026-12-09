@@ -36,6 +36,38 @@ Singleton {
         return flip && own.other ? own.other : own;
     }
 
+    // BEGIN style-spec: written from style/spec.toml by `make style-spec`. Do not edit
+    // here: change the spec, which the window, the bar and Qt share.
+    readonly property real specAcrylicDropAlpha: dark ? 0.55 : 0.22
+    readonly property real specAcrylicDropBlur: 1.6
+    readonly property real specAcrylicDropOffset: 0.8
+    readonly property real specAcrylicFaceShade: dark ? 0.07 : 0.5
+    readonly property real specAcrylicInnerAlpha: dark ? 0.6 : 0.2
+    readonly property real specAcrylicRimAlpha: dark ? 0.11 : 0.6
+    readonly property real specAcrylicWellExtra: 0.05
+    readonly property real specAcrylicWellShade: dark ? -0.45 : -0.12
+    readonly property real specAcrylicWindowTint: dark ? 0.72 : 0.9
+    readonly property real specBrutalInkMix: 0.85
+    readonly property real specBrutalInkShade: -0.7
+    readonly property int specBrutalInkWidth: 2
+    readonly property int specDepthNormal: 3
+    readonly property int specDepthSmall: 2
+    readonly property real specNeuConvex: dark ? 0.05 : 0.035
+    readonly property real specNeuInnerDarkAlpha: dark ? 0.9 : 0.6
+    readonly property real specNeuInnerDarkShade: dark ? -0.75 : -0.32
+    readonly property real specNeuInnerLightAlpha: dark ? 0.55 : 0.8
+    readonly property real specNeuInnerLightShade: dark ? 0.2 : 1.0
+    readonly property real specNeuPopupShade: 0.07
+    readonly property real specNeuRaisedBlur: 0.9
+    readonly property real specNeuShadowDarkAlpha: dark ? 1.0 : 1.0
+    readonly property real specNeuShadowDarkShade: dark ? -0.75 : -0.28
+    readonly property real specNeuShadowLightAlpha: dark ? 0.85 : 0.95
+    readonly property real specNeuShadowLightShade: dark ? 0.22 : 1.0
+    readonly property real specNeuSunkBlur: 1.1
+    readonly property real specNeuSunkOffset: 0.6
+    readonly property real specNeuWellShade: dark ? -0.16 : -0.05
+    // END style-spec
+
     // Gruvbox Dark until a scheme is applied.
     function pick(name, fallback) { return root.colors[name] ?? fallback; }
 
@@ -71,26 +103,28 @@ Singleton {
     }
     function wash(c, a) { return Qt.rgba(c.r, c.g, c.b, a); }
     readonly property bool dark: 0.299 * base.r + 0.587 * base.g + 0.114 * base.b < 0.5
-    readonly property color shadowDark: shade(base, dark ? -0.55 : -0.20)
-    readonly property color shadowLight: dark ? wash(shade(base, 0.12), 0.7) : Qt.rgba(1, 1, 1, 0.85)
-    readonly property color innerDark: wash(shade(base, dark ? -0.6 : -0.25), dark ? 0.75 : 0.5)
-    readonly property color innerLight: dark ? wash(shade(base, 0.12), 0.45) : Qt.rgba(1, 1, 1, 0.7)
-    readonly property color well: shade(base, dark ? -0.16 : -0.05)
+    readonly property color shadowDark: wash(shade(base, specNeuShadowDarkShade), specNeuShadowDarkAlpha)
+    readonly property color shadowLight: wash(shade(base, specNeuShadowLightShade), specNeuShadowLightAlpha)
+    readonly property color innerDark: wash(shade(base, specNeuInnerDarkShade), specNeuInnerDarkAlpha)
+    readonly property color innerLight: wash(shade(base, specNeuInnerLightShade), specNeuInnerLightAlpha)
+    readonly property color well: shade(base, specNeuWellShade)
+    // How far a small raised face curves toward the light.
+    readonly property real convex: specNeuConvex
     // How far a shape stands out: the bar and the menus, and the small
     // shapes on them.
-    readonly property int depth: 3
-    readonly property int depthSmall: 2
+    readonly property int depth: specDepthNormal
+    readonly property int depthSmall: specDepthSmall
     // How far a shadow reaches past its shape before it is under half a
     // level: room to leave around a shape, and half the space between two.
     function reach(d) { return Config.brutal ? d + 2 : d + Math.ceil(d * blurShare * 2); }
     // A raised shape's shadow blur, as a share of its depth: acrylic's
     // floating sheet has a softer, wider one.
-    readonly property real blurShare: Config.acrylic ? 1.6 : 0.9
+    readonly property real blurShare: Config.acrylic ? specAcrylicDropBlur : specNeuRaisedBlur
     // Neubrutalism's outline, and its hard shadow: near black on a light
     // background, close to the text color on a dark one, where a dark
     // shadow would not show.
-    readonly property color ink: dark ? mix(foreground, base, 0.85) : shade(foreground, -0.7)
-    readonly property int inkWidth: 2
+    readonly property color ink: dark ? mix(foreground, base, specBrutalInkMix) : shade(foreground, specBrutalInkShade)
+    readonly property int inkWidth: specBrutalInkWidth
 
     // Acrylic, as hyprcustard's own window draws it (crates/custard-gui/qml/
     // Theme.qml). A sheet is the bar's opacity in all, a little lighter than
@@ -100,12 +134,12 @@ Singleton {
     readonly property real frost: Config.opacity
     // The alpha that takes a coat over a sheet to `a` in all.
     function coat(a) { return Math.max(0, (a - frost) / (1 - Math.min(frost, 0.99))); }
-    readonly property color frostFace: wash(shade(base, dark ? 0.07 : 0.5), frost)
-    readonly property color frostWell: wash(shade(base, dark ? -0.45 : -0.12),
-                                            Math.max(0.12, coat(Math.min(0.95, frost + 0.05))))
-    readonly property color dropShadow: Qt.rgba(0, 0, 0, dark ? 0.55 : 0.22)
-    readonly property color rim: Qt.rgba(1, 1, 1, dark ? 0.11 : 0.6)
-    readonly property color innerShadow: Qt.rgba(0, 0, 0, dark ? 0.6 : 0.2)
+    readonly property color frostFace: wash(shade(base, specAcrylicFaceShade), frost)
+    readonly property color frostWell: wash(shade(base, specAcrylicWellShade),
+                                            coat(Math.min(0.95, frost + specAcrylicWellExtra)))
+    readonly property color dropShadow: Qt.rgba(0, 0, 0, specAcrylicDropAlpha)
+    readonly property color rim: Qt.rgba(1, 1, 1, specAcrylicRimAlpha)
+    readonly property color innerShadow: Qt.rgba(0, 0, 0, specAcrylicInnerAlpha)
     // A popup's face: a tooltip's or a tray menu's. Frosted when Hyprland
     // blurs the bar's popups; the Bar page offers the rule that does.
     readonly property color popupFace: Config.acrylic ? frostFace : background

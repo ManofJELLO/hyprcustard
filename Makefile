@@ -10,7 +10,7 @@ QMLLINT ?= qmllint
 QML_FILES := $(shell find crates/custard-gui/qml -name '*.qml')
 
 .PHONY: all build release test check install uninstall clean shots aur-bin icons shaders local-pkg \
-	upstream-check bump style style-gallery style-test
+	upstream-check bump style style-gallery style-test style-spec
 
 all: release
 
@@ -27,7 +27,7 @@ release: style
 STYLE_DIR := target/qtstyle
 STYLE_SO := $(STYLE_DIR)/styles/libcustard-style.so
 STYLE_SRC := qtstyle/plugin.cpp qtstyle/style.cpp qtstyle/neu.cpp
-STYLE_HDR := qtstyle/style.h qtstyle/neu.h qtstyle/custard.json
+STYLE_HDR := qtstyle/style.h qtstyle/neu.h qtstyle/spec.h qtstyle/custard.json
 CXX ?= g++
 MOC ?= $(shell pkg-config --variable=libexecdir Qt6Core)/moc
 QT_WIDGETS_FLAGS = $(shell pkg-config --cflags Qt6Widgets)
@@ -141,9 +141,16 @@ bump: upstream-check
 # changing the .frag.
 SHADERS := crates/custard-gui/shaders
 QSB ?= /usr/lib/qt6/bin/qsb
+# One shape shader: the window's, which the bar ships too (a test holds the
+# two .qsb files the same).
 shaders:
 	$(QSB) --glsl "100 es,120,150" --hlsl 50 --msl 12 -o $(SHADERS)/neu.frag.qsb $(SHADERS)/neu.frag
-	$(QSB) --glsl "100 es,120,150" --hlsl 50 --msl 12 -o crates/custard-core/bar/neu.frag.qsb crates/custard-core/bar/neu.frag
+	cp $(SHADERS)/neu.frag.qsb crates/custard-core/bar/neu.frag.qsb
+
+# Write style/spec.toml's numbers into the window's and the bar's Theme.qml
+# and qtstyle/spec.h. A test fails while they differ from the spec.
+style-spec:
+	CUSTARD_SPEC_WRITE=1 $(CARGO) test -q -p custard-core --lib style_spec
 
 # A pacman package of what is committed here, for using hyprcustard as a
 # user would between releases: see packaging/local/PKGBUILD. Built from a
