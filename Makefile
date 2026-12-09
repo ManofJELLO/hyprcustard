@@ -43,19 +43,26 @@ $(STYLE_SO): $(STYLE_SRC) $(STYLE_HDR)
 		$(STYLE_SRC) $(STYLE_DIR)/moc_style.cpp $(LDFLAGS) $(QT_WIDGETS_LIBS) -o $@
 
 # A sheet of every widget the style draws, in every state, as a PNG:
-# target/qtstyle/gallery.png (and gallery-light.png, on a light palette).
-# Offscreen; nothing is put on screen. GALLERY_PALETTE picks the palette
-# file for the first, which is otherwise yours from qt6ct.
+# target/qtstyle/gallery.png (and gallery-light.png, on a light palette),
+# and the same two in Frosted acrylic (gallery-acrylic*.png), whose clear
+# parts are left clear: lay them over a picture to judge them. Offscreen;
+# nothing is put on screen. GALLERY_PALETTE picks the palette file for the
+# dark ones, which is otherwise yours from qt6ct. Your custard.conf is not
+# read: each sheet names its own.
 GALLERY_PALETTE ?=
-style-gallery: $(STYLE_SO) qtstyle/gallery.cpp qtstyle/gallery-light.conf
+GALLERY_ENV = env -u QT_QPA_PLATFORMTHEME -u QT_STYLE_OVERRIDE QT_QPA_PLATFORM=offscreen \
+	QT_PLUGIN_PATH=$(CURDIR)/$(STYLE_DIR)
+GALLERY_DARK = $(if $(GALLERY_PALETTE),CUSTARD_QT_PALETTE=$(GALLERY_PALETTE))
+GALLERY_LIGHT = CUSTARD_QT_PALETTE=$(CURDIR)/qtstyle/gallery-light.conf
+GALLERY_SOLID = CUSTARD_STYLE_CONF=$(CURDIR)/$(STYLE_DIR)/no-such.conf
+GALLERY_ACRYLIC = CUSTARD_STYLE_CONF=$(CURDIR)/qtstyle/gallery-acrylic.conf
+style-gallery: $(STYLE_SO) qtstyle/gallery.cpp qtstyle/gallery-light.conf qtstyle/gallery-acrylic.conf
 	$(CXX) $(STYLE_CXXFLAGS) -std=c++17 -fPIC $(QT_WIDGETS_FLAGS) qtstyle/gallery.cpp \
 		$(QT_WIDGETS_LIBS) -o $(STYLE_DIR)/gallery
-	env -u QT_QPA_PLATFORMTHEME -u QT_STYLE_OVERRIDE QT_QPA_PLATFORM=offscreen \
-		QT_PLUGIN_PATH=$(CURDIR)/$(STYLE_DIR) $(if $(GALLERY_PALETTE),CUSTARD_QT_PALETTE=$(GALLERY_PALETTE)) \
-		$(STYLE_DIR)/gallery $(STYLE_DIR)/gallery.png
-	env -u QT_QPA_PLATFORMTHEME -u QT_STYLE_OVERRIDE QT_QPA_PLATFORM=offscreen \
-		QT_PLUGIN_PATH=$(CURDIR)/$(STYLE_DIR) CUSTARD_QT_PALETTE=$(CURDIR)/qtstyle/gallery-light.conf \
-		$(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-light.png
+	$(GALLERY_ENV) $(GALLERY_SOLID) $(GALLERY_DARK) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery.png
+	$(GALLERY_ENV) $(GALLERY_SOLID) $(GALLERY_LIGHT) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-light.png
+	$(GALLERY_ENV) $(GALLERY_ACRYLIC) $(GALLERY_DARK) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-acrylic.png
+	$(GALLERY_ENV) $(GALLERY_ACRYLIC) $(GALLERY_LIGHT) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-acrylic-light.png
 
 # Checks the style against the no-motion rule: a pointer passing over an
 # open list or menu never scrolls it. Offscreen.

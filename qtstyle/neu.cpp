@@ -64,6 +64,28 @@ Colors Colors::from(const QPalette& pal)
     c.shadowLight = c.dark ? wash(shade(c.bg, 0.22), 0.85) : QColor::fromRgbF(1, 1, 1, 0.95f);
     c.innerDark = wash(shade(c.bg, c.dark ? -0.75 : -0.32), c.dark ? 0.9 : 0.6);
     c.innerLight = c.dark ? wash(shade(c.bg, 0.2), 0.55) : QColor::fromRgbF(1, 1, 1, 0.8f);
+    c.face = c.bg;
+
+    // Frosted acrylic, as the app's Theme.qml has it. The window's tint is
+    // the card opacity times 0.72 on a dark scheme and 0.9 on a light one,
+    // where dark text needs more behind it; the card opacity is read back
+    // from it.
+    const qreal tint = pal.color(QPalette::Window).alphaF();
+    if (tint < 1) {
+        c.frosted = true;
+        c.frost = std::clamp(tint / (c.dark ? 0.72 : 0.9), 0.3, 0.95);
+        // The alpha that takes a coat over the window's tint to `a` in all.
+        const auto coat = [tint](qreal a) { return std::max<qreal>(0, (a - tint) / (1 - tint)); };
+        const qreal sunk = coat(std::min(0.95, c.frost + 0.05));
+        c.face = wash(shade(c.bg, c.dark ? 0.07 : 0.5), coat(c.frost));
+        c.well = wash(shade(c.bg, c.dark ? -0.45 : -0.12), sunk);
+        QColor base = c.base;
+        base.setAlpha(255);
+        c.base = wash(base, sunk);
+        c.drop = QColor::fromRgbF(0, 0, 0, c.dark ? 0.55f : 0.22f);
+        c.rim = QColor::fromRgbF(1, 1, 1, c.dark ? 0.11f : 0.6f);
+        c.inner = QColor::fromRgbF(0, 0, 0, c.dark ? 0.6f : 0.2f);
+    }
     return c;
 }
 
@@ -71,11 +93,12 @@ Neu Neu::raised(const Colors& c, qreal depth)
 {
     Neu n;
     n.depth = depth;
-    n.fill = c.bg;
-    n.dark = c.shadowDark;
-    n.light = c.shadowLight;
+    n.fill = c.face;
+    n.dark = c.frosted ? c.drop : c.shadowDark;
+    n.light = c.frosted ? c.rim : c.shadowLight;
     n.ground = c.bg;
-    n.convex = c.dark ? 0.05 : 0.035;
+    n.convex = c.frosted ? 0 : (c.dark ? 0.05 : 0.035);
+    n.glass = c.frosted;
     return n;
 }
 
@@ -85,9 +108,10 @@ Neu Neu::pressed(const Colors& c, qreal depth, const QColor& fill)
     n.sunk = true;
     n.depth = depth;
     n.fill = fill;
-    n.dark = c.innerDark;
-    n.light = c.innerLight;
+    n.dark = c.frosted ? c.inner : c.innerDark;
+    n.light = c.frosted ? c.rim : c.innerLight;
     n.ground = c.bg;
+    n.glass = c.frosted;
     return n;
 }
 
@@ -101,6 +125,8 @@ namespace {
 // pressed one's, as Raised.qml has it.
 constexpr qreal kRaisedBlur = 0.9;
 constexpr qreal kSunkBlur = 1.1;
+// A floating card's, which reaches no further: 0.8 + 2 x 1.0 = 1 + 2 x 0.9.
+constexpr qreal kFloatBlur = 1.0;
 
 } // namespace
 
@@ -181,8 +207,14 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
     // A pressed-in shape never shades more than a quarter of its own height,
     // so a thin track does not go entirely dark.
     const float depth = n.sunk ? std::min(float(n.depth), std::min(w, h) / 4) : float(n.depth);
-    const float o = n.sunk ? depth * 0.6f : depth;
-    const float blur = std::max(1.0f, depth * float(n.sunk ? kSunkBlur : kRaisedBlur));
+    // A floating card's shadow falls straight down, softer and a little
+    // shorter, so it reaches no further than the neumorphic pair: the room
+    // left for shadows is the same in both looks.
+    const bool floating = n.glass && !n.sunk;
+    const float o = n.sunk ? depth * 0.6f : depth * (floating ? 0.8f : 1.0f);
+    const float blur = std::max(1.0f, depth * float(n.sunk ? kSunkBlur : (floating ? kFloatBlur : kRaisedBlur)));
+    // Pressed in, frosted: lit from straight above.
+    const float ox = n.glass ? 0.0f : o;
     const float k = 1.0f / (blur * 1.41421356f);
     const auto soft = [k](float d) { return 0.5f - 0.5f * erf_(d * k); };
 
@@ -221,7 +253,15 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
                 c = fill;
             } else {
                 const float cover = std::clamp(0.5f - d * fdpr, 0.0f, 1.0f);
-                if (!n.sunk) {
+                if (floating) {
+                    // One shadow, cast straight down, outside the face
+                    // only; and a rim of light a pixel and a half wide
+                    // just inside the edge, brightest along the top.
+                    const Px drop = scale(dark, soft(box(px, py - o, hx, hy, r)));
+                    const float band = std::clamp(d * fdpr + 1.5f, 0.0f, 1.0f) * cover;
+                    const float top = 0.3f + 0.7f * std::clamp(0.5f - 0.5f * py / std::max(hy, 1.0f), 0.0f, 1.0f);
+                    c = over(scale(light, band * top), over(scale(face, cover), scale(drop, 1 - cover)));
+                } else if (!n.sunk) {
                     // Lit at the top left: the dark shadow falls to the
                     // bottom right, the light one to the top left.
                     const Px shadows = over(scale(light, soft(box(px + o, py + o, hx, hy, r))),
@@ -232,8 +272,8 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
                 } else {
                     // The rim stands over the floor: its top and left edges
                     // shade it, and light comes back off its bottom and right.
-                    const float shadeAmt = 1 - soft(box(px - o, py - o, hx, hy, r));
-                    const float glint = 1 - soft(box(px + o, py + o, hx, hy, r));
+                    const float shadeAmt = 1 - soft(box(px - ox, py - o, hx, hy, r));
+                    const float glint = 1 - soft(box(px + ox, py + o, hx, hy, r));
                     c = scale(over(scale(light, glint), over(scale(dark, shadeAmt), fill)), cover);
                 }
                 if (c.a <= 0) {
@@ -271,8 +311,8 @@ void draw(QPainter* p, const QRect& face, const Neu& n)
         return;
     const int room = n.sunk ? 0 : reach(n.depth);
     const qreal dpr = p->device() ? p->device()->devicePixelRatio() : 1.0;
-    const QString key = QString::asprintf("custard-neu:%dx%d:%.2f:%.2f:%d:%08x:%08x:%08x:%08x:%.3f:%.2f:%.3f",
-                                          face.width(), face.height(), n.radius, n.depth, int(n.sunk),
+    const QString key = QString::asprintf("custard-neu:%dx%d:%.2f:%.2f:%d:%d:%08x:%08x:%08x:%08x:%.3f:%.2f:%.3f",
+                                          face.width(), face.height(), n.radius, n.depth, int(n.sunk), int(n.glass),
                                           n.fill.rgba(), n.dark.rgba(), n.light.rgba(), n.ground.rgba(),
                                           dpr, n.strength, n.convex);
     QPixmap pix;

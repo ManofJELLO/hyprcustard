@@ -47,8 +47,10 @@ public:
     QPalette standardPalette() const override;
     using QProxyStyle::polish;
     void polish(QPalette& palette) override;
+    void polish(QApplication* app) override;
     void polish(QWidget* w) override;
     using QProxyStyle::unpolish;
+    void unpolish(QApplication* app) override;
     void unpolish(QWidget* w) override;
 
 protected:

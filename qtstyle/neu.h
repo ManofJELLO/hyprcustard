@@ -15,6 +15,14 @@ namespace custard {
 // app's Theme.qml works its own out, so the two look alike.
 struct Colors {
     bool dark = true;
+    // Frosted acrylic: the window is see-through and its palette's Window
+    // color carries the tint as its alpha (Style::polish). Then shapes are
+    // frosted panels that float, as the app draws them in that style.
+    bool frosted = false;
+    // A frosted card's opacity in all, window tint included.
+    qreal frost = 0.7;
+    // A raised face: the window color, or a frosted panel.
+    QColor face;
     QColor bg; // QPalette::Window
     QColor fg; // QPalette::WindowText
     QColor base; // QPalette::Base: what text is entered on
@@ -26,6 +34,11 @@ struct Colors {
     QColor shadowLight;
     QColor innerDark;
     QColor innerLight;
+    // Frosted only: a floating card's shadow, cast straight down, its lit
+    // rim, and the shadow inside a pressed-in panel's top edge.
+    QColor drop;
+    QColor rim;
+    QColor inner;
 
     static Colors from(const QPalette& palette);
 };
@@ -54,6 +67,10 @@ struct Neu {
     // A raised face's curve: how far toward white its top left corner and
     // toward black its bottom right one go. 0 is a flat face.
     qreal convex = 0;
+    // Frosted acrylic: lit from straight above. Raised, one shadow falls
+    // down, outside the face only, with a lit rim just inside its edge;
+    // pressed in, the shade is along the top only.
+    bool glass = false;
 
     // Raised, in the window's colors.
     static Neu raised(const Colors& c, qreal depth);

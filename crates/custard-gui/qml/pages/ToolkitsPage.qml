@@ -14,6 +14,7 @@ Item {
     readonly property var gtk: page.view.gtk || ({ themes: [], pins: [] })
     readonly property var qt: page.view.qt || ({ themes: [], styles: [] })
     readonly property var custard: page.view.custard || ({ swatches: [] })
+    readonly property var custardLook: page.custard.look || ({ look: "neumorphic", opacity: 70, skip: [] })
 
     // The theme on show in each preview: picked by a click, the one in use
     // until then.
@@ -234,7 +235,7 @@ Item {
                 Layout.fillWidth: true
                 visible: page.found.custard === true
                 title: "Qt apps: Custard"
-                subtitle: "hyprcustard's own Qt style: raised and pressed-in shapes like this app's, "
+                subtitle: "hyprcustard's own Qt style, in this app's Neumorphic or Frosted acrylic look, "
                           + "drawn in your color scheme. Made the style in qt6ct. Qt 6 apps only; "
                           + "Qt apps that are open keep their look until they restart."
 
@@ -269,6 +270,58 @@ Item {
                         return ["In your color scheme, from " + page.custard.palette + "."]
                     }
                     onUse: App.run("toolkits.useCustard")
+                }
+
+                FieldRow {
+                    width: parent.width
+                    label: "Look"
+                    hint: "Neumorphic raises and presses shapes out of the window. Frosted acrylic makes "
+                          + "Qt windows see-through, blurred by Hyprland, with frosted cards floating over "
+                          + "them, as this app's own Frosted acrylic style. Qt apps take a change when they "
+                          + "next start."
+
+                    Dropdown {
+                        // In the order of toolkit_themes::CUSTARD_LOOKS.
+                        readonly property var looks: ["neumorphic", "acrylic"]
+                        width: parent.width
+                        model: ["Neumorphic", "Frosted acrylic"]
+                        currentIndex: Math.max(0, looks.indexOf(page.custardLook.look || "neumorphic"))
+                        onActivated: function (index) {
+                            App.run("toolkits.custardLook", { look: looks[index] })
+                        }
+                    }
+                }
+
+                LabeledSlider {
+                    width: parent.width
+                    visible: page.custardLook.look === "acrylic"
+                    label: "Card opacity (%): lower shows more of the desktop"
+                    from: 30
+                    to: 95
+                    stepSize: 1
+                    integer: true
+                    value: page.custardLook.opacity || 70
+                    markValue: 70
+                    onSettled: function (v) { App.run("toolkits.custardLook", { opacity: Math.round(v) }) }
+                }
+
+                FieldRow {
+                    width: parent.width
+                    visible: page.custardLook.look === "acrylic"
+                    label: "Keep solid"
+                    hint: "Apps that stay opaque, by app or program name, separated by commas. Video "
+                          + "players and painting apps (VLC, SMPlayer, OBS, Krita, Kdenlive, Shotcut) "
+                          + "already do. Needs Hyprland's blur on; apps running through XWayland stay solid."
+
+                    LineEdit {
+                        width: parent.width
+                        text: (page.custardLook.skip || []).join(", ")
+                        placeholderText: "for example: octopi, qbittorrent"
+                        onCommit: function (value) {
+                            if (value !== (page.custardLook.skip || []).join(", "))
+                                App.run("toolkits.custardLook", { skip: value })
+                        }
+                    }
                 }
 
                 LabeledSlider {

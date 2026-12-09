@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QMdiArea>
+#include <QPaintEvent>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -148,7 +149,7 @@ void button(QPainter* p, const QStyleOption* o, const QRect& r, bool sunk, bool 
         // app draws without its shader.
         p->setRenderHint(QPainter::Antialiasing);
         p->setPen(wash(c.fg, 0.10));
-        p->setBrush(c.bg);
+        p->setBrush(c.face);
         const qreal rad = radiusFor(f.rect);
         p->drawRoundedRect(QRectF(f.rect).adjusted(0.5, 0.5, -0.5, -0.5), rad, rad);
         p->restore();
@@ -366,6 +367,173 @@ void popupRing(QPainter* p, const QWidget* w, const QRect& r, const QColor& edge
 QColor popupFace(const Colors& c)
 {
     return c.dark ? shade(c.bg, 0.07) : c.bg;
+}
+
+// --- frosted acrylic -------------------------------------------------------
+//
+// [Style] look=acrylic in custard.conf: where windows are composited, an
+// app's windows are see-through, Hyprland blurs the desktop behind them, and
+// their cards float over it, as in the app's own Frosted acrylic. The
+// window's tint is its palette's Window color at an alpha under 1, which
+// Colors::from reads the look back from. Read once, as the app starts: a
+// window's alpha channel is fixed when it is made, so an open app keeps its
+// look until it restarts.
+
+// A window made see-through here; and the alpha flag's previous partner,
+// for a window that turns out to be a child after all.
+const char* const kAcrylic = "custard-acrylic";
+const char* const kHadNoBackground = "custard-had-no-background";
+// A child whose own fill was turned off, so the window's tint shows.
+const char* const kFillOff = "custard-fill-off";
+
+// Apps that draw video or a canvas edge to edge, where a see-through window
+// would show the desktop through what they draw. [Acrylic] skip adds more,
+// by app or program name.
+const QStringList kKeepSolid = { QStringLiteral("vlc"), QStringLiteral("smplayer"), QStringLiteral("mpc-qt"),
+                                 QStringLiteral("obs"), QStringLiteral("krita"), QStringLiteral("kdenlive"),
+                                 QStringLiteral("shotcut") };
+
+struct Acrylic {
+    bool on = false;
+    qreal frost = 0.7; // a card's opacity in all, as the app's slider sets it
+};
+
+const Acrylic& acrylic()
+{
+    static const Acrylic a = [] {
+        Acrylic a;
+        if (!translucentPopups())
+            return a;
+        const QSettings s(styleConf(), QSettings::IniFormat);
+        if (s.value(QStringLiteral("Style/look")).toString().compare(QLatin1String("acrylic"), Qt::CaseInsensitive) != 0)
+            return a;
+        bool ok = false;
+        const int percent = s.value(QStringLiteral("Acrylic/opacity")).toInt(&ok);
+        if (ok)
+            a.frost = std::clamp(percent, 30, 95) / 100.0;
+        // "a, b" reads as a list.
+        const QStringList skip = kKeepSolid + s.value(QStringLiteral("Acrylic/skip")).toStringList();
+        const QString app = QCoreApplication::applicationName().toLower();
+        const QString exe = QFileInfo(QCoreApplication::applicationFilePath()).fileName().toLower();
+        for (const QString& name : skip) {
+            const QString n = name.trimmed().toLower();
+            if (!n.isEmpty() && (n == app || n == exe))
+                return a;
+        }
+        a.on = true;
+        return a;
+    }();
+    return a;
+}
+
+// A window of the kind that turns see-through: a main window, a dialog or
+// a tool window, not yet made. Popups have their own way (popupKind).
+bool frostable(const QWidget* w)
+{
+    if (!w->isWindow() || popupKind(w) || w->testAttribute(Qt::WA_WState_Created)
+        || w->testAttribute(Qt::WA_TranslucentBackground) || w->property(kAcrylic).isValid())
+        return false;
+    switch (w->windowType()) {
+    case Qt::Window:
+    case Qt::Dialog:
+    case Qt::Sheet:
+    case Qt::Drawer:
+    case Qt::Tool:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Qt makes a window's native surface before the style polishes it, and its
+// alpha channel cannot be added after. So this watches the whole app for
+// what happens to nearly every window before it is shown, a child being
+// added or its title being set, and flags it see-through then.
+class Early : public QObject {
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject* o, QEvent* e) override
+    {
+        const QEvent::Type t = e->type();
+        if ((t != QEvent::ChildAdded && t != QEvent::WindowTitleChange && t != QEvent::ParentChange)
+            || !o->isWidgetType())
+            return false;
+        auto* w = static_cast<QWidget*>(o);
+        if (t == QEvent::ParentChange) {
+            // Flagged while it had no parent, and made a child after all.
+            if (!w->isWindow() && w->property(kAcrylic).toBool()) {
+                w->setAttribute(Qt::WA_TranslucentBackground, false);
+                w->setAttribute(Qt::WA_NoSystemBackground, w->property(kHadNoBackground).toBool());
+                w->setProperty(kAcrylic, QVariant());
+                w->setProperty(kHadNoBackground, QVariant());
+            }
+            return false;
+        }
+        if (frostable(w)) {
+            w->setProperty(kHadNoBackground, w->testAttribute(Qt::WA_NoSystemBackground));
+            w->setProperty(kAcrylic, true);
+            w->setAttribute(Qt::WA_TranslucentBackground);
+        }
+        return false;
+    }
+};
+
+Early* early()
+{
+    static Early* e = new Early;
+    return e;
+}
+
+// Whether `w` is a window made see-through here, and made so in time.
+bool frosted(const QWidget* w)
+{
+    return w && w->isWindow() && w->property(kAcrylic).toBool() && w->testAttribute(Qt::WA_TranslucentBackground);
+}
+
+// `pal` with its Window color at the tint's alpha, taken from `from`.
+QPalette frostedPalette(QPalette pal, const QPalette& from)
+{
+    for (const auto g : { QPalette::Active, QPalette::Inactive, QPalette::Disabled }) {
+        QColor c = from.color(g, QPalette::Window);
+        c.setAlpha(255);
+        const qreal tint = acrylic().frost * (luma(c) < 0.5 ? 0.72 : 0.9);
+        c.setAlphaF(float(tint));
+        pal.setColor(g, QPalette::Window, c);
+    }
+    return pal;
+}
+
+// A see-through window's palette. From the app's palette when that
+// changes; at first from the window's own, which keeps a color the app
+// gave it.
+void frostPalette(QWidget* w, bool fromApp)
+{
+    const QPalette pal = w->palette();
+    w->setPalette(frostedPalette(pal, fromApp ? QApplication::palette(w) : pal));
+}
+
+// Inside a see-through window, a widget that fills itself with the window's
+// color would lay a second coat of tint, and a list or text area with the
+// Base color an opaque slab: their fills go, so the tint and the well their
+// frame draws show. Not where the app gave the widget a color of its own.
+void clearFill(QWidget* w)
+{
+    if (!w->autoFillBackground() || w->property(kFillOff).isValid() || w->isWindow())
+        return;
+    const QPalette::ColorRole role = w->backgroundRole();
+    const QWidget* top = w->window();
+    QColor mine = w->palette().color(role), theirs = top->palette().color(role);
+    mine.setAlpha(255);
+    theirs.setAlpha(255);
+    if (mine != theirs)
+        return;
+    const auto* area = w->parentWidget() ? qobject_cast<QAbstractScrollArea*>(w->parentWidget()) : nullptr;
+    const bool view = area && area->viewport() == w;
+    if (role != QPalette::Window && !(view && role == QPalette::Base))
+        return;
+    w->setProperty(kFillOff, true);
+    w->setAutoFillBackground(false);
 }
 
 // Group box titles are in the weight of the app's card titles.
@@ -616,6 +784,19 @@ QAbstractScrollArea* framelessView(QWidget* w)
 
 } // namespace
 
+void Style::polish(QApplication* app)
+{
+    QProxyStyle::polish(app);
+    if (acrylic().on)
+        app->installEventFilter(early());
+}
+
+void Style::unpolish(QApplication* app)
+{
+    app->removeEventFilter(early());
+    QProxyStyle::unpolish(app);
+}
+
 void Style::polish(QWidget* w)
 {
     QProxyStyle::polish(w);
@@ -646,9 +827,12 @@ void Style::polish(QWidget* w)
             }
         }
     }
-    // The space behind windows in a window: a well, not Qt's darkest gray.
-    if (auto* mdi = qobject_cast<QMdiArea*>(w); mdi && mdi->background() == mdi->palette().brush(QPalette::Dark))
-        mdi->setBackground(Colors::from(mdi->palette()).well);
+    // The space behind windows in a window: a well, not Qt's darkest gray;
+    // in a see-through window, a frosted one.
+    if (auto* mdi = qobject_cast<QMdiArea*>(w); mdi && mdi->background() == mdi->palette().brush(QPalette::Dark)) {
+        const QPalette pal = mdi->palette();
+        mdi->setBackground(Colors::from(frosted(mdi->window()) ? frostedPalette(pal, pal) : pal).well);
+    }
 
     if (translucentPopups() && popupKind(w) && !w->testAttribute(Qt::WA_WState_Created)) {
         // Before the window is made: its format is fixed then.
@@ -675,6 +859,18 @@ void Style::polish(QWidget* w)
             port->installEventFilter(this);
         }
     }
+    if (frosted(w)) {
+        // Its tint, painted under everything else (eventFilter), and the
+        // fills of what is in it already.
+        frostPalette(w, false);
+        w->installEventFilter(this);
+        const auto kids = w->findChildren<QWidget*>();
+        for (QWidget* kid : kids)
+            if (frosted(kid->window()))
+                clearFill(kid);
+    } else if (!w->isWindow() && frosted(w->window())) {
+        clearFill(w);
+    }
     if (auto* v = qobject_cast<QAbstractItemView*>(w); v && comboList(v)) {
         // See eventFilter. Installed after the combo box's own filter, so
         // it runs first.
@@ -694,6 +890,20 @@ void Style::polish(QWidget* w)
 
 void Style::unpolish(QWidget* w)
 {
+    if (frosted(w)) {
+        w->removeEventFilter(this);
+        QPalette pal = w->palette();
+        for (const auto g : { QPalette::Active, QPalette::Inactive, QPalette::Disabled }) {
+            QColor c = pal.color(g, QPalette::Window);
+            c.setAlpha(255);
+            pal.setColor(g, QPalette::Window, c);
+        }
+        w->setPalette(pal);
+    }
+    if (w->property(kFillOff).isValid()) {
+        w->setProperty(kFillOff, QVariant());
+        w->setAutoFillBackground(true);
+    }
     if (seeThrough(w)) {
         w->setProperty(kSeeThrough, QVariant());
         if (auto* f = qobject_cast<QFrame*>(w))
@@ -730,6 +940,20 @@ void Style::unpolish(QWidget* w)
 // still scroll to the row they move to.
 bool Style::eventFilter(QObject* o, QEvent* e)
 {
+    if (auto* top = qobject_cast<QWidget*>(o); frosted(top)) {
+        if (e->type() == QEvent::Paint) {
+            // A see-through window's tint, under what it and its children
+            // draw: Qt leaves such a window's background clear.
+            QPainter p(top);
+            p.setCompositionMode(QPainter::CompositionMode_Source);
+            const QColor tint = top->palette().color(QPalette::Window);
+            for (const QRect& r : static_cast<QPaintEvent*>(e)->region())
+                p.fillRect(r, tint);
+        } else if (e->type() == QEvent::ApplicationPaletteChange) {
+            frostPalette(top, true);
+        }
+        return QProxyStyle::eventFilter(o, e);
+    }
     if (e->type() == QEvent::Paint) {
         // A frameless view's well (framelessView), under what it draws.
         auto* port = qobject_cast<QWidget*>(o);
@@ -1019,10 +1243,10 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         const Colors c = Colors::from(opt->palette);
         const int fw = pixelMetric(PM_MdiSubWindowFrameWidth, opt, w);
         const QRect r = opt->rect;
-        p->fillRect(QRect(r.left(), r.top(), fw, r.height()), c.bg);
-        p->fillRect(QRect(r.right() + 1 - fw, r.top(), fw, r.height()), c.bg);
-        p->fillRect(QRect(r.left(), r.top(), r.width(), fw), c.bg);
-        p->fillRect(QRect(r.left(), r.bottom() + 1 - fw, r.width(), fw), c.bg);
+        p->fillRect(QRect(r.left(), r.top(), fw, r.height()), c.face);
+        p->fillRect(QRect(r.right() + 1 - fw, r.top(), fw, r.height()), c.face);
+        p->fillRect(QRect(r.left(), r.top(), r.width(), fw), c.face);
+        p->fillRect(QRect(r.left(), r.bottom() + 1 - fw, r.width(), fw), c.face);
         ring(p, r, 0, wash(c.fg, on(opt, State_Active) ? 0.18 : 0.10));
         return;
     }
@@ -1814,7 +2038,7 @@ void Style::drawComplexControl(ComplexControl cc, const QStyleOptionComplex* opt
             const bool active = tb->titleBarState & State_Active;
             const auto flags = tb->titleBarFlags;
             const auto state = tb->titleBarState;
-            p->fillRect(r, c.bg);
+            p->fillRect(r, c.face);
             p->fillRect(QRect(r.left(), r.bottom(), r.width(), 1), wash(c.fg, 0.10));
 
             if (tb->subControls & SC_TitleBarLabel) {

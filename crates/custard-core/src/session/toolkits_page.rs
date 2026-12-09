@@ -185,6 +185,20 @@ impl Session {
                     "Saved. Qt apps using Custard draw their next menu or tooltip with it".into(),
                 ))
             }
+            "toolkits.custardLook" => {
+                let mut look = tt::custard_look(&home);
+                if let Some(v) = payload.get("look").and_then(Value::as_str) {
+                    look.look = v.to_string();
+                }
+                if let Some(v) = payload.get("opacity").and_then(Value::as_f64) {
+                    look.opacity = v.round().clamp(0.0, 100.0) as u8;
+                }
+                if let Some(v) = payload.get("skip").and_then(Value::as_str) {
+                    look.skip = tt::app_names(v);
+                }
+                tt::set_custard_look(&home, &look, keep)?;
+                Ok(Some("Saved. Qt apps using Custard take it when they next start".into()))
+            }
             "toolkits.takePins" => {
                 let files = self.take_out_pins(&["gtk-theme"])?;
                 if files.is_empty() {
@@ -335,6 +349,7 @@ impl Session {
                     == Some(toolkits::qt_palette_file(&paths::apps_config_home()).as_path()),
                 "swatches": scan.custard_palette.as_deref().map(tt::palette_swatches).unwrap_or_default(),
                 "popupOpacity": tt::custard_popup_opacity(&paths::apps_config_home()),
+                "look": tt::custard_look(&paths::apps_config_home()),
             },
         })
     }

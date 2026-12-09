@@ -442,6 +442,85 @@ pub fn set_custard_popup_opacity(config_home: &Path, percent: u8, keep: usize) -
     paths::write_atomic(&path, &ini_set(&text, "Popups", &[("opacity", &value)]))
 }
 
+/// Custard's two looks: raised and pressed-in shapes on the window, or the
+/// window see-through and blurred by Hyprland with cards floating over it,
+/// as the app's own Neumorphic and Frosted acrylic styles.
+pub const CUSTARD_LOOKS: [&str; 2] = ["neumorphic", "acrylic"];
+
+/// A frosted card's opacity, in percent: the default and the range, as the
+/// app's own slider has them.
+pub const CUSTARD_ACRYLIC_OPACITY: u8 = 70;
+/// The least and most a frosted card's opacity can be, in percent.
+pub const CUSTARD_ACRYLIC_OPACITIES: (u8, u8) = (30, 95);
+
+/// Custard's look, from custard.conf: `[Style] look`, and for acrylic
+/// `[Acrylic] opacity` and `skip`, the apps to leave solid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CustardLook {
+    /// One of [`CUSTARD_LOOKS`].
+    pub look: String,
+    /// A frosted card's opacity, in percent.
+    pub opacity: u8,
+    /// Apps left solid in acrylic, by app or program name, lowercase.
+    pub skip: Vec<String>,
+}
+
+/// Read Custard's look; neumorphic and the defaults where unset.
+pub fn custard_look(config_home: &Path) -> CustardLook {
+    let text = std::fs::read_to_string(custard_conf(config_home)).unwrap_or_default();
+    let look = ini_get(&text, "Style", "look")
+        .map(|v| v.trim().to_ascii_lowercase())
+        .filter(|v| CUSTARD_LOOKS.contains(&v.as_str()))
+        .unwrap_or_else(|| CUSTARD_LOOKS[0].to_string());
+    let (lo, hi) = CUSTARD_ACRYLIC_OPACITIES;
+    let opacity = ini_get(&text, "Acrylic", "opacity")
+        .and_then(|v| v.trim().parse::<u8>().ok())
+        .map_or(CUSTARD_ACRYLIC_OPACITY, |v| v.clamp(lo, hi));
+    let skip = ini_get(&text, "Acrylic", "skip").map(|v| app_names(&v)).unwrap_or_default();
+    CustardLook { look, opacity, skip }
+}
+
+/// App or program names from what someone typed: split on commas,
+/// semicolons and spaces, lowercased, with anything that cannot be part of a name left out,
+/// so the list reads back the same way in Qt's settings format.
+pub fn app_names(text: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for part in text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()) {
+        let name: String = part
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if !name.is_empty() && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// Set Custard's look. Qt apps take it when they next start: a window's
+/// see-through-ness is fixed when it is made.
+pub fn set_custard_look(config_home: &Path, look: &CustardLook, keep: usize) -> Result<()> {
+    if !CUSTARD_LOOKS.contains(&look.look.as_str()) {
+        return Err(Error::other(format!("Custard has no look called {:?}", look.look)));
+    }
+    let path = custard_conf(config_home);
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let (lo, hi) = CUSTARD_ACRYLIC_OPACITIES;
+    let opacity = look.opacity.clamp(lo, hi).to_string();
+    let skip = look.skip.join(", ");
+    let mut out = ini_set(&text, "Style", &[("look", &look.look)]);
+    out = ini_set(&out, "Acrylic", &[("opacity", &opacity), ("skip", &skip)]);
+    if out == text {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
+    }
+    paths::backup(&path, keep)?;
+    paths::write_atomic(&path, &out)
+}
+
 /// Make Custard the style in qt6ct, if qt6ct is set up and has another.
 /// Returns the qt6ct config when it changed.
 pub fn use_custard(config_home: &Path, keep: usize) -> Result<Vec<String>> {
@@ -595,6 +674,10 @@ impl PreviewJob {
         let palette = custard_palette(config_home);
         let mut h = std::collections::hash_map::DefaultHasher::new();
         ("custard", &font, &palette).hash(&mut h);
+        // The style reads its look itself: frosted, the sample is drawn
+        // see-through, and the card shows behind it.
+        let look = custard_look(config_home);
+        (&look.look, look.opacity).hash(&mut h);
         // A new build of the style draws a new preview.
         let plugins: Vec<PathBuf> =
             qt6_plugin_dirs().iter().map(|d| d.join("styles/libcustard-style.so")).collect();
@@ -1037,6 +1120,36 @@ style=kvantum
         let by_env = QtNow { style_override: Some("custard".into()), ..now.clone() };
         assert!(by_env.uses_custard(), "the key is case-insensitive, as Qt's is");
         assert!(!QtNow { platform: None, ..now }.uses_custard(), "qt6ct's settings unread");
+    }
+
+    #[test]
+    fn custards_look_is_kept_beside_its_popup_opacity() {
+        let home = scratch();
+        let home = home.as_path();
+        let plain = custard_look(home);
+        assert_eq!(plain.look, "neumorphic", "neumorphic until set");
+        assert_eq!(plain.opacity, CUSTARD_ACRYLIC_OPACITY);
+        assert!(plain.skip.is_empty());
+
+        set_custard_popup_opacity(home, 85, 0).unwrap();
+        let look = CustardLook {
+            look: "acrylic".into(),
+            opacity: 99,
+            skip: app_names("VLC, mpv  krita;rm -rf"),
+        };
+        set_custard_look(home, &look, 0).unwrap();
+        let text = std::fs::read_to_string(custard_conf(home)).unwrap();
+        assert!(text.contains("[Style]") && text.contains("look=acrylic"), "{text}");
+        assert!(text.contains("opacity=85"), "the popups' opacity stays: {text}");
+        let back = custard_look(home);
+        assert_eq!(back.look, "acrylic");
+        assert_eq!(back.opacity, 95, "never past the app's own range");
+        assert_eq!(back.skip, ["vlc", "mpv", "krita", "rm", "-rf"], "names only, as Qt reads them");
+        assert_eq!(custard_popup_opacity(home), 85);
+
+        assert!(set_custard_look(home, &CustardLook { look: "glass".into(), ..back }, 0).is_err());
+        std::fs::write(custard_conf(home), "[Style]\nlook=nonsense\n").unwrap();
+        assert_eq!(custard_look(home).look, "neumorphic");
     }
 
     #[test]
