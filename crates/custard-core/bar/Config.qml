@@ -101,6 +101,10 @@ Singleton {
     readonly property int notifyTimeout: get("notify_timeout", 6)
     readonly property int notifyWidth: get("notify_width", 380)
     readonly property int notifyMax: get("notify_max", 4)
+    // Whether a notification plays the bar's click, and what plays it
+    // (pw-play or paplay, found by hyprcustard; empty when neither is).
+    readonly property bool notifySound: get("notify_sound", false)
+    readonly property string notifyPlayer: get("notify_player", "")
     // The night light's warmth, in kelvin.
     readonly property int nightLightTemperature: get("night_light_temperature", 4000)
     // Put before the command of an app that runs in a terminal, e.g. "kitty -e".

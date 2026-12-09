@@ -49,8 +49,13 @@ Scope {
             persistenceSupported: true
             onNotification: n => {
                 n.tracked = true;
+                // One sent again in place of an earlier one, such as a
+                // progress or volume update, makes no sound.
+                const fresh = center.times[n.id] === undefined;
                 center.show(n);
                 center.arrived();
+                if (fresh)
+                    center.sound(n);
             }
         }
     }
@@ -66,6 +71,26 @@ Scope {
             return t >= 1000 ? t : t * 1000;
         }
         return t === 0 ? Infinity : Config.notifyTimeout * 1000;
+    }
+
+    // When the click last played, so a burst plays it once.
+    property real soundAt: 0
+
+    // The bar's click, if it is on, unless do not disturb holds the
+    // notification back or its app asks for quiet.
+    function sound(n) {
+        if (!Config.notifySound || Config.notifyPlayer === "")
+            return;
+        if (center.dnd && n.urgency !== NotificationUrgency.Critical)
+            return;
+        const hints = n.hints || {};
+        if (hints["suppress-sound"] === true)
+            return;
+        const now = Date.now();
+        if (now - center.soundAt < 250)
+            return;
+        center.soundAt = now;
+        Quickshell.execDetached([Config.notifyPlayer, Quickshell.shellPath("notify-click.wav")]);
     }
 
     function show(n) {

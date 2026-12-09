@@ -43,9 +43,18 @@ pub const COLORS_FILE: &str = "colors.json";
 /// file written, one per line.
 pub const STAMP: &str = ".hyprcustard-bar";
 
-/// The bar's QML and its shape shader, as shipped.
+/// The notification sound's file in the bar's folder.
+pub const NOTIFY_SOUND: &str = "notify-click.wav";
+
+/// What can play the notification sound, best first.
+pub const SOUND_PLAYERS: &[&str] = &["pw-play", "paplay"];
+
+/// The bar's QML, its shape shader and its notification sound, as shipped.
 pub const FILES: &[(&str, &[u8])] = &[
     ("shell.qml", include_str!("../bar/shell.qml").as_bytes()),
+    // The notification sound: a short metallic click, made for the app
+    // (synthesized, so it is the app's own to ship).
+    (NOTIFY_SOUND, include_bytes!("../bar/notify-click.wav")),
     ("Config.qml", include_str!("../bar/Config.qml").as_bytes()),
     ("Theme.qml", include_str!("../bar/Theme.qml").as_bytes()),
     ("Bar.qml", include_str!("../bar/Bar.qml").as_bytes()),
@@ -191,6 +200,8 @@ pub struct BarSettings {
     pub notify_width: u32,
     /// How many popups show at once; the rest go to the list.
     pub notify_max: u32,
+    /// Whether a notification plays the bar's click as it comes in.
+    pub notify_sound: bool,
     /// What the launcher puts before an app that runs in a terminal, such as
     /// `kitty -e`. Empty: a terminal that is installed.
     pub terminal: String,
@@ -291,6 +302,7 @@ impl Default for BarSettings {
             notify_timeout: 6,
             notify_width: 380,
             notify_max: 4,
+            notify_sound: false,
             terminal: String::new(),
             power_lock: String::new(),
             power_logout: String::new(),
@@ -394,6 +406,9 @@ pub struct Machine {
     pub terminal: Option<String>,
     /// The screen locker found, as a command.
     pub lock: Option<String>,
+    /// What plays the notification sound: PipeWire's `pw-play`, else
+    /// PulseAudio's `paplay`.
+    pub sound_player: Option<String>,
     /// What the laptop modules need, for the page to say what is missing.
     pub laptop: Laptop,
 }
@@ -466,7 +481,15 @@ impl Machine {
             sunset: paths::which("hyprsunset").is_some(),
             ..Laptop::detect(Path::new("/"))
         };
-        Self { nerd_font: nerd_font(), mixer: first(MIXERS), bluetooth, terminal, lock, laptop }
+        Self {
+            nerd_font: nerd_font(),
+            mixer: first(MIXERS),
+            bluetooth,
+            terminal,
+            lock,
+            sound_player: first(SOUND_PLAYERS),
+            laptop,
+        }
     }
 }
 
@@ -650,6 +673,8 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
         "notify_timeout": settings.notify_timeout,
         "notify_width": settings.notify_width,
         "notify_max": settings.notify_max,
+        "notify_sound": settings.notify_sound,
+        "notify_player": machine.sound_player.clone().unwrap_or_default(),
         "terminal": pick(&settings.terminal, &machine.terminal),
         "power": power_commands(settings, machine),
         "style": settings.style,
@@ -1275,10 +1300,16 @@ mod tests {
             bluetooth: Some("blueman-manager".into()),
             terminal: Some("foot -e".into()),
             lock: Some("hyprlock".into()),
+            sound_player: Some("pw-play".into()),
             laptop: Laptop::default(),
         };
         let mut s = BarSettings::default();
         let j = settings_json(&s, &m);
+        assert_eq!(
+            (j["notify_sound"].as_bool(), j["notify_player"].as_str()),
+            (Some(false), Some("pw-play"))
+        );
+        assert_eq!(settings_json(&s, &Machine::default())["notify_player"], "");
         assert_eq!(
             (j["glyphs"].as_bool(), j["mixer"].as_str()),
             (Some(false), Some("pavucontrol"))

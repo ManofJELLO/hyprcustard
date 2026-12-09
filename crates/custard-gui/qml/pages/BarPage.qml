@@ -821,6 +821,31 @@ Item {
                         font.pixelSize: Theme.fontSize
                     }
                 }
+                FieldRow {
+                    width: parent.width
+                    visible: notesCard.on
+                    label: "Play a sound"
+                    hint: !page.bar.soundPlayer
+                          ? "Nothing here can play it: it needs pw-play (from pipewire) or paplay (from libpulse)."
+                          : "A short metallic click as each one comes in. It stays quiet in do not "
+                            + "disturb unless the notification is critical, when an app asks for quiet, "
+                            + "and when an app only updates one it already sent."
+                    Row {
+                        spacing: Theme.gap
+                        Toggle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            enabled: !!page.bar.soundPlayer
+                            checked: page.choice.notify_sound === true
+                            onToggled: page.set({ notify_sound: checked })
+                        }
+                        PillButton {
+                            enabled: !!page.bar.soundPlayer && page.installed
+                            text: "Try it"
+                            tooltip: "Play the click once, through " + (page.bar.soundPlayer || "pw-play") + "."
+                            onClicked: App.run("bar.notifyTrySound", {})
+                        }
+                    }
+                }
 
                 Text {
                     visible: notesCard.on

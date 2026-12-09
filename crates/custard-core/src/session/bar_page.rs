@@ -125,6 +125,30 @@ impl Session {
                 let saved = self.save()?;
                 Ok(Some(format!("Notifications blur what is behind them. {saved}")))
             }
+            "bar.notifyTrySound" => {
+                let machine = self.bar_machine();
+                let Some(player) = machine.sound_player else {
+                    return Err(Error::other(
+                        "Nothing here can play it: install pipewire (pw-play) or libpulse (paplay)",
+                    ));
+                };
+                let file = bar::dir(&home).join(bar::NOTIFY_SOUND);
+                if !file.exists() {
+                    return Err(Error::other("Set the bar up first; the sound comes with it"));
+                }
+                if !cfg!(test) {
+                    let mut child = std::process::Command::new(&player)
+                        .arg(&file)
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn()
+                        .map_err(|e| Error::other(format!("could not run {player}: {e}")))?;
+                    // Reaped when it ends, so it leaves no zombie behind.
+                    std::thread::spawn(move || child.wait());
+                }
+                Ok(None)
+            }
             "bar.set" => self.set_bar_choices(payload),
             "bar.install" => {
                 let scheme = colors::current().map(Ok).unwrap_or_else(|| {
@@ -424,6 +448,7 @@ impl Session {
             "bluetoothFound": machine.bluetooth,
             "terminalFound": machine.terminal,
             "laptop": machine.laptop,
+            "soundPlayer": machine.sound_player,
             "notify": {
                 "positions": bar::NOTIFY_POSITIONS,
                 "serving": scan.map(|s| s.serving.clone()),
