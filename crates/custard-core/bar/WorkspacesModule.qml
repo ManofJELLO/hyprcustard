@@ -35,12 +35,13 @@ RowLayout {
                 visible: area.containsMouse && !Config.shaped
             }
 
-            // Neumorphic: the focused workspace, and the one under the
-            // pointer, are pressed in.
+            // Shaped: the focused workspace, and the one under the pointer,
+            // are pressed in, or raised in acrylic.
             Neu {
                 visible: Config.shaped && (ws.modelData.focused || area.containsMouse)
                 anchors { fill: parent; topMargin: 5; bottomMargin: 5; leftMargin: 2; rightMargin: 2 }
-                sunk: true
+                sunk: !Theme.raiseChosen
+                depth: Theme.raiseChosen ? Theme.depthSmall : Theme.depth
                 radius: 4
             }
 

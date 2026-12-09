@@ -65,6 +65,10 @@ drop_blur = 1.6
 # the sheets stand apart, but enough for small text. Dark text on a light
 # tint needs more. (The window and Qt only; the bar has no window under it.)
 window_tint = [0.72, 0.9]
+# The chosen one among several (the page on show, the focused workspace, the
+# launcher's pick, the power menu's) is a sheet lifted above the others, as
+# they all float; neumorphic presses it in instead. 1: raised, 0: pressed in.
+chosen_raised = 1
 
 [acrylic.qt]
 # A Qt widget has a fixed room around it for its shadow, sized for a

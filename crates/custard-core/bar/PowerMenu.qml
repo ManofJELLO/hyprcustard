@@ -226,11 +226,13 @@ PanelWindow {
                         height: 3
                         color: action.tint
                     }
-                    // Neumorphic: raised, and pressed in when chosen.
+                    // Shaped: raised, and pressed in when chosen; in acrylic
+                    // the other way round, the chosen one lifted above the
+                    // rest.
                     Neu {
                         visible: Config.shaped
                         anchors.fill: parent
-                        sunk: action.chosen || hover.hovered
+                        sunk: (action.chosen || hover.hovered) !== Theme.raiseChosen
                         depth: Theme.depthSmall
                         radius: 8
                     }
@@ -337,7 +339,7 @@ PanelWindow {
                         Neu {
                             visible: Config.shaped
                             anchors.fill: parent
-                            sunk: reply.index === root.answer || replyHover.hovered
+                            sunk: (reply.index === root.answer || replyHover.hovered) !== Theme.raiseChosen
                             depth: Theme.depthSmall
                             radius: 6
                         }

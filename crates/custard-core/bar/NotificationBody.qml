@@ -169,16 +169,18 @@ Item {
                         radius: 4
                         color: buttonHover.hovered ? Theme.selection : Theme.glass(Theme.well)
                     }
-                    // Pressed into the card, in the bar's style; lit when the
-                    // pointer is on it. Its place and size never change.
+                    // Raised, as hyprcustard's own buttons are, and pressed in
+                    // while held; lit when the pointer is on it. Its place and
+                    // size never change.
                     Neu {
                         visible: Config.shaped
                         anchors.fill: parent
-                        sunk: true
+                        sunk: buttonArea.pressed
                         depth: Theme.depthSmall
                         radius: 4
-                        fill: buttonHover.hovered ? Theme.glass(Theme.selection)
-                              : Config.acrylic ? Theme.frostWell : Theme.glass(Theme.well)
+                        fill: buttonHover.hovered && !buttonArea.pressed ? Theme.glass(Theme.selection)
+                              : buttonArea.pressed ? (Config.acrylic ? Theme.frostWell : Theme.glass(Theme.well))
+                              : (Config.acrylic ? Theme.frostFace : Theme.background)
                     }
                     Text {
                         id: label
@@ -192,6 +194,7 @@ Item {
                     }
                     HoverHandler { id: buttonHover }
                     MouseArea {
+                        id: buttonArea
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: body.invoked(index)

@@ -22,17 +22,26 @@ PanelWindow {
     // Room around the box for its shadow: a neumorphic or neubrutal shadow
     // reaches further than the flat one.
     readonly property int pad: Config.shaped ? Theme.reach(Theme.depth) + 1 : 4
+    // The spaces set on the Bar page are measured to the box itself. On the
+    // screen's side the shadow's room comes out of that space, and a shadow
+    // with no room there runs off the screen.
+    readonly property int edgeRoom: Math.min(pad, Config.edgeMargin)
+    readonly property int sideRoom: Math.min(pad, Config.sideMargin)
 
     anchors { top: !Config.bottom; bottom: Config.bottom; left: true; right: true }
     margins {
-        top: Config.bottom ? 0 : Config.edgeMargin
-        bottom: Config.bottom ? Config.edgeMargin : 0
-        left: Config.sideMargin
-        right: Config.sideMargin
+        top: Config.bottom ? 0 : Config.edgeMargin - edgeRoom
+        bottom: Config.bottom ? Config.edgeMargin - edgeRoom : 0
+        left: Config.sideMargin - sideRoom
+        right: Config.sideMargin - sideRoom
     }
-    // The box, the room for its shadow, and the space kept clear on the
-    // windows' side.
-    implicitHeight: Config.height + 2 * pad + Config.windowGap
+    // The box with its shadow's room on both sides.
+    implicitHeight: edgeRoom + Config.height + pad
+    // Windows are kept clear of the box and the gap set for them, not of the
+    // shadow's room, which lies over them...
+    exclusiveZone: edgeRoom + Config.height + Config.windowGap
+    // ...and lets clicks through to them: only the box takes the pointer.
+    mask: Region { item: box }
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "quickshell"
@@ -41,10 +50,10 @@ PanelWindow {
         id: box
         anchors {
             fill: parent
-            leftMargin: bar.pad
-            rightMargin: bar.pad
-            topMargin: bar.pad + (Config.bottom ? Config.windowGap : 0)
-            bottomMargin: bar.pad + (Config.bottom ? 0 : Config.windowGap)
+            leftMargin: bar.sideRoom
+            rightMargin: bar.sideRoom
+            topMargin: Config.bottom ? bar.pad : bar.edgeRoom
+            bottomMargin: Config.bottom ? bar.edgeRoom : bar.pad
         }
 
         // A soft shadow drawn outside the box only, so the translucent

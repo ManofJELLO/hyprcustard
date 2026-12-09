@@ -503,14 +503,16 @@ ApplicationWindow {
                                     font.weight: Font.DemiBold
                                 }
                                 radius: Theme.radiusSmall
-                                // The page on show is pressed in; another one under the
-                                // pointer is washed with the accent.
+                                // The page on show is pressed in, or raised in acrylic;
+                                // another one under the pointer is washed with the accent.
                                 color: window.currentPage !== navItem.index && navHover.hovered
                                        ? Theme.wash(Theme.accent, 0.07) : "transparent"
 
-                                Inset {
+                                Raised {
                                     anchors.fill: parent
                                     visible: window.currentPage === navItem.index
+                                    sunk: !Theme.raiseChosen
+                                    depth: Theme.raiseChosen ? Theme.depthSmall : Theme.depthInset
                                     radius: Theme.radiusSmall
                                 }
 

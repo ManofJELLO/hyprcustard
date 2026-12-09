@@ -376,7 +376,7 @@ PanelWindow {
                         width: view.width
                         height: root.rowHeight
 
-                        // The chosen row is lit (flat) or pressed in (neumorphic).
+                        // The chosen row is lit (flat), pressed in, or raised (acrylic).
                         Rectangle {
                             anchors.fill: parent
                             radius: 2
@@ -394,7 +394,8 @@ PanelWindow {
                         Neu {
                             visible: row.chosen && Config.shaped
                             anchors.fill: parent
-                            sunk: true
+                            sunk: !Theme.raiseChosen
+                            depth: Theme.raiseChosen ? Theme.depthSmall : Theme.depth
                             radius: 6
                         }
                         IconImage {
@@ -472,7 +473,7 @@ PanelWindow {
                             id: face
                             anchors { fill: parent; margins: 2 }
 
-                            // The chosen app is lit (flat) or pressed in (neumorphic).
+                            // The chosen app is lit (flat), pressed in, or raised (acrylic).
                             Rectangle {
                                 anchors.fill: parent
                                 radius: 2
@@ -490,7 +491,8 @@ PanelWindow {
                             Neu {
                                 visible: cell.chosen && Config.shaped
                                 anchors.fill: parent
-                                sunk: true
+                                sunk: !Theme.raiseChosen
+                                depth: Theme.raiseChosen ? Theme.depthSmall : Theme.depth
                                 radius: 6
                             }
                         }

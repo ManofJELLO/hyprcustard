@@ -22,6 +22,35 @@ const BAR_LAYER: &str = "quickshell";
 struct LayerBlur {
     blurred: bool,
     popups: bool,
+    /// The highest `ignore_alpha` of the rules that blur it.
+    ignore: f64,
+    /// That is at or above the bar's own opacity, so Hyprland skips the
+    /// bar's sheets and nothing shows blurred.
+    hidden: bool,
+    /// And a rule of the user's own, in hyprland.lua, is one that does.
+    theirs: bool,
+}
+
+/// The `ignore_alpha` a blur rule for the bar gets: below the sheets' own
+/// opacity, so only they blur and not the clear room around them, and above
+/// most of their shadows.
+fn blur_ignore(opacity: f64) -> f64 {
+    ((opacity - 0.1).clamp(0.0, 0.79) * 100.0).round() / 100.0
+}
+
+/// Whether a rule skipping pixels at or below `ignore` skips sheets drawn at
+/// `opacity`, compared in hundredths as both are set.
+fn blur_hides(ignore: f64, opacity: f64) -> bool {
+    (ignore * 100.0).round() >= (opacity * 100.0).round()
+}
+
+/// A rule's `ignore_alpha`, 0 when it has none.
+fn ignore_alpha(rule: &rules::Rule) -> f64 {
+    match rule.effects.get("ignore_alpha") {
+        Some(LookValue::Float(f)) => *f,
+        Some(LookValue::Int(i)) => *i as f64,
+        _ => 0.0,
+    }
 }
 
 /// What the page last found about the machine.
@@ -108,6 +137,12 @@ impl Session {
                 }))
             }
             "bar.blurLayer" => self.blur_layer(payload),
+            "bar.matchBlur" => self.match_blur(payload),
+            "bar.notifyExample" => {
+                self.bar_ready()?;
+                let sent = notify::example(payload.get("n").and_then(Value::as_u64).unwrap_or(0))?;
+                Ok(Some(sent))
+            }
             "bar.notifyTrySound" => {
                 let machine = self.bar_machine();
                 let Some(player) = machine.sound_player else {
@@ -319,11 +354,21 @@ impl Session {
     /// layer and blur, so no duplicate is offered.
     fn layer_blur(&self, namespace: &str) -> LayerBlur {
         let theirs = self.hand_rules.iter().filter(|h| !self.is_moving(&h.text));
+        let opacity = self.settings.bar.opacity;
         let mut out = LayerBlur::default();
-        for r in self.look.rules.iter().chain(theirs.clone().filter_map(|h| h.rule.as_ref())) {
+        let own = self.look.rules.iter().map(|r| (r, false));
+        for (r, hand) in
+            own.chain(theirs.clone().filter_map(|h| h.rule.as_ref()).map(|r| (r, true)))
+        {
             if rules::blurs_layer(r, namespace) {
                 out.blurred = true;
                 out.popups |= r.effects.get("blur_popups") == Some(&LookValue::Bool(true));
+                let ignore = ignore_alpha(r);
+                out.ignore = out.ignore.max(ignore);
+                if blur_hides(ignore, opacity) {
+                    out.hidden = true;
+                    out.theirs |= hand;
+                }
             }
         }
         for h in theirs.filter(|h| h.rule.is_none() && h.kind == rules::RuleKind::Layer) {
@@ -365,10 +410,7 @@ impl Session {
             rule.effects.insert("blur_popups".into(), LookValue::Bool(true));
             self.put_look_rule(Some(at), rule)?;
         } else {
-            // Below the sheets' own opacity, so only they blur and not the
-            // clear room around them, and above their shadows'.
-            let ignore =
-                ((self.settings.bar.opacity - 0.1).clamp(0.0, 0.79) * 100.0).round() / 100.0;
+            let ignore = blur_ignore(self.settings.bar.opacity);
             let mut effects = json!({ "blur": true, "ignore_alpha": ignore });
             if popups {
                 effects["blur_popups"] = json!(true);
@@ -388,6 +430,53 @@ impl Session {
         }
         let saved = self.save()?;
         Ok(Some(format!("{what} what is behind them. {saved}")))
+    }
+
+    /// Bring the app's own blur rules for the bar's layer `namespace` below
+    /// the bar's opacity, where they skip its sheets and so blur nothing.
+    fn match_blur(&mut self, payload: &Value) -> Result<Option<String>> {
+        let namespace = payload.get("namespace").and_then(Value::as_str).unwrap_or_default();
+        if namespace != BAR_LAYER && namespace != NOTIFY_LAYER {
+            return Err(Error::other("the bar has no such layer"));
+        }
+        let opacity = self.settings.bar.opacity;
+        let ignore = blur_ignore(opacity);
+        let now = self.layer_blur(namespace);
+        if !now.hidden {
+            return Ok(Some("The blur already shows through the bar's opacity".into()));
+        }
+        if now.theirs {
+            return Err(Error::other(format!(
+                "Your own rule in hyprland.lua skips anything under {:.0}% opaque: set its \
+                 ignore_alpha to {ignore} or lower, below the bar's {:.0}%",
+                now.ignore * 100.0,
+                opacity * 100.0
+            )));
+        }
+        let waiting = self.dirty();
+        let at: Vec<usize> = (0..self.look.rules.len())
+            .filter(|&i| {
+                let r = &self.look.rules[i];
+                rules::blurs_layer(r, namespace) && blur_hides(ignore_alpha(r), opacity)
+            })
+            .collect();
+        for i in at {
+            let mut rule = self.look.rules[i].clone();
+            rule.effects.insert("ignore_alpha".into(), LookValue::Float(ignore));
+            self.put_look_rule(Some(i), rule)?;
+        }
+        if waiting {
+            return Ok(Some(
+                "The rule is changed on the Look rules page. Save to keep it, along with your \
+                 other changes"
+                    .into(),
+            ));
+        }
+        let saved = self.save()?;
+        Ok(Some(format!(
+            "The rule now skips only what is under {:.0}% opaque. {saved}",
+            ignore * 100.0
+        )))
     }
 
     /// Look again at who serves notifications, once a daemon stopped or

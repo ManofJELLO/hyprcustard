@@ -390,6 +390,43 @@ Item {
                     markValue: 0.8
                     onSettled: function (v) { page.set({ opacity: Math.round(v * 100) / 100 }) }
                 }
+
+                // A blur rule skips what is less opaque than its
+                // ignore_alpha; set above the bar's opacity it skips the bar
+                // too, and nothing shows blurred. The rule is on another
+                // page, so this one says so where the opacity is set.
+                Repeater {
+                    model: [
+                        { layer: "quickshell", what: "the bar and its menus" },
+                        { layer: "notifications", what: "notifications" }
+                    ]
+                    FieldRow {
+                        id: hideRow
+                        required property var modelData
+                        readonly property var blur: (page.bar.blur || {})[hideRow.modelData.layer] || ({})
+                        readonly property int rulePct: Math.round((hideRow.blur.ignore || 0) * 100)
+                        readonly property int barPct: Math.round((page.choice.opacity === undefined
+                                                                  ? 0.8 : page.choice.opacity) * 100)
+                        visible: hideRow.blur.hidden === true
+                                 && (hideRow.modelData.layer !== "notifications" || page.choice.notifications === true)
+                        width: parent.width
+                        label: "Blur hidden"
+                        hint: "The blur rule for " + hideRow.modelData.what + " skips anything under "
+                              + hideRow.rulePct + "% opaque, and the bar is " + hideRow.barPct
+                              + "%, so nothing behind it shows blurred."
+                              + (hideRow.blur.theirs
+                                 ? " The rule is your own, in hyprland.lua: set its ignore_alpha below "
+                                   + (hideRow.barPct / 100) + "."
+                                 : " Matching sets the rule on the Look rules page just under the bar.")
+                        PillButton {
+                            visible: !hideRow.blur.theirs
+                            text: "Match the bar"
+                            tooltip: "Sets the rule's ignore_alpha a little under the bar's opacity. A "
+                                     + "backup of your config is made first."
+                            onClicked: App.run("bar.matchBlur", { namespace: hideRow.modelData.layer })
+                        }
+                    }
+                }
             }
 
             // -----------------------------------------------------------
@@ -435,8 +472,8 @@ Item {
                 FieldRow {
                     id: barBlurRow
                     width: parent.width
-                    readonly property var state: (page.bar.blur || {}).quickshell || ({})
-                    readonly property bool done: barBlurRow.state.blurred === true && barBlurRow.state.popups === true
+                    readonly property var blur: (page.bar.blur || {}).quickshell || ({})
+                    readonly property bool done: barBlurRow.blur.blurred === true && barBlurRow.blur.popups === true
                     // Acrylic is frosted only where Hyprland blurs what is
                     // under it; in the other styles this is the user's own
                     // business, so it is not offered.
@@ -445,14 +482,14 @@ Item {
                     hint: barBlurRow.done
                           ? "A layer rule for \"quickshell\" blurs behind the bar, its menus and its "
                             + "tooltips. It is on the Look rules page."
-                          : barBlurRow.state.blurred
+                          : barBlurRow.blur.blurred
                           ? "A rule blurs behind the bar but not its menus and tooltips, which then show "
                             + "whatever is under them unblurred."
                           : "Nothing blurs behind the bar yet, so acrylic shows the desktop sharp. This "
                             + "adds a layer rule on the Look rules page for the bar and its menus."
                     PillButton {
                         visible: !barBlurRow.done
-                        text: barBlurRow.state.blurred ? "Blur its menus too" : "Add a blur rule"
+                        text: barBlurRow.blur.blurred ? "Blur its menus too" : "Add a blur rule"
                         tooltip: "Blurs behind the bar, its launcher and power menu, and its tray menus "
                                  + "and tooltips, leaving the clear room around them alone. A backup of "
                                  + "your config is made first."
@@ -720,6 +757,26 @@ Item {
                     Toggle {
                         checked: notesCard.on
                         onToggled: page.set({ notifications: checked })
+                    }
+                }
+
+                FieldRow {
+                    id: exampleRow
+                    // Which example goes next; they take turns.
+                    property int next: 0
+                    width: parent.width
+                    visible: notesCard.on
+                    label: "Try your settings"
+                    hint: "Sends a made-up notification the way any app would, so it shows with the "
+                          + "settings below: where it goes, how long it stays, and the sound. In do not "
+                          + "disturb it goes straight to the list."
+                    PillButton {
+                        enabled: page.installed
+                        text: "Send an example"
+                        onClicked: {
+                            App.run("bar.notifyExample", { n: exampleRow.next })
+                            exampleRow.next = exampleRow.next + 1
+                        }
                     }
                 }
 

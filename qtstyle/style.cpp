@@ -1428,7 +1428,16 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
         if (const auto* t = qstyleoption_cast<const QStyleOptionTab*>(opt)) {
             const Colors c = Colors::from(opt->palette);
             const QRect r = t->rect.adjusted(2, 2, -2, -2);
-            if (on(opt, State_Selected)) {
+            if (on(opt, State_Selected) && c.frosted && spec::acrylicChosenRaised) {
+                // Frosted, the chosen tab is a sheet lifted above the rest
+                // (style/spec.toml), its face inset by its shadow's reach.
+                const qreal depth = 1.5;
+                const int room = std::max(0, reach(depth) - 2);
+                const QRect face = r.adjusted(room, room / 2, -room, -room);
+                Neu n = Neu::raised(c, depth);
+                n.radius = radiusFor(face);
+                draw(p, face, n);
+            } else if (on(opt, State_Selected)) {
                 Neu n = Neu::pressed(c, kHeld, c.well);
                 n.radius = radiusFor(r);
                 draw(p, r, n);

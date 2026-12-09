@@ -128,6 +128,7 @@ QtObject {
 
     // BEGIN style-spec: written from style/spec.toml by `make style-spec`. Do not edit
     // here: change the spec, which the window, the bar and Qt share.
+    readonly property int specAcrylicChosenRaised: 1
     readonly property real specAcrylicDropAlpha: dark ? 0.55 : 0.22
     readonly property real specAcrylicDropBlur: 1.6
     readonly property real specAcrylicDropOffset: 0.8
@@ -180,6 +181,10 @@ QtObject {
     // window, and a see-through popup over the page would be a muddle of
     // both.
     readonly property bool acrylic: (_state.settings || {}).style === "acrylic"
+    // The chosen one among several (the page on show) is raised in acrylic,
+    // a sheet lifted above the others, and pressed in otherwise
+    // (style/spec.toml; the bar and the Qt style follow the same rule).
+    readonly property bool raiseChosen: acrylic && specAcrylicChosenRaised === 1
     // How opaque a card is, window tint included, from Settings (0.3 to
     // 0.95).
     readonly property real frost: {

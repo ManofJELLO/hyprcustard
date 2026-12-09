@@ -132,6 +132,87 @@ pub fn serving() -> Serving {
     Serving { by, bar }
 }
 
+/// A made-up notification for "Send an example".
+struct Example {
+    app: &'static str,
+    icon: &'static str,
+    summary: &'static str,
+    body: &'static str,
+    /// (key, label) pairs.
+    actions: &'static [(&'static str, &'static str)],
+}
+
+/// The examples "Send an example" takes turns with.
+const EXAMPLES: &[Example] = &[
+    Example {
+        app: "Firefox",
+        icon: "folder-download",
+        summary: "Download finished",
+        body: "report-2026.pdf is in your Downloads folder.",
+        actions: &[("default", "Open"), ("show", "Show in folder")],
+    },
+    Example {
+        app: "Mail",
+        icon: "mail-unread",
+        summary: "Alex Kim",
+        body: "Are we still on for lunch tomorrow? I can book the place near the office.",
+        actions: &[("default", "Open"), ("later", "Remind me")],
+    },
+    Example {
+        app: "Screenshot",
+        icon: "image-x-generic",
+        summary: "Screenshot saved",
+        body: "It is in Pictures/Screenshots.",
+        actions: &[],
+    },
+];
+
+/// Send example number `n` (taking turns through a few) as any app would,
+/// through the session bus, so whatever serves notifications shows it with
+/// its own settings: the sound, do not disturb, the place and the timeout.
+/// Says which one it sent.
+pub fn example(n: u64) -> Result<String> {
+    let Example { app, icon, summary, body, actions } = &EXAMPLES[n as usize % EXAMPLES.len()];
+    if cfg!(test) {
+        return Ok(format!("Sent \u{201c}{summary}\u{201d}"));
+    }
+    // `--` ends busctl's own options, so the timeout's -1 is not read as one.
+    let mut args: Vec<String> = [
+        "--user",
+        "--",
+        "call",
+        "org.freedesktop.Notifications",
+        "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications",
+        "Notify",
+        "susssasa{sv}i",
+        app,
+        "0",
+        icon,
+        summary,
+        body,
+    ]
+    .iter()
+    .map(|a| a.to_string())
+    .collect();
+    args.push((actions.len() * 2).to_string());
+    for (key, label) in actions.iter() {
+        args.push(key.to_string());
+        args.push(label.to_string());
+    }
+    // No hints; the server's own timeout.
+    args.extend(["0", "-1"].map(String::from));
+    let out = Command::new("busctl")
+        .args(&args)
+        .output()
+        .map_err(|e| Error::other(format!("could not run busctl (from systemd): {e}")))?;
+    if !out.status.success() {
+        let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(Error::other(format!("Nothing took the notification: {why}")));
+    }
+    Ok(format!("Sent \u{201c}{summary}\u{201d}"))
+}
+
 /// The other daemons running now, by name.
 pub fn running() -> Vec<String> {
     DAEMONS.iter().filter(|d| !crate::procs::named(d).is_empty()).map(|d| d.to_string()).collect()
@@ -172,6 +253,13 @@ pub fn daemon_of(line: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_examples_take_turns() {
+        let first = example(0).unwrap();
+        assert_ne!(first, example(1).unwrap());
+        assert_eq!(first, example(EXAMPLES.len() as u64).unwrap());
+    }
 
     const CONFIG: &str = "hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"waybar\")\n    \
                           hl.exec_cmd(\"dunst\")\nend)\n-- hl.exec_cmd(\"mako\")\n\

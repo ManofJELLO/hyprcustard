@@ -3531,7 +3531,10 @@ mod tests {
     #[test]
     fn the_bars_blur_takes_in_its_menus_and_adds_them_to_a_rule_it_has() {
         let (_dir, cfg, mut s) = rule_session("");
-        let blur = |s: &Session| s.state()["bar"]["blur"]["quickshell"].clone();
+        let blur = |s: &Session| {
+            let b = s.state()["bar"]["blur"]["quickshell"].clone();
+            json!({ "blurred": b["blurred"], "popups": b["popups"] })
+        };
         assert_eq!(blur(&s), json!({ "blurred": false, "popups": false }));
         s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap();
         assert_eq!(blur(&s), json!({ "blurred": true, "popups": true }));
@@ -3557,6 +3560,47 @@ mod tests {
         let err = s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap_err();
         assert!(err.to_string().contains("blur_popups"), "{err}");
         assert!(s.command("bar.blurLayer", &json!({ "namespace": "waybar" })).is_err());
+    }
+
+    #[test]
+    fn a_blur_rule_above_the_bars_opacity_is_found_and_brought_below_it() {
+        let (_dir, cfg, mut s) = rule_session("");
+        s.settings.bar.opacity = 0.6;
+        let blur = |s: &Session| s.state()["bar"]["blur"]["notifications"].clone();
+        // The rule the page adds fits the opacity it is added at.
+        s.command("bar.blurLayer", &json!({ "namespace": "notifications" })).unwrap();
+        assert_eq!(blur(&s)["ignore"], 0.5);
+        assert_eq!(blur(&s)["hidden"], false);
+        let fine = s.command("bar.matchBlur", &json!({ "namespace": "notifications" })).unwrap();
+        assert!(fine.unwrap().contains("already"));
+
+        // The bar made more see-through than the rule lets through.
+        s.settings.bar.opacity = 0.5;
+        assert_eq!(blur(&s)["hidden"], true);
+        assert_eq!(blur(&s)["theirs"], false);
+        let msg =
+            s.command("bar.matchBlur", &json!({ "namespace": "notifications" })).unwrap().unwrap();
+        assert!(msg.contains("40%"), "{msg}");
+        assert_eq!(blur(&s)["hidden"], false);
+        assert!(std::fs::read_to_string(&cfg).unwrap().contains("ignore_alpha = 0.4"));
+
+        // Their own rule is theirs to change: the page says to what.
+        let theirs = "hl.layer_rule({\n    match = { namespace = \"quickshell\" },\n    blur = true,\n    ignore_alpha = 0.69,\n})\n";
+        let (_dir, cfg, mut s) = rule_session(theirs);
+        s.settings.bar.opacity = 0.6;
+        assert_eq!(s.state()["bar"]["blur"]["quickshell"]["hidden"], true);
+        assert_eq!(s.state()["bar"]["blur"]["quickshell"]["theirs"], true);
+        let err = s.command("bar.matchBlur", &json!({ "namespace": "quickshell" })).unwrap_err();
+        assert!(err.to_string().contains("ignore_alpha to 0.5"), "{err}");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), theirs);
+    }
+
+    #[test]
+    fn an_example_notification_needs_the_bar() {
+        let mut s = session();
+        if !crate::bar::installed(&crate::paths::apps_config_home()) {
+            assert!(s.command("bar.notifyExample", &json!({})).is_err());
+        }
     }
 
     #[test]

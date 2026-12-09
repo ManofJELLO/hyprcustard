@@ -14,6 +14,7 @@ struct Pair {
     constexpr qreal operator()(bool dark) const { return dark ? onDark : onLight; }
 };
 
+constexpr int acrylicChosenRaised = 1;
 constexpr Pair acrylicDropAlpha{0.55, 0.22};
 constexpr qreal acrylicDropBlur = 1.0;
 constexpr qreal acrylicDropOffset = 0.8;

@@ -38,6 +38,7 @@ Singleton {
 
     // BEGIN style-spec: written from style/spec.toml by `make style-spec`. Do not edit
     // here: change the spec, which the window, the bar and Qt share.
+    readonly property int specAcrylicChosenRaised: 1
     readonly property real specAcrylicDropAlpha: dark ? 0.55 : 0.22
     readonly property real specAcrylicDropBlur: 1.6
     readonly property real specAcrylicDropOffset: 0.8
@@ -143,4 +144,7 @@ Singleton {
     // A popup's face: a tooltip's or a tray menu's. Frosted when Hyprland
     // blurs the bar's popups; the Bar page offers the rule that does.
     readonly property color popupFace: Config.acrylic ? frostFace : background
+    // The chosen one among several is raised in acrylic, a sheet lifted
+    // above the others, and pressed in otherwise (style/spec.toml).
+    readonly property bool raiseChosen: Config.acrylic && specAcrylicChosenRaised === 1
 }
