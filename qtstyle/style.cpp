@@ -102,6 +102,15 @@ bool keyboardFocus(const QStyleOption* o)
     return on(o, QStyle::State_HasFocus) && on(o, QStyle::State_KeyboardFocusChange);
 }
 
+// Frosted acrylic's chosen tab: a sheet lifted above the rest, its face
+// inset by its shadow's reach, less at the top, since the shadow falls down.
+constexpr qreal kLiftedTab = 1.5;
+QRect liftedTab(const QRect& r)
+{
+    const int room = std::max(0, reach(kLiftedTab) - 2);
+    return r.adjusted(room, room / 2, -room, -room);
+}
+
 // The face of a raised control filling `r`, with the depth whose shadows
 // fit around it. A control squeezed smaller than its size hint keeps its
 // shadows whole by being shallower.
@@ -1540,22 +1549,20 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
         if (const auto* t = qstyleoption_cast<const QStyleOptionTab*>(opt)) {
             const Colors c = Colors::from(opt->palette);
             const QRect r = t->rect.adjusted(2, 2, -2, -2);
-            if (on(opt, State_Selected) && c.brutal) {
+            if (on(opt, State_Selected) && c.frosted && spec::acrylicChosenRaised) {
+                // Frosted, the chosen tab is a sheet lifted above the rest
+                // (style/spec.toml), clear of its shadow below.
+                const QRect face = liftedTab(r);
+                Neu n = Neu::raised(c, kLiftedTab);
+                n.radius = radiusFor(face);
+                draw(p, face, n);
+            } else if (on(opt, State_Selected) && c.brutal) {
                 // Neubrutalism: the chosen tab is a raised block of the
                 // accent.
                 const Face f = raisedFace(r, 1.5);
                 Neu n = Neu::raised(c, f.depth);
                 n.fill = c.pop;
                 draw(p, f.rect, n);
-            } else if (on(opt, State_Selected) && c.frosted && spec::acrylicChosenRaised) {
-                // Frosted, the chosen tab is a sheet lifted above the rest
-                // (style/spec.toml), its face inset by its shadow's reach.
-                const qreal depth = 1.5;
-                const int room = std::max(0, reach(depth) - 2);
-                const QRect face = r.adjusted(room, room / 2, -room, -room);
-                Neu n = Neu::raised(c, depth);
-                n.radius = radiusFor(face);
-                draw(p, face, n);
             } else if (on(opt, State_Selected)) {
                 Neu n = Neu::pressed(c, kHeld, c.well);
                 n.radius = radiusFor(r);
@@ -1582,6 +1589,12 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
             // Its focus is shown by its shape (CE_TabBarTabShape), not a box
             // around the text.
             copy.state &= ~State_HasFocus;
+            // On a lifted tab, centered on its face, not on the whole tab.
+            if (on(opt, State_Selected) && c.frosted && spec::acrylicChosenRaised) {
+                const QRect tab = t->rect.adjusted(2, 2, -2, -2);
+                const QPoint d = liftedTab(tab).center() - tab.center();
+                copy.rect.translate(0, d.y());
+            }
             QProxyStyle::drawControl(ce, &copy, p, w);
             return;
         }
