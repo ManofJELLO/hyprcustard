@@ -43,11 +43,14 @@ Item {
                     anchors.fill: parent
                     z: -1
                     radius: parent.radius
-                    edge: item.isError ? Theme.error : Theme.wash(Theme.accent, 0.35)
-                    fill: Theme.brutal ? Theme.surface : Theme.popupFill
+                    depth: Theme.depthPopup
+                    edge: Theme.brutal ? "transparent" : item.isError ? Theme.error : Theme.wash(Theme.accent, 0.35)
+                    // Neubrutalism: a colored slip, black text on it.
+                    fill: Theme.brutal ? Theme.pop(item.isError ? Theme.error : Theme.ok) : Theme.popupFill
                 }
 
                 Rectangle {
+                    visible: !Theme.brutal
                     width: 3
                     height: parent.height - 2
                     anchors.left: parent.left
@@ -63,8 +66,9 @@ Item {
                     anchors.margins: Theme.gap
                     anchors.leftMargin: Theme.gap + 4
                     text: item.message
-                    color: Theme.fg
+                    color: Theme.brutal ? Theme.ink : Theme.fg
                     font.pixelSize: Theme.fontSize
+                    font.weight: Theme.brutal ? Font.DemiBold : Font.Normal
                     wrapMode: Text.WordWrap
                     verticalAlignment: Text.AlignVCenter
                 }

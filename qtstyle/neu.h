@@ -39,9 +39,23 @@ struct Colors {
     QColor drop;
     QColor rim;
     QColor inner;
+    // Neubrutalism ([Style] look=neubrutalism): square faces lighter than a
+    // dark background, a black outline and hard black shadow, and the
+    // accent at full strength: `accent` as text, `pop` as a fill with
+    // `ink` text on it.
+    bool brutal = false;
+    QColor ink;
+    QColor pop;
 
     static Colors from(const QPalette& palette);
 };
+
+// Whether custard.conf asks for neubrutalism (style.cpp). Read once.
+bool brutalLook();
+// WCAG's relative luminance, 0 (black) to 1 (white).
+qreal luminance(const QColor& c);
+// `c`'s hue, saturated to at least the spec's share, at luminance `target`.
+QColor popAt(const QColor& c, qreal target);
 
 qreal luma(const QColor& c);
 // `amount` of `a` against `b`: 0 is all `b`, 1 is all `a`. Opaque.
@@ -75,6 +89,13 @@ struct Neu {
     // each side, for a card whose window ends at its left edge, so the
     // shadow fades out before the edge would cut it.
     qreal dropInset = 0;
+    // Neubrutalism: a square face outlined in `ink` over a hard shadow
+    // `offset` pixels to the bottom right; `shift` moves the face (and not
+    // the shadow), up and left under the pointer, down and right when held.
+    bool brutal = false;
+    QColor ink;
+    qreal offset = 0;
+    qreal shift = 0;
 
     // Raised, in the window's colors.
     static Neu raised(const Colors& c, qreal depth);

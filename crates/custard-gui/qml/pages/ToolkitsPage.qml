@@ -277,14 +277,15 @@ Item {
                     label: "Look"
                     hint: "Neumorphic raises and presses shapes out of the window. Frosted acrylic makes "
                           + "Qt windows see-through, blurred by Hyprland, with frosted cards floating over "
-                          + "them, as this app's own Frosted acrylic style. Qt apps take a change when they "
-                          + "next start."
+                          + "them, as this app's own Frosted acrylic style. Neubrutalism draws square shapes "
+                          + "with black outlines, hard shadows and the accent at full strength. Qt apps take "
+                          + "a change when they next start."
 
                     Dropdown {
                         // In the order of toolkit_themes::CUSTARD_LOOKS.
-                        readonly property var looks: ["neumorphic", "acrylic"]
+                        readonly property var looks: ["neumorphic", "acrylic", "neubrutalism"]
                         width: parent.width
-                        model: ["Neumorphic", "Frosted acrylic"]
+                        model: ["Neumorphic", "Frosted acrylic", "Neubrutalism"]
                         currentIndex: Math.max(0, looks.indexOf(page.custardLook.look || "neumorphic"))
                         onActivated: function (index) {
                             App.run("toolkits.custardLook", { look: looks[index] })

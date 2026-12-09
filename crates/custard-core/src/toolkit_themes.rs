@@ -442,10 +442,11 @@ pub fn set_custard_popup_opacity(config_home: &Path, percent: u8, keep: usize) -
     paths::write_atomic(&path, &ini_set(&text, "Popups", &[("opacity", &value)]))
 }
 
-/// Custard's two looks: raised and pressed-in shapes on the window, or the
-/// window see-through and blurred by Hyprland with cards floating over it,
-/// as the app's own Neumorphic and Frosted acrylic styles.
-pub const CUSTARD_LOOKS: [&str; 2] = ["neumorphic", "acrylic"];
+/// Custard's three looks: raised and pressed-in shapes on the window; the
+/// window see-through and blurred by Hyprland with cards floating over it;
+/// or square shapes with black outlines and hard shadows, as the app's own
+/// Neumorphic, Frosted acrylic and Neubrutalism styles.
+pub const CUSTARD_LOOKS: [&str; 3] = ["neumorphic", "acrylic", "neubrutalism"];
 
 /// A frosted card's opacity, in percent: the default and the range, as the
 /// app's own slider has them.
@@ -1146,6 +1147,10 @@ style=kvantum
         assert_eq!(back.opacity, 95, "never past the app's own range");
         assert_eq!(back.skip, ["vlc", "mpv", "krita", "rm", "-rf"], "names only, as Qt reads them");
         assert_eq!(custard_popup_opacity(home), 85);
+
+        let brutal = CustardLook { look: "neubrutalism".into(), ..back.clone() };
+        set_custard_look(home, &brutal, 0).unwrap();
+        assert_eq!(custard_look(home).look, "neubrutalism", "the style reads it as written");
 
         assert!(set_custard_look(home, &CustardLook { look: "glass".into(), ..back }, 0).is_err());
         std::fs::write(custard_conf(home), "[Style]\nlook=nonsense\n").unwrap();

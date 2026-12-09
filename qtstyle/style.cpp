@@ -124,7 +124,22 @@ Face raisedFace(const QRect& r, qreal wanted = kDepth)
 
 qreal radiusFor(const QRect& face, qreal wanted = kRadius)
 {
+    if (brutalLook())
+        wanted = spec::brutalRadius;
     return std::min<qreal>(wanted, std::min(face.width(), face.height()) / 2.0);
+}
+
+// Neubrutalism: how far a push button's face has moved, right and down:
+// up and left under the pointer, down into its shadow while held.
+qreal brutalShift(const QStyleOption* o, qreal depth)
+{
+    if (!on(o, QStyle::State_Enabled))
+        return 0;
+    if (on(o, QStyle::State_Sunken))
+        return Neu::raised(Colors::from(o->palette), depth).offset;
+    if (on(o, QStyle::State_MouseOver))
+        return -spec::brutalLift;
+    return 0;
 }
 
 // A raised control's face: pressed in while held or checked, otherwise
@@ -137,7 +152,16 @@ void button(QPainter* p, const QStyleOption* o, const QRect& r, bool sunk, bool 
     if (!on(o, QStyle::State_Enabled))
         p->setOpacity(kDisabled);
     Neu n;
-    if (sunk) {
+    if (c.brutal && f.depth > 0) {
+        // Raised, checked or not: a checked one is filled with the accent.
+        // A faded one lies flat, its shadow would show through.
+        n = Neu::raised(c, f.depth);
+        if (on(o, QStyle::State_On) && on(o, QStyle::State_Enabled))
+            n.fill = c.pop;
+        if (!on(o, QStyle::State_Enabled))
+            n.offset = 0;
+        n.shift = hoverable || on(o, QStyle::State_Sunken) ? brutalShift(o, f.depth) : 0;
+    } else if (sunk) {
         n = Neu::pressed(c, kHeld, c.well);
     } else if (f.depth > 0) {
         n = Neu::raised(c, f.depth);
@@ -354,6 +378,15 @@ void popupPanel(QPainter* p, const QWidget* w, const QRect& r, const QColor& fil
     Neu n;
     n.depth = kPopupDepth;
     n.radius = kRadius;
+    if (brutalLook()) {
+        // Opaque, outlined, over the large hard shadow.
+        n.brutal = true;
+        n.ink = shade(fill, spec::brutalInkShade);
+        n.offset = std::min<qreal>(spec::brutalShadowLarge, popupShadow());
+        n.fill = fill;
+        draw(p, popupCard(w, r), n);
+        return;
+    }
     n.fill = wash(fill, frost > 0 ? frost : popupOpacity());
     // Under the 0.2 alpha below which Hyprland's popup blur leaves a pixel
     // alone (popups_ignorealpha), so the shadow is not blurred.
@@ -386,6 +419,8 @@ void popupRing(QPainter* p, const QWidget* w, const QRect& r, const QColor& edge
 // it the card's opacity).
 QColor popupFace(const Colors& c)
 {
+    if (c.brutal)
+        return c.face;
     const qreal frost = popupFrost();
     if (frost <= 0)
         return c.dark ? shade(c.bg, spec::neuPopupShade) : c.bg;
@@ -455,6 +490,20 @@ const Acrylic& acrylic()
     }();
     return a;
 }
+
+} // namespace
+
+bool brutalLook()
+{
+    static const bool yes = [] {
+        const QSettings s(styleConf(), QSettings::IniFormat);
+        return s.value(QStringLiteral("Style/look")).toString().compare(QLatin1String("neubrutalism"),
+                                                                         Qt::CaseInsensitive) == 0;
+    }();
+    return yes;
+}
+
+namespace {
 
 qreal popupFrost()
 {
@@ -807,14 +856,31 @@ QPalette Style::standardPalette() const
     return QProxyStyle::standardPalette();
 }
 
+// Neubrutalism: a selection is a block of the accent at full strength with
+// black text on it, as the app's chosen page is.
+static void brutalSelection(QPalette& palette)
+{
+    if (!brutalLook())
+        return;
+    const Colors c = Colors::from(palette);
+    if (!c.brutal)
+        return;
+    for (const auto group : { QPalette::Active, QPalette::Inactive }) {
+        palette.setColor(group, QPalette::Highlight, c.pop);
+        palette.setColor(group, QPalette::HighlightedText, c.ink);
+    }
+}
+
 void Style::polish(QPalette& palette)
 {
     QPalette pal;
     if (!underCt() && readPalette(&pal)) {
         palette = pal;
+        brutalSelection(palette);
         return;
     }
     QProxyStyle::polish(palette);
+    brutalSelection(palette);
 }
 
 // A list or text view with no frame fills its viewport edge to edge with
@@ -1111,6 +1177,15 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
 {
     switch (pe) {
     case PE_PanelButtonCommand:
+        // Neubrutalism fills the default button with the accent, as the
+        // app's primary buttons are.
+        if (const auto* b = qstyleoption_cast<const QStyleOptionButton*>(opt);
+            b && (b->features & QStyleOptionButton::DefaultButton) && brutalLook()) {
+            QStyleOptionButton copy = *b;
+            copy.state |= State_On;
+            button(p, &copy, opt->rect, true);
+            return;
+        }
         button(p, opt, opt->rect, on(opt, State_Sunken) || on(opt, State_On));
         return;
 
@@ -1187,11 +1262,14 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         p->save();
         if (!on(opt, State_Enabled))
             p->setOpacity(kDisabled);
-        Neu n = Neu::pressed(c, indicatorDepth(opt), c.base);
+        // Neubrutalism: filled with the accent when on, a black mark on it.
+        const bool filled = c.brutal && (on(opt, State_On) || on(opt, State_NoChange));
+        Neu n = Neu::pressed(c, indicatorDepth(opt), filled ? c.pop : c.base);
         n.radius = radiusFor(r, 5);
         draw(p, r, n);
         p->setRenderHint(QPainter::Antialiasing);
-        p->setPen(QPen(c.accent, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->setPen(QPen(c.brutal ? c.ink : c.accent, c.brutal ? 2.5 : 2, Qt::SolidLine,
+                       c.brutal ? Qt::SquareCap : Qt::RoundCap, c.brutal ? Qt::MiterJoin : Qt::RoundJoin));
         const QRectF m = QRectF(r).adjusted(4.5, 4.5, -4.5, -4.5);
         if (on(opt, State_On)) {
             const QPointF pts[] = { { m.left(), m.center().y() },
@@ -1213,13 +1291,23 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
         p->save();
         if (!on(opt, State_Enabled))
             p->setOpacity(kDisabled);
-        Neu n = Neu::pressed(c, indicatorDepth(opt), c.base);
+        Neu n = Neu::pressed(c, indicatorDepth(opt), c.brutal && on(opt, State_On) ? c.pop : c.base);
         n.radius = s / 2.0;
-        draw(p, r, n);
+        if (c.brutal) {
+            // A round radio button even here, so it is not taken for a
+            // check box: outlined in black.
+            p->setRenderHint(QPainter::Antialiasing);
+            const qreal ow = std::clamp(s / 8, 1, int(spec::brutalInkWidth));
+            p->setPen(QPen(c.ink, ow));
+            p->setBrush(n.fill);
+            p->drawEllipse(QRectF(r).adjusted(ow / 2, ow / 2, -ow / 2, -ow / 2));
+        } else {
+            draw(p, r, n);
+        }
         if (on(opt, State_On)) {
             p->setRenderHint(QPainter::Antialiasing);
             p->setPen(Qt::NoPen);
-            p->setBrush(c.accent);
+            p->setBrush(c.brutal ? c.ink : c.accent);
             p->drawEllipse(QRectF(r).center(), s * 0.2, s * 0.2);
         }
         p->restore();
@@ -1278,7 +1366,7 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
                                || pos == QStyleOptionViewItem::Invalid;
             const bool ltr = v->direction != Qt::RightToLeft;
             const QBrush brush = !selected   ? QBrush(wash(c.fg, 0.07))
-                                 : comboList(w) ? QBrush(wash(c.accent, 0.16))
+                                 : comboList(w) ? QBrush(c.brutal ? c.pop : wash(c.accent, 0.16))
                                                 : opt->palette.brush(QPalette::Highlight);
             roundedSpan(p, v->rect, radiusFor(v->rect, 6), ltr ? left : right, ltr ? right : left,
                         brush);
@@ -1412,6 +1500,25 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
         break;
 
     case CE_PushButtonLabel:
+        if (const auto* b = qstyleoption_cast<const QStyleOptionButton*>(opt); b && brutalLook()) {
+            // On the face, wherever it has moved to; black on an accent
+            // fill, bold, as the app's buttons are.
+            const Colors c = Colors::from(opt->palette);
+            const bool flat = (b->features & QStyleOptionButton::Flat) && !on(opt, State_Sunken)
+                              && !on(opt, State_On);
+            const qreal s = flat ? 0 : brutalShift(opt, raisedFace(b->rect).depth);
+            QStyleOptionButton copy = *b;
+            if (((b->features & QStyleOptionButton::DefaultButton) || on(opt, State_On)) && on(opt, State_Enabled))
+                copy.palette.setColor(QPalette::ButtonText, c.ink);
+            p->save();
+            p->translate(s, s);
+            QFont bold = p->font();
+            bold.setBold(true);
+            p->setFont(bold);
+            QProxyStyle::drawControl(ce, &copy, p, w);
+            p->restore();
+            return;
+        }
         if (const auto* b = qstyleoption_cast<const QStyleOptionButton*>(opt)) {
             // The default button's text is in the accent, as the app's
             // primary buttons are.
@@ -1428,7 +1535,14 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
         if (const auto* t = qstyleoption_cast<const QStyleOptionTab*>(opt)) {
             const Colors c = Colors::from(opt->palette);
             const QRect r = t->rect.adjusted(2, 2, -2, -2);
-            if (on(opt, State_Selected) && c.frosted && spec::acrylicChosenRaised) {
+            if (on(opt, State_Selected) && c.brutal) {
+                // Neubrutalism: the chosen tab is a raised block of the
+                // accent.
+                const Face f = raisedFace(r, 1.5);
+                Neu n = Neu::raised(c, f.depth);
+                n.fill = c.pop;
+                draw(p, f.rect, n);
+            } else if (on(opt, State_Selected) && c.frosted && spec::acrylicChosenRaised) {
                 // Frosted, the chosen tab is a sheet lifted above the rest
                 // (style/spec.toml), its face inset by its shadow's reach.
                 const qreal depth = 1.5;
@@ -1454,7 +1568,8 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
             QStyleOptionTab copy = *t;
             // The chosen tab's text is in the accent; the rest are muted
             // until the pointer is on them.
-            const QColor text = on(opt, State_Selected)    ? c.accent
+            const QColor text = on(opt, State_Selected) && c.brutal ? c.ink
+                                : on(opt, State_Selected)    ? c.accent
                                 : on(opt, State_MouseOver) ? c.fg
                                                            : c.muted;
             copy.palette.setColor(QPalette::WindowText, text);
@@ -1555,8 +1670,8 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
             // The row under the pointer or the keys, as the app's dropdown
             // shows it.
             if (selected)
-                roundedSpan(p, r, radiusFor(r, 6), true, true, wash(c.accent, 0.16));
-            const QColor ink = !enabled ? c.muted : selected ? c.accent : c.fg;
+                roundedSpan(p, r, radiusFor(r, 6), true, true, c.brutal ? c.pop : wash(c.accent, 0.16));
+            const QColor ink = !enabled ? c.muted : selected && c.brutal ? c.ink : selected ? c.accent : c.fg;
             int x = r.left() + kMenuPad;
             const int right = r.right() + 1 - kMenuPad;
 
@@ -1826,10 +1941,12 @@ void Style::drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p,
 
     case CE_ItemViewItem:
         // A combo box's list marks its current row as the app's dropdown
-        // does: an accent wash and accent text (PE_PanelItemViewItem).
+        // does: an accent wash and accent text (PE_PanelItemViewItem); in
+        // neubrutalism a block of the accent with black text.
         if (const auto* v = qstyleoption_cast<const QStyleOptionViewItem*>(opt); v && comboList(w)) {
             QStyleOptionViewItem copy = *v;
-            copy.palette.setColor(QPalette::HighlightedText, Colors::from(opt->palette).accent);
+            const Colors c = Colors::from(opt->palette);
+            copy.palette.setColor(QPalette::HighlightedText, c.brutal ? c.ink : c.accent);
             QProxyStyle::drawControl(ce, &copy, p, w);
             return;
         }

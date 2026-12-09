@@ -43,6 +43,7 @@ RowLayout {
                 sunk: !Theme.raiseChosen
                 depth: Theme.raiseChosen ? Theme.depthSmall : Theme.depth
                 radius: 4
+                lit: ws.modelData.focused
             }
 
             Text {
@@ -55,6 +56,7 @@ RowLayout {
                 font.family: Theme.font
                 font.pixelSize: Theme.fontSize + 3
                 color: area.containsMouse && !Config.shaped ? Theme.hardBackground
+                     : ws.modelData.focused && Config.brutal ? Theme.ink
                      : ws.modelData.focused ? Theme.red
                      : ws.modelData.active ? Theme.aqua
                      : Theme.foreground

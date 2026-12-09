@@ -235,6 +235,8 @@ PanelWindow {
                         sunk: (action.chosen || hover.hovered) !== Theme.raiseChosen
                         depth: Theme.depthSmall
                         radius: 8
+                        lit: action.chosen
+                        tint: action.tint
                     }
 
                     // A row's buttons stack the icon over the label; a
@@ -248,13 +250,14 @@ PanelWindow {
                         Text {
                             visible: root.icons
                             text: String.fromCodePoint(action.modelData.glyph)
-                            color: action.tint
+                            color: action.chosen && Config.brutal ? Theme.ink : action.tint
                             font.family: Theme.font
                             font.pixelSize: root.column ? Theme.fontSize + 6 : Math.round(root.unit * 0.32)
                         }
                         Text {
                             text: action.modelData.label
-                            color: action.chosen && Config.shaped ? action.tint : Theme.foreground
+                            color: action.chosen && Config.brutal ? Theme.ink
+                                 : action.chosen && Config.shaped ? action.tint : Theme.foreground
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSize + 1
                         }
@@ -342,12 +345,15 @@ PanelWindow {
                             sunk: (reply.index === root.answer || replyHover.hovered) !== Theme.raiseChosen
                             depth: Theme.depthSmall
                             radius: 6
+                            lit: reply.index === root.answer
+                            tint: reply.index === 0 ? Theme.red : Theme.aqua
                         }
                         Text {
                             id: replyText
                             anchors.centerIn: parent
                             text: reply.modelData
-                            color: reply.index === 0 ? Theme.red : Theme.foreground
+                            color: reply.index === root.answer && Config.brutal ? Theme.ink
+                                 : reply.index === 0 ? Theme.red : Theme.foreground
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSize + 1
                         }

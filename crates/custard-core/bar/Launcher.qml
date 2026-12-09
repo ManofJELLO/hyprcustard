@@ -397,6 +397,7 @@ PanelWindow {
                             sunk: !Theme.raiseChosen
                             depth: Theme.raiseChosen ? Theme.depthSmall : Theme.depth
                             radius: 6
+                            lit: true
                         }
                         IconImage {
                             id: icon
@@ -417,7 +418,7 @@ PanelWindow {
                             width: Math.min(implicitWidth, row.width * 0.5)
                             elide: Text.ElideRight
                             text: row.modelData.name
-                            color: Theme.foreground
+                            color: row.chosen && Config.brutal ? Theme.ink : Theme.foreground
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSize + 1
                         }
@@ -431,7 +432,7 @@ PanelWindow {
                             }
                             elide: Text.ElideRight
                             text: row.modelData.detail
-                            color: Theme.dim
+                            color: row.chosen && Config.brutal ? Theme.wash(Theme.ink, 0.72) : Theme.dim
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSize
                         }
@@ -494,6 +495,7 @@ PanelWindow {
                                 sunk: !Theme.raiseChosen
                                 depth: Theme.raiseChosen ? Theme.depthSmall : Theme.depth
                                 radius: 6
+                                lit: true
                             }
                         }
                         IconImage {
@@ -518,7 +520,7 @@ PanelWindow {
                             maximumLineCount: 2
                             elide: Text.ElideRight
                             text: cell.modelData.name
-                            color: Theme.foreground
+                            color: cell.chosen && Config.brutal ? Theme.ink : Theme.foreground
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSize
                         }

@@ -11,7 +11,10 @@ import dev.hyprcustard.gui
 //
 // In the neubrutalism style (Theme.brutal) it is a flat face with a thick
 // outline over a hard shadow `depth` pixels to the bottom right; sunk, it
-// keeps the outline and has no shadow. The face never moves.
+// keeps the outline and has no shadow. A button's face moves: `hovered`, it
+// lifts Theme.lift toward the top left; `pressed`, it sits down into its
+// shadow. The shadow stays where it is, and `shift` says how far the face
+// went, for the content on it to follow.
 Item {
     id: neu
 
@@ -24,14 +27,23 @@ Item {
     // one sinks further in. Neubrutalism outlines it in `ringColor`.
     property bool ring: false
     property color ringColor: Theme.accent
-    // Neubrutalism only: the outline's color, for a shape that needs one
-    // besides the ink. Without outlines, shadow alone sets a shape apart.
+    // The outline's color, for a shape that needs one besides the ink: in
+    // neubrutalism the chosen tile's, at full strength.
     property color edge: "transparent"
+    // Neubrutalism only: the outline's width, thinner on a small shape.
+    property int outline: Theme.inkWidth
     // Pressed in only: paint the background around the shape, inside this
     // item's own rectangle. A well that content scrolls in is drawn over it
     // with a clear `fill` and `framed`, which hides the content in its
     // rounded corners.
     property bool framed: false
+    // Neubrutalism only: a button under the pointer, and one held down.
+    property bool hovered: false
+    property bool pressed: false
+    // How far the face has moved, right and down, in both directions.
+    readonly property real shift: !neu._brutal || neu.sunk ? 0
+                                  : neu.pressed ? Math.round(neu.depth)
+                                  : neu.hovered ? -Theme.lift : 0
 
     readonly property bool _lift: neu.ring && !neu._brutal
     // A pressed-in shape never shades more than a quarter of its own height,
@@ -94,12 +106,12 @@ Item {
         border.color: neu.ring ? Theme.wash(neu.ringColor, 0.7) : Theme.wash(Theme.fg, 0.08)
     }
 
-    // Neubrutalism: the hard shadow, then the outlined face. An `edge` is
-    // the outline's color, at full strength.
+    // Neubrutalism: the hard shadow, then the outlined face, in black or
+    // `edge`.
     // A faded shape (a disabled button) lies flat: its shadow would show
     // through the face.
     Rectangle {
-        visible: neu._brutal && !neu.sunk && neu.depth > 0 && neu.opacity >= 1
+        visible: neu._brutal && !neu.sunk && !neu.pressed && neu.depth > 0 && neu.opacity >= 1
         x: Math.round(neu.depth)
         y: Math.round(neu.depth)
         width: neu.width
@@ -109,19 +121,24 @@ Item {
     }
     Rectangle {
         visible: neu._brutal
-        anchors.fill: parent
+        x: neu.shift
+        y: neu.shift
+        width: neu.width
+        height: neu.height
         radius: neu.radius
         color: neu.fill
-        border.width: Theme.inkWidth
+        border.width: neu.outline
         border.color: neu.edge.a > 0 ? Theme.opaque(neu.edge) : Theme.ink
     }
 
     // Neubrutalism's focus ring, outside the outline so the two do not merge.
     Rectangle {
         visible: neu.ring && neu._brutal
-        anchors.fill: parent
-        anchors.margins: -(Theme.inkWidth + 2)
-        radius: neu.radius + Theme.inkWidth + 2
+        x: neu.shift - (Theme.inkWidth + 2)
+        y: neu.shift - (Theme.inkWidth + 2)
+        width: neu.width + 2 * (Theme.inkWidth + 2)
+        height: neu.height + 2 * (Theme.inkWidth + 2)
+        radius: neu.radius > 0 ? neu.radius + Theme.inkWidth + 2 : 0
         color: "transparent"
         border.width: 2
         border.color: neu.ringColor

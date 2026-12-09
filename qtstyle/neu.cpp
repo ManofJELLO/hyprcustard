@@ -87,8 +87,55 @@ Colors Colors::from(const QPalette& pal)
         c.rim = QColor::fromRgbF(1, 1, 1, float(spec::acrylicRimAlpha(c.dark)));
         c.inner = QColor::fromRgbF(0, 0, 0, float(spec::acrylicInnerAlpha(c.dark)));
     }
+    c.pop = c.accent;
+    if (!c.frosted && brutalLook()) {
+        c.brutal = true;
+        c.ink = shade(c.bg, spec::brutalInkShade);
+        c.face = shade(c.bg, spec::brutalFaceShade(c.dark));
+        c.pop = popAt(c.accent, spec::brutalPopFillLuminance);
+        c.accent = popAt(c.accent, spec::brutalPopTextLuminance(c.dark));
+    }
     return c;
 }
+
+namespace {
+qreal linear(qreal v)
+{
+    return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+}
+} // namespace
+
+qreal luminance(const QColor& c)
+{
+    return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
+}
+
+QColor popAt(const QColor& c, qreal target)
+{
+    const qreal h = std::max<qreal>(0, c.hslHueF());
+    const qreal s0 = c.hslSaturationF();
+    const qreal s = s0 < 0.08 ? s0 : std::max<qreal>(s0, spec::brutalPopSaturation);
+    qreal lo = 0, hi = 1;
+    for (int i = 0; i < 18; ++i) {
+        const qreal mid = (lo + hi) / 2;
+        if (luminance(QColor::fromHslF(float(h), float(s), float(mid))) < target)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    return QColor::fromHslF(float(h), float(s), float((lo + hi) / 2));
+}
+
+namespace {
+// Neubrutalism's hard shadow for a shape of depth `depth`: the app's
+// cards' and buttons' offset, and the small one under shallower shapes.
+// Never past reach(depth), the room the layout leaves for it.
+qreal brutalOffset(qreal depth)
+{
+    const qreal want = depth >= spec::depthNormal ? spec::brutalShadow : spec::brutalShadowSmall;
+    return std::min<qreal>(want, reach(depth));
+}
+} // namespace
 
 Neu Neu::raised(const Colors& c, qreal depth)
 {
@@ -100,6 +147,9 @@ Neu Neu::raised(const Colors& c, qreal depth)
     n.ground = c.bg;
     n.convex = c.frosted ? 0 : spec::neuConvex(c.dark);
     n.glass = c.frosted;
+    n.brutal = c.brutal;
+    n.ink = c.ink;
+    n.offset = c.brutal && depth > 0 ? brutalOffset(depth) : 0;
     return n;
 }
 
@@ -113,6 +163,8 @@ Neu Neu::pressed(const Colors& c, qreal depth, const QColor& fill)
     n.light = c.frosted ? c.rim : c.innerLight;
     n.ground = c.bg;
     n.glass = c.frosted;
+    n.brutal = c.brutal;
+    n.ink = c.ink;
     return n;
 }
 
@@ -309,10 +361,46 @@ QImage render(const QRect& face, int room, const Neu& n, qreal dpr)
 
 } // namespace
 
+namespace {
+
+// Neubrutalism: the hard shadow where the face was, then the face, wherever
+// it has moved to, outlined. Thinner outlines and a smaller shadow on a
+// small face, so a check box is not all outline.
+void drawBrutal(QPainter* p, const QRect& face, const Neu& n)
+{
+    const int side = std::min(face.width(), face.height());
+    const int outline = std::clamp(side / 8, 1, int(spec::brutalInkWidth));
+    const qreal offset = side < 22 ? std::min<qreal>(n.offset, spec::brutalShadowSmall) : n.offset;
+    // A round shape (a dial) stays round; the rest are square.
+    const qreal radius = n.radius >= side / 2.0 - 0.5 ? side / 2.0 : std::min<qreal>(spec::brutalRadius, side / 2.0);
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing, radius > 0);
+    p->setPen(Qt::NoPen);
+    const int o = int(std::lround(offset));
+    if (!n.sunk && o > 0 && n.shift < offset) {
+        p->setBrush(n.ink);
+        p->drawRoundedRect(QRectF(face.translated(o, o)), radius, radius);
+    }
+    const int s = int(std::lround(n.shift));
+    const QRectF r = QRectF(face.translated(s, s));
+    p->setBrush(n.ink);
+    p->drawRoundedRect(r, radius, radius);
+    p->setBrush(n.fill);
+    const qreal inner = std::max<qreal>(0, radius - outline);
+    p->drawRoundedRect(r.adjusted(outline, outline, -outline, -outline), inner, inner);
+    p->restore();
+}
+
+} // namespace
+
 void draw(QPainter* p, const QRect& face, const Neu& n)
 {
     if (face.width() <= 0 || face.height() <= 0)
         return;
+    if (n.brutal) {
+        drawBrutal(p, face, n);
+        return;
+    }
     const int room = n.sunk ? 0 : reach(n.depth);
     const qreal dpr = p->device() ? p->device()->devicePixelRatio() : 1.0;
     const QString key = QString::asprintf("custard-neu:%dx%d:%.2f:%.2f:%d:%d:%08x:%08x:%08x:%08x:%.3f:%.2f:%.3f:%.2f",

@@ -15,20 +15,24 @@ Switch {
     // accent and the knob takes it too.
     indicator: Inset {
         implicitWidth: 42
-        implicitHeight: 22
+        implicitHeight: Theme.brutal ? 24 : 22
         x: control.leftPadding
         y: parent.height / 2 - height / 2
-        radius: height / 2
-        fill: control.checked ? (Theme.brutal ? Theme.accent : Theme.wash(Theme.accent, 0.45)) : Theme.well
+        radius: Theme.brutal ? 0 : height / 2
+        fill: control.checked ? (Theme.brutal ? Theme.pop(Theme.accent) : Theme.wash(Theme.accent, 0.45)) : Theme.well
         opacity: control.enabled ? 1.0 : 0.45
 
+        // Neubrutalism: a square knob, outlined thinner, clear of the track's
+        // outline.
         Raised {
-            x: control.checked ? parent.width - width - 3 : 3
-            y: 3
-            width: 16
-            height: 16
-            radius: 8
-            depth: 2
+            readonly property int inset: Theme.brutal ? Theme.inkWidth + 2 : 3
+            x: control.checked ? parent.width - width - inset : inset
+            y: inset
+            width: parent.height - 2 * inset
+            height: width
+            outline: 2
+            radius: Theme.brutal ? 0 : 8
+            depth: Theme.brutal ? 0 : 2
             // Neubrutalism fills the track instead, so the knob stays plain.
             fill: control.checked && !Theme.brutal ? Theme.accent : Theme.face
 

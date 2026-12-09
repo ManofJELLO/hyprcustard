@@ -48,9 +48,17 @@ Singleton {
     readonly property real specAcrylicWellExtra: 0.05
     readonly property real specAcrylicWellShade: dark ? -0.45 : -0.12
     readonly property real specAcrylicWindowTint: dark ? 0.72 : 0.9
-    readonly property real specBrutalInkMix: 0.85
-    readonly property real specBrutalInkShade: -0.7
-    readonly property int specBrutalInkWidth: 2
+    readonly property real specBrutalFaceShade: dark ? 0.2 : 0.75
+    readonly property real specBrutalInkShade: -1.0
+    readonly property int specBrutalInkWidth: 3
+    readonly property int specBrutalLift: 2
+    readonly property real specBrutalPopFillLuminance: 0.42
+    readonly property real specBrutalPopSaturation: 0.8
+    readonly property real specBrutalPopTextLuminance: dark ? 0.36 : 0.1
+    readonly property int specBrutalRadius: 0
+    readonly property int specBrutalShadow: 5
+    readonly property int specBrutalShadowLarge: 8
+    readonly property int specBrutalShadowSmall: 3
     readonly property int specDepthNormal: 3
     readonly property int specDepthSmall: 2
     readonly property real specNeuConvex: dark ? 0.05 : 0.035
@@ -82,11 +90,12 @@ Singleton {
     readonly property color background: Qt.rgba(base.r, base.g, base.b, Config.opacity)
     readonly property color hardBackground: pick("surface_container_lowest", "#1d2021")
     readonly property color foreground: pick("on_surface", "#ebdbb2")
-    readonly property color aqua: pick("base0C", "#8ec07c")
-    readonly property color red: pick("base08", "#fb4934")
-    readonly property color yellow: pick("base0A", "#fabd2f")
-    readonly property color green: pick("base0B", "#b8bb26")
-    readonly property color blue: pick("base0D", "#83a598")
+    // In neubrutalism at full strength, as text (popText).
+    readonly property color aqua: brutalText(pick("base0C", "#8ec07c"))
+    readonly property color red: brutalText(pick("base08", "#fb4934"))
+    readonly property color yellow: brutalText(pick("base0A", "#fabd2f"))
+    readonly property color green: brutalText(pick("base0B", "#b8bb26"))
+    readonly property color blue: brutalText(pick("base0D", "#83a598"))
     readonly property color shadow: pick("shadow", "#000000")
     // The launcher's and power menu's selected row, and their quieter text.
     readonly property color selection: pick("surface_container_high", "#3c3836")
@@ -117,8 +126,11 @@ Singleton {
     readonly property real convex: specNeuConvex
     // How far a shape stands out: the bar and the menus, and the small
     // shapes on them.
-    readonly property int depth: specDepthNormal
-    readonly property int depthSmall: specDepthSmall
+    // In neubrutalism, the hard shadow's offset: the bar and its cards,
+    // small shapes, and the launcher's and power menu's cards.
+    readonly property int depth: Config.brutal ? specBrutalShadow : specDepthNormal
+    readonly property int depthSmall: Config.brutal ? specBrutalShadowSmall : specDepthSmall
+    readonly property int depthPopup: Config.brutal ? specBrutalShadowLarge : specDepthNormal
     // How far a shadow reaches past its shape before it is under half a
     // level: room to leave around a shape, and half the space between two.
     function reach(d) { return Config.brutal ? d + 2 : d + Math.ceil(d * blurShare * 2); }
@@ -131,11 +143,34 @@ Singleton {
     // A raised shape's shadow blur, as a share of its depth: acrylic's
     // floating sheet has a softer, wider one.
     readonly property real blurShare: Config.acrylic ? specAcrylicDropBlur : specNeuRaisedBlur
-    // Neubrutalism's outline, and its hard shadow: near black on a light
-    // background, close to the text color on a dark one, where a dark
-    // shadow would not show.
-    readonly property color ink: dark ? mix(foreground, base, specBrutalInkMix) : shade(foreground, specBrutalInkShade)
+    // Neubrutalism (after neubrutalism.com, as hyprcustard's window draws
+    // it): a black outline and hard black shadow, square corners, faces
+    // lighter than a dark background so the ink shows, and accents at full
+    // strength, as fills with black text on them.
+    readonly property color ink: shade(base, specBrutalInkShade)
     readonly property int inkWidth: specBrutalInkWidth
+    readonly property color face: shade(base, specBrutalFaceShade)
+    // WCAG's relative luminance, 0 (black) to 1 (white).
+    function lin(v) { return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    function luminance(c) { return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b); }
+    // The hue kept, saturated to at least the spec's share, at a luminance:
+    // a fill's (pop), with black text on it, or text's on the background.
+    function popAt(c, target) {
+        const k = Qt.color(c);
+        const h = Math.max(0, k.hslHue);
+        const s = k.hslSaturation < 0.08 ? k.hslSaturation : Math.max(k.hslSaturation, specBrutalPopSaturation);
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 18; i++) {
+            const mid = (lo + hi) / 2;
+            if (luminance(Qt.hsla(h, s, mid, 1)) < target)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        return Qt.hsla(h, s, (lo + hi) / 2, 1);
+    }
+    function pop(c) { return popAt(c, specBrutalPopFillLuminance); }
+    function brutalText(c) { return Config.brutal ? popAt(c, specBrutalPopTextLuminance) : c; }
 
     // Acrylic, as hyprcustard's own window draws it (crates/custard-gui/qml/
     // Theme.qml). A sheet is the bar's opacity in all, a little lighter than
@@ -153,8 +188,9 @@ Singleton {
     readonly property color innerShadow: Qt.rgba(0, 0, 0, specAcrylicInnerAlpha)
     // A popup's face: a tooltip's or a tray menu's. Frosted when Hyprland
     // blurs the bar's popups; the Bar page offers the rule that does.
-    readonly property color popupFace: Config.acrylic ? frostFace : background
+    readonly property color popupFace: Config.acrylic ? frostFace : Config.brutal ? face : background
     // The chosen one among several is raised in acrylic, a sheet lifted
     // above the others, and pressed in otherwise (style/spec.toml).
-    readonly property bool raiseChosen: Config.acrylic && specAcrylicChosenRaised === 1
+    // Neubrutalism raises it too, filled with the accent (Neu.lit).
+    readonly property bool raiseChosen: (Config.acrylic && specAcrylicChosenRaised === 1) || Config.brutal
 }

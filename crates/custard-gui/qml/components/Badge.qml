@@ -1,7 +1,9 @@
 import QtQuick
 import dev.hyprcustard.gui
 
-// A small tinted label: a tag name, a warning, a state.
+// A small tinted label: a tag name, a warning, a state. In neubrutalism a
+// sticker: the tint at full strength, black text, outlined in the ink over
+// a small hard shadow.
 Rectangle {
     id: badge
 
@@ -11,15 +13,29 @@ Rectangle {
 
     implicitWidth: label.implicitWidth + 14
     implicitHeight: 20
-    radius: height / 2
-    color: badge.solid ? badge.tint : Theme.wash(badge.tint, Theme.dark ? 0.14 : 0.16)
+    radius: Theme.brutal ? 0 : height / 2
+    color: Theme.brutal ? Theme.pop(badge.tint)
+         : badge.solid ? badge.tint : Theme.wash(badge.tint, Theme.dark ? 0.14 : 0.16)
+    border.width: Theme.brutal ? Theme.inkWidth - 1 : 0
+    border.color: Theme.ink
+
+    // The sticker's shadow, under it.
+    Rectangle {
+        visible: Theme.brutal
+        z: -1
+        x: Theme.depthSmall
+        y: Theme.depthSmall
+        width: badge.width
+        height: badge.height
+        color: Theme.ink
+    }
 
     Text {
         id: label
         anchors.centerIn: parent
         text: badge.text
-        color: badge.solid ? Theme.onAccent : badge.tint
+        color: Theme.brutal ? Theme.ink : badge.solid ? Theme.onAccent : badge.tint
         font.pixelSize: Theme.fontSizeSmall
-        font.weight: Font.DemiBold
+        font.weight: Theme.brutal ? Font.Bold : Font.DemiBold
     }
 }

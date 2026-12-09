@@ -514,12 +514,15 @@ ApplicationWindow {
                                 color: window.currentPage !== navItem.index && navHover.hovered
                                        ? Theme.wash(Theme.accent, 0.07) : "transparent"
 
+                                // Neubrutalism: a block of the accent, black text on it.
                                 Raised {
                                     anchors.fill: parent
                                     visible: window.currentPage === navItem.index
-                                    sunk: !Theme.raiseChosen
-                                    depth: Theme.raiseChosen ? Theme.depthSmall : Theme.depthInset
+                                    sunk: !Theme.raiseChosen && !Theme.brutal
+                                    depth: Theme.brutal ? Theme.depthSmall
+                                           : Theme.raiseChosen ? Theme.depthSmall : Theme.depthInset
                                     radius: Theme.radiusSmall
+                                    fill: Theme.brutal ? Theme.pop(Theme.accent) : (sunk ? Theme.well : Theme.face)
                                 }
 
                                 HoverHandler {
@@ -540,7 +543,8 @@ ApplicationWindow {
 
                                     Text {
                                         text: navItem.modelData.label
-                                        color: window.currentPage === navItem.index ? Theme.accent : Theme.fgDim
+                                        color: window.currentPage !== navItem.index ? Theme.fgDim
+                                               : Theme.brutal ? Theme.ink : Theme.accent
                                         font.pixelSize: Theme.fontSize
                                         font.weight: window.currentPage === navItem.index
                                                      ? Font.DemiBold : Font.Normal
@@ -548,7 +552,8 @@ ApplicationWindow {
                                     Text {
                                         text: navItem.modelData.hint
                                         visible: text !== ""
-                                        color: Theme.muted
+                                        color: Theme.brutal && window.currentPage === navItem.index
+                                               ? Theme.wash(Theme.ink, 0.72) : Theme.muted
                                         font.pixelSize: Theme.fontSizeSmall
                                         elide: Text.ElideRight
                                         width: parent.width

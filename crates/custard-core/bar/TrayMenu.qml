@@ -134,7 +134,7 @@ PopupWindow {
         anchors.fill: card
         depth: Theme.depthSmall
         radius: 6
-        fill: Config.acrylic ? Theme.popupFace : Theme.base
+        fill: Config.acrylic || Config.brutal ? Theme.popupFace : Theme.base
     }
 
     Rectangle {

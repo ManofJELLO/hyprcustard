@@ -14,7 +14,8 @@ import QtQuick
 // In neubrutalism (Config.brutal) it is a face with a thick outline over a
 // hard shadow offset to the bottom right; sunk, it has no shadow. The
 // shadow is drawn outside the face only, so a see-through face stays
-// see-through. Nothing moves when it sinks: only the shadow goes.
+// see-through. Nothing moves when it sinks: only the shadow goes. `lit`, it
+// is filled with `tint` at full strength: the chosen one among several.
 Item {
     id: neu
 
@@ -26,7 +27,11 @@ Item {
     property real radius: 6
     property real depth: neu.sunk ? Theme.depth : Theme.depth
     property color fill: Config.acrylic ? (neu.sunk ? Theme.frostWell : Theme.frostFace)
-                                        : neu.sunk ? Theme.glass(Theme.well) : Theme.background
+                                        : neu.sunk ? Theme.glass(Theme.well)
+                                        : Config.brutal ? Theme.glass(Theme.face) : Theme.background
+    // Neubrutalism only: filled with `tint` at full strength.
+    property bool lit: false
+    property color tint: Theme.aqua
 
     // A pressed-in shape never shades more than a quarter of its height.
     readonly property real _depth: neu.sunk ? Math.min(neu.depth, Math.min(neu.width, neu.height) / 4)
@@ -39,7 +44,7 @@ Item {
     readonly property bool _software: GraphicsInfo.api === GraphicsInfo.Software
     readonly property bool _brutal: Config.brutal
     // The hard shadow's offset.
-    readonly property int _offset: Math.round(neu.depth) + 1
+    readonly property int _offset: Math.round(neu.depth)
 
     ShaderEffect {
         visible: !neu._software && !neu._brutal
@@ -103,8 +108,8 @@ Item {
     Rectangle {
         visible: neu._brutal
         anchors.fill: parent
-        radius: Math.min(neu.radius, 4)
-        color: neu.fill
+        radius: Theme.specBrutalRadius
+        color: neu.lit ? Theme.pop(neu.tint) : neu.fill
         border.width: Theme.inkWidth
         border.color: Theme.ink
     }

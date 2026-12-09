@@ -44,8 +44,9 @@ $(STYLE_SO): $(STYLE_SRC) $(STYLE_HDR)
 
 # A sheet of every widget the style draws, in every state, as a PNG:
 # target/qtstyle/gallery.png (and gallery-light.png, on a light palette),
-# and the same two in Frosted acrylic (gallery-acrylic*.png), whose clear
-# parts are left clear: lay them over a picture to judge them. Offscreen;
+# the same two in Frosted acrylic (gallery-acrylic*.png), whose clear
+# parts are left clear: lay them over a picture to judge them, and two in
+# neubrutalism (gallery-brutal*.png). Offscreen;
 # nothing is put on screen. GALLERY_PALETTE picks the palette file for the
 # dark ones, which is otherwise yours from qt6ct. Your custard.conf is not
 # read: each sheet names its own.
@@ -56,13 +57,17 @@ GALLERY_DARK = $(if $(GALLERY_PALETTE),CUSTARD_QT_PALETTE=$(GALLERY_PALETTE))
 GALLERY_LIGHT = CUSTARD_QT_PALETTE=$(CURDIR)/qtstyle/gallery-light.conf
 GALLERY_SOLID = CUSTARD_STYLE_CONF=$(CURDIR)/$(STYLE_DIR)/no-such.conf
 GALLERY_ACRYLIC = CUSTARD_STYLE_CONF=$(CURDIR)/qtstyle/gallery-acrylic.conf
-style-gallery: $(STYLE_SO) qtstyle/gallery.cpp qtstyle/gallery-light.conf qtstyle/gallery-acrylic.conf
+GALLERY_BRUTAL = CUSTARD_STYLE_CONF=$(CURDIR)/qtstyle/gallery-brutal.conf
+style-gallery: $(STYLE_SO) qtstyle/gallery.cpp qtstyle/gallery-light.conf qtstyle/gallery-acrylic.conf \
+		qtstyle/gallery-brutal.conf
 	$(CXX) $(STYLE_CXXFLAGS) -std=c++17 -fPIC $(QT_WIDGETS_FLAGS) qtstyle/gallery.cpp \
 		$(QT_WIDGETS_LIBS) -o $(STYLE_DIR)/gallery
 	$(GALLERY_ENV) $(GALLERY_SOLID) $(GALLERY_DARK) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery.png
 	$(GALLERY_ENV) $(GALLERY_SOLID) $(GALLERY_LIGHT) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-light.png
 	$(GALLERY_ENV) $(GALLERY_ACRYLIC) $(GALLERY_DARK) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-acrylic.png
 	$(GALLERY_ENV) $(GALLERY_ACRYLIC) $(GALLERY_LIGHT) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-acrylic-light.png
+	$(GALLERY_ENV) $(GALLERY_BRUTAL) $(GALLERY_DARK) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-brutal.png
+	$(GALLERY_ENV) $(GALLERY_BRUTAL) $(GALLERY_LIGHT) $(STYLE_DIR)/gallery $(STYLE_DIR)/gallery-brutal-light.png
 
 # Checks the style against the no-motion rule: a pointer passing over an
 # open list or menu never scrolls it. Offscreen.

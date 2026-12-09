@@ -90,8 +90,9 @@ Item {
             anchors.fill: parent
             z: -1
             radius: parent.radius
-            edge: root.danger ? Theme.error : Theme.wash(Theme.accent, 0.35)
-            fill: Theme.brutal ? Theme.surface : Theme.popupFill
+            edge: Theme.brutal ? "transparent" : root.danger ? Theme.error : Theme.wash(Theme.accent, 0.35)
+            depth: Theme.depthPopup
+            fill: Theme.brutal ? Theme.face : Theme.popupFill
         }
 
         // Clicks on the panel itself must not dismiss it.

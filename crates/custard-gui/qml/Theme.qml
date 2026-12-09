@@ -78,26 +78,33 @@ QtObject {
 
     // The desktop's accent if the platform reports one (Qt 6.6+), otherwise
     // the selection color, which every theme sets.
-    readonly property color accent: _useSystem ? _opaque(_sys.accent || _sys.highlight)
-                                               : (_c.accent || "#83a598")
-    readonly property color accentAlt: _useSystem ? _opaque(_sys.highlight)
-                                                  : (_c.accent_alt || "#d3869b")
+    readonly property color _accent: _useSystem ? _opaque(_sys.accent || _sys.highlight)
+                                                : (_c.accent || "#83a598")
+    readonly property color _accentAlt: _useSystem ? _opaque(_sys.highlight)
+                                                   : (_c.accent_alt || "#d3869b")
+    // In neubrutalism at full strength (popText), as everything is there.
+    readonly property color accent: brutal ? popText(_accent) : _accent
+    readonly property color accentAlt: brutal ? popText(_accentAlt) : _accentAlt
     readonly property color selection: _useSystem ? _mix(_opaque(_sys.highlight), _sys.window, 0.55)
                                                   : (_c.selection || "#3c3836")
     // highlightedText pairs with `highlight`, which is not necessarily what
     // `accent` ended up being, so this is chosen against the accent itself.
-    readonly property color onAccent: _useSystem ? (_luma(accent) > 0.55 ? "#101010" : "#ffffff")
-                                                 : (_c.on_accent || "#1d2021")
+    readonly property color onAccent: brutal ? ink
+                                      : _useSystem ? (_luma(accent) > 0.55 ? "#101010" : "#ffffff")
+                                      : (_c.on_accent || "#1d2021")
 
     // Qt has no palette role that means "this went well" or "this is wrong",
     // so these stay fixed, in a light and a dark variant that both read
     // against the background they land on.
-    readonly property color ok: _useSystem ? (dark ? "#8fbf5f" : "#3f6f20")
-                                           : (_c.ok || "#b8bb26")
-    readonly property color warn: _useSystem ? (dark ? "#e0a93b" : "#8a5a00")
-                                             : (_c.warn || "#fabd2f")
-    readonly property color error: _useSystem ? (dark ? "#e56b5c" : "#a11")
-                                              : (_c.error || "#fb4934")
+    readonly property color _ok: _useSystem ? (dark ? "#8fbf5f" : "#3f6f20")
+                                            : (_c.ok || "#b8bb26")
+    readonly property color _warn: _useSystem ? (dark ? "#e0a93b" : "#8a5a00")
+                                              : (_c.warn || "#fabd2f")
+    readonly property color _error: _useSystem ? (dark ? "#e56b5c" : "#a11")
+                                               : (_c.error || "#fb4934")
+    readonly property color ok: brutal ? popText(_ok) : _ok
+    readonly property color warn: brutal ? popText(_warn) : _warn
+    readonly property color error: brutal ? popText(_error) : _error
 
     // --- color helpers -----------------------------------------------------
 
@@ -120,6 +127,37 @@ QtObject {
                            : _mix(Qt.rgba(0, 0, 0, 1), c, -amount)
     }
 
+    // WCAG's relative luminance, 0 (black) to 1 (white).
+    function _lin(v) {
+        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+    }
+    function luminance(c) {
+        return 0.2126 * _lin(c.r) + 0.7152 * _lin(c.g) + 0.0722 * _lin(c.b)
+    }
+    // Neubrutalism's accents at full strength: the hue kept, saturated to at
+    // least the spec's share, at the luminance of a fill with black text on
+    // it (pop), or of text on the background (popText). A gray stays gray.
+    function _pop(c, target) {
+        let k = Qt.color(c)
+        let h = Math.max(0, k.hslHue)
+        let sat = k.hslSaturation < 0.08 ? k.hslSaturation : Math.max(k.hslSaturation, specBrutalPopSaturation)
+        let lo = 0, hi = 1
+        for (let i = 0; i < 18; i++) {
+            let mid = (lo + hi) / 2
+            if (luminance(Qt.hsla(h, sat, mid, 1)) < target)
+                lo = mid
+            else
+                hi = mid
+        }
+        return Qt.hsla(h, sat, (lo + hi) / 2, 1)
+    }
+    function pop(c) {
+        return brutal ? _pop(c, specBrutalPopFillLuminance) : c
+    }
+    function popText(c) {
+        return _pop(c, specBrutalPopTextLuminance)
+    }
+
     // Drop any alpha. Some themes set a translucent highlight, which would
     // let whatever is behind a slider or a selected row show through it.
     function _opaque(c) {
@@ -138,9 +176,17 @@ QtObject {
     readonly property real specAcrylicWellExtra: 0.05
     readonly property real specAcrylicWellShade: dark ? -0.45 : -0.12
     readonly property real specAcrylicWindowTint: dark ? 0.72 : 0.9
-    readonly property real specBrutalInkMix: 0.85
-    readonly property real specBrutalInkShade: -0.7
-    readonly property int specBrutalInkWidth: 2
+    readonly property real specBrutalFaceShade: dark ? 0.2 : 0.75
+    readonly property real specBrutalInkShade: -1.0
+    readonly property int specBrutalInkWidth: 3
+    readonly property int specBrutalLift: 2
+    readonly property real specBrutalPopFillLuminance: 0.42
+    readonly property real specBrutalPopSaturation: 0.8
+    readonly property real specBrutalPopTextLuminance: dark ? 0.36 : 0.1
+    readonly property int specBrutalRadius: 0
+    readonly property int specBrutalShadow: 5
+    readonly property int specBrutalShadowLarge: 8
+    readonly property int specBrutalShadowSmall: 3
     readonly property int specDepthInset: 4
     readonly property int specDepthNormal: 4
     readonly property int specDepthSmall: 3
@@ -166,11 +212,13 @@ QtObject {
     // --- style ---------------------------------------------------------------
     //
     // Neumorphic (the default) or neubrutalism, from the app's settings.
-    // Neubrutalism draws every raised shape as a flat face with a thick
-    // outline over a hard shadow, offset to the bottom right and not
-    // blurred; a pressed-in shape keeps its outline and loses its shadow.
-    // Nothing shifts when pressed: the shape stays where the pointer left
-    // it, only its shadow goes.
+    // Neubrutalism, after neubrutalism.com (style/spec.toml [brutal]): square
+    // faces with a thick black outline over a hard black shadow, offset to
+    // the bottom right and not blurred, and saturated accents as solid fills
+    // with black text. A button under the pointer lifts toward the top left
+    // and, held, sits down into its shadow (the user allowed this small move
+    // for this style); a pressed-in shape keeps its outline and has no
+    // shadow.
 
     readonly property bool brutal: (_state.settings || {}).style === "neubrutalism"
 
@@ -207,7 +255,7 @@ QtObject {
     readonly property color windowFill: acrylic ? wash(bg, _tint) : bg
     // A raised shape's face: the window color, a surface in neubrutalism,
     // and in acrylic a frosted panel, a little lighter than the window.
-    readonly property color face: brutal ? surface
+    readonly property color face: brutal ? _shade(bg, specBrutalFaceShade)
                                          : (acrylic ? wash(_shade(bg, specAcrylicFaceShade), _coat(frost)) : bg)
     // Acrylic's shadows: a floating card's one shadow, cast straight down,
     // and its rim. They are not drawn from the background as the
@@ -215,11 +263,9 @@ QtObject {
     readonly property color dropShadow: Qt.rgba(0, 0, 0, specAcrylicDropAlpha)
     readonly property color rim: Qt.rgba(1, 1, 1, specAcrylicRimAlpha)
     readonly property color innerShadow: Qt.rgba(0, 0, 0, specAcrylicInnerAlpha)
-    // The outline, and the hard shadow under it, in one ink: near black on
-    // a light background, and close to the text color on a dark one. A dark
-    // shadow on a dark background does not show, and a shadow that does not
-    // show is not this style.
-    readonly property color ink: dark ? _mix(fg, bg, specBrutalInkMix) : _shade(fg, specBrutalInkShade)
+    // The outline, and the hard shadow under it, in one ink: black, on any
+    // background. On a dark one the faces are lifted (face) so it shows.
+    readonly property color ink: _shade(bg, specBrutalInkShade)
     readonly property color drop: ink
     readonly property int inkWidth: specBrutalInkWidth
 
@@ -257,9 +303,14 @@ QtObject {
                                                  _coat(Math.min(0.95, frost + specAcrylicWellExtra)))
                                           : _shade(bg, specNeuWellShade)
     // How far a raised shape stands out, and how deep a pressed one goes.
-    readonly property int depth: specDepthNormal
-    readonly property int depthSmall: specDepthSmall
+    // In neubrutalism, the hard shadow's offset: cards and buttons, small
+    // controls, and popups and dialogs.
+    readonly property int depth: brutal ? specBrutalShadow : specDepthNormal
+    readonly property int depthSmall: brutal ? specBrutalShadowSmall : specDepthSmall
     readonly property int depthInset: specDepthInset
+    readonly property int depthPopup: brutal ? specBrutalShadowLarge : specDepthNormal
+    // Neubrutalism only: how far a button under the pointer lifts.
+    readonly property int lift: brutal ? specBrutalLift : 0
     // A raised shape's shadow blur, as a share of its depth. A floating
     // card's shadow is softer and wider.
     readonly property real raisedBlur: acrylic ? specAcrylicDropBlur : specNeuRaisedBlur
@@ -281,8 +332,8 @@ QtObject {
     readonly property int pad: 16
     readonly property int gap: 10
     readonly property int gapSmall: 6
-    readonly property int radius: brutal ? 6 : 12
-    readonly property int radiusSmall: brutal ? 4 : 8
+    readonly property int radius: brutal ? specBrutalRadius : 12
+    readonly property int radiusSmall: brutal ? specBrutalRadius : 8
     readonly property int rowHeight: 34
     readonly property int sidebarWidth: 188
     readonly property int listWidth: 300

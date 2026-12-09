@@ -85,13 +85,33 @@ drop_blur = 1.0
 
 # Neubrutalism: flat faces with thick outlines over hard, offset shadows.
 [brutal]
-# The outline and its shadow, in one ink. On a dark background, the text
-# color with this share of it against the background; on a light one, the
-# text color darkened by this much. A dark shadow on a dark background
-# does not show, and a shadow that does not show is not this style.
-ink_mix = 0.85
-ink_shade = -0.7
-ink_width = 2
+# After neubrutalism.com: square corners, thick black outlines, hard black
+# shadows offset to the bottom right with no blur, and a few saturated
+# accents as solid fills.
+radius = 0
+# The outline and its shadow, in one ink: the background taken this far
+# toward black, so black.
+ink_shade = -1.0
+ink_width = 3
+# The hard shadow's offset, in pixels: small controls (compact buttons,
+# stickers, switches), cards and buttons, popups and dialogs.
+shadow_small = 3
+shadow = 5
+shadow_large = 8
+# Under the pointer a button lifts this far toward the top left, its shadow
+# staying where it was; held, it sits down into its shadow.
+lift = 2
+# A raised face against the background: lighter on a dark one, so black ink
+# shows around it; near white on a light one.
+face_shade = [0.2, 0.75]
+# Accents at full strength: the scheme's own hues, saturated to at least
+# this, at this luminance (WCAG's relative luminance, 0 black to 1 white).
+# A fill has black text on it: 0.42 gives that about 9:1. Text on the
+# background: about 5:1 against a dark one, 6:1 against a light one. By
+# luminance rather than lightness, so a blue is as bright as a yellow.
+pop_saturation = 0.8
+pop_fill_luminance = 0.42
+pop_text_luminance = [0.36, 0.1]
 
 # How far shapes stand out, in pixels. Each of the three is laid out at its
 # own size, so each has its own.

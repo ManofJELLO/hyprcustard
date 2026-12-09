@@ -7,7 +7,7 @@ Item {
     id: panel
 
     // Room around the card for its shadow.
-    readonly property int pad: Config.shaped ? Theme.floatReach(Theme.depth) + 1 : 4
+    readonly property int pad: Config.shaped ? Theme.floatReach(Theme.depthPopup) + 1 : 4
     default property alias content: inner.data
 
     Item {
@@ -39,6 +39,7 @@ Item {
             floating: true
             visible: Config.shaped
             anchors.fill: parent
+            depth: Theme.depthPopup
             radius: 10
         }
 

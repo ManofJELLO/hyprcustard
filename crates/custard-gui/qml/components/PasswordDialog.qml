@@ -71,8 +71,9 @@ Item {
             anchors.fill: parent
             z: -1
             radius: parent.radius
-            edge: root.retry ? Theme.error : Theme.wash(Theme.accent, 0.35)
-            fill: Theme.brutal ? Theme.surface : Theme.popupFill
+            edge: Theme.brutal ? "transparent" : root.retry ? Theme.error : Theme.wash(Theme.accent, 0.35)
+            depth: Theme.depthPopup
+            fill: Theme.brutal ? Theme.face : Theme.popupFill
         }
 
         ColumnLayout {

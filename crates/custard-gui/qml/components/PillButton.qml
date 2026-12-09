@@ -29,7 +29,8 @@ Button {
     FontMetrics {
         id: labelMetrics
         font.pixelSize: control.compact ? Theme.fontSizeSmall : Theme.fontSize
-        font.weight: control.primary || control.compact ? Font.DemiBold : Font.Normal
+        font.weight: Theme.brutal ? Font.Bold
+                     : control.primary || control.compact ? Font.DemiBold : Font.Normal
     }
 
     implicitHeight: control.compact ? 22 : Theme.rowHeight
@@ -40,33 +41,43 @@ Button {
 
     readonly property color _tint: danger ? Theme.error : Theme.accent
     readonly property bool _sunk: control.down || control.checked
-    readonly property bool _filled: Theme.brutal && (control.primary || control.danger) && control.enabled
-    readonly property real _radius: control.compact ? height / 2 : Theme.radiusSmall
+    // Neubrutalism fills a primary, danger or chosen button with its color
+    // at full strength, black text on it.
+    readonly property bool _filled: Theme.brutal && (control.primary || control.danger || control.checked)
+                                    && control.enabled
+    readonly property real _radius: control.compact && !Theme.brutal ? height / 2 : Theme.radiusSmall
 
     // Raised, and pressed in while held. A primary or danger button says so
     // with the color of its text.
     background: Raised {
+        id: face
         implicitHeight: control.implicitHeight
         opacity: control.enabled ? 1.0 : 0.45
-        sunk: control._sunk
+        // Neubrutalism: a held button sits down into its shadow rather than
+        // being pressed in, and one under the pointer lifts.
+        sunk: Theme.brutal ? false : control._sunk
+        pressed: control.down
+        hovered: control.hovered && control.enabled
         radius: control._radius
-        depth: control._sunk ? (control.compact ? 2 : Theme.depthSmall)
-                             : (control.compact ? 2 : (control.hovered ? Theme.depthSmall + 1
-                                                                       : Theme.depthSmall))
+        depth: Theme.brutal ? (control.compact ? Theme.depthSmall : Theme.depth)
+               : control._sunk ? (control.compact ? 2 : Theme.depthSmall)
+               : (control.compact ? 2 : (control.hovered ? Theme.depthSmall + 1 : Theme.depthSmall))
         ring: control.visualFocus
         ringColor: control._tint
         // Neubrutalism fills a primary or danger button with its color.
-        fill: control._filled ? control._tint
+        fill: control._filled ? Theme.pop(control._tint)
               : (control._sunk ? Theme.well : Theme.face)
     }
 
     contentItem: Text {
+        // On the face, wherever it has moved to.
+        transform: Translate { x: face.shift; y: face.shift }
         text: control.text
         color: {
             if (!control.enabled)
                 return Theme.muted
             if (control._filled)
-                return Theme.onColor(control._tint)
+                return Theme.ink
             if (control.primary)
                 return Theme.accent
             if (control.danger)
@@ -74,7 +85,8 @@ Button {
             return Theme.fg
         }
         font.pixelSize: control.compact ? Theme.fontSizeSmall : Theme.fontSize
-        font.weight: control.primary || control.compact ? Font.DemiBold : Font.Normal
+        font.weight: Theme.brutal ? Font.Bold
+                     : control.primary || control.compact ? Font.DemiBold : Font.Normal
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
