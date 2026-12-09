@@ -978,8 +978,13 @@ void Style::polish(QWidget* w)
     if (auto* area = framelessView(w)) {
         QWidget* port = area->viewport();
         const QColor base = port->palette().color(QPalette::Base);
-        if (port->autoFillBackground() && port->backgroundRole() == QPalette::Base && base.alpha() == 255
-            && !port->property(kWell).isValid()) {
+        // In a frosted window every Base is see-through (frostPalette), so
+        // an opaque one is not what tells the app's own fill from Qt's; and
+        // the window, polished first, may have cleared the fill already
+        // (clearFill), which it does only to Qt's own.
+        const bool cleared = port->property(kFillOff).isValid();
+        if ((port->autoFillBackground() || cleared) && port->backgroundRole() == QPalette::Base
+            && (base.alpha() == 255 || frosted(area->window())) && !port->property(kWell).isValid()) {
             port->setProperty(kWell, true);
             // Its corners show the window behind; it is also no longer
             // opaque, so scrolling repaints it rather than moving its edges.

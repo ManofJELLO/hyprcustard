@@ -228,12 +228,22 @@ int main(int argc, char** argv)
     tree->setSortingEnabled(true);
     tree->sortByColumn(0, Qt::AscendingOrder);
     tree->setMinimumHeight(110);
+    // A frameless list, as Octopi's package list is: Custard draws its well.
+    auto* bare = new QTreeWidget;
+    bare->setFrameShape(QFrame::NoFrame);
+    bare->setIndentation(0);
+    bare->setColumnCount(2);
+    bare->setHeaderLabels({ QStringLiteral("Frameless"), QStringLiteral("Version") });
+    for (int i = 0; i < 3; ++i)
+        new QTreeWidgetItem(bare, { QStringLiteral("package-%1").arg(i + 1), QStringLiteral("1.%1-1").arg(i) });
+    bare->topLevelItem(0)->setSelected(true);
+    bare->setMinimumHeight(90);
     auto* tabs = new QTabWidget;
     tabs->addTab(new QTextEdit(QStringLiteral("A text area in a tab.")), QStringLiteral("Chosen"));
     tabs->addTab(new QWidget, QStringLiteral("Other"));
     tabs->addTab(new QWidget, QStringLiteral("Disabled"));
     tabs->setTabEnabled(2, false);
-    grid->addWidget(group(QStringLiteral("Views and tabs"), { tree, tabs }), 3, 1);
+    grid->addWidget(group(QStringLiteral("Views and tabs"), { tree, bare, tabs }), 3, 1);
 
     // Scrollbars, frames and lines
     auto scrollBar = [](Qt::Orientation o, int value) {
