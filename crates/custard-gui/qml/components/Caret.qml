@@ -66,7 +66,10 @@ Item {
         width: caret.width + 2 * spectrumLine.spread
         height: caret.height + 2 * spectrumLine.spread
         visible: false
-        layer.enabled: Theme.acrylic && caret.shown
+        // Always on in acrylic: switched off as the caret hid, the blur
+        // below did not pick the layer up again, and the glow was gone
+        // after the first keystroke.
+        layer.enabled: Theme.acrylic
         Rectangle {
             anchors.centerIn: parent
             width: 6

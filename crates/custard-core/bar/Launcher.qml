@@ -309,7 +309,9 @@ PanelWindow {
                         rightMargin: 12
                         verticalCenter: parent.verticalCenter
                     }
-                    clip: true
+                    // Cut only text too long to fit, so the caret's glow
+                    // can spill past the field's edges otherwise.
+                    clip: search.contentWidth > search.width
                     color: Theme.foreground
                     selectionColor: Theme.aqua
                     selectedTextColor: Theme.hardBackground
