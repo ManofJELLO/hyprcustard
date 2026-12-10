@@ -88,6 +88,18 @@ fn bar_layers(sig: &str) -> Vec<(i64, i64, i64, i64)> {
     found
 }
 
+/// The space Hyprland keeps clear of windows on each side of the monitor,
+/// left, top, right and bottom: what the bar reserves.
+fn reserved(sig: &str) -> Vec<i64> {
+    let out = hyprctl::on_instance(sig, &["monitors", "-j"]).unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap_or_default();
+    v.as_array()
+        .and_then(|ms| ms.iter().find(|m| m["disabled"] != true))
+        .and_then(|m| m["reserved"].as_array())
+        .map(|r| r.iter().filter_map(|n| n.as_i64()).collect())
+        .unwrap_or_default()
+}
+
 fn wait_for<T>(secs: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> {
     let deadline = Instant::now() + Duration::from_secs(secs);
     while Instant::now() < deadline {
@@ -177,12 +189,37 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
         .expect("start Quickshell");
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // The spaces set on the Bar page are measured to the box. The flat
+        // style keeps 4px around the box for its shadow, inside the surface:
+        // on the screen's side that room comes out of the space set there.
+        const ROOM: i64 = 4;
+        let edge = i64::from(settings.edge_margin);
+        let height = i64::from(settings.height);
+        let edge_room = ROOM.min(edge);
+        let tall = edge_room + height + ROOM;
         let top = wait_for(10, || bar_layers(&nested.sig).first().copied())
             .expect("the bar maps a layer surface");
-        shot(&nested.socket, "bar-top");
-        let h = i64::from(settings.height) + 8;
-        assert_eq!((top.1, top.3), (i64::from(settings.edge_margin), h), "at the top: {top:?}");
+        assert_eq!((top.1, top.3), (edge - edge_room, tall), "at the top: {top:?}");
         assert_eq!(top.2, 1600, "the whole width");
+        // Windows are kept clear of the box only, not of the shadow's room.
+        let kept = edge + height;
+        wait_for(5, || (reserved(&nested.sig) == [0, kept, 0, 0]).then_some(()))
+            .unwrap_or_else(|| panic!("{kept} kept clear at the top: {:?}", reserved(&nested.sig)));
+        // The box, opaque, starts the edge's space down: its first row is
+        // the scheme's background once Hyprland's fade-in is over, and the
+        // row above it, the shadow's room, is not.
+        let bg = scheme.role("background").to_string();
+        let box_row = |y: i64| pixel(&nested.socket, 800, y as usize);
+        wait_for(5, || (box_row(edge + 1) == bg && box_row(edge - 2) != bg).then_some(()))
+            .unwrap_or_else(|| {
+                shot(&nested.socket, "bar-top");
+                panic!(
+                    "the box does not start at {edge}: {} above, {}",
+                    box_row(edge - 2),
+                    box_row(edge + 1)
+                )
+            });
+        shot(&nested.socket, "bar-top");
 
         // A change to its settings moves it, without a restart.
         settings.position = "bottom".into();
@@ -191,41 +228,24 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
         let bottom = wait_for(5, || bar_layers(&nested.sig).first().copied().filter(|l| l.1 > 200))
             .expect("the bar moves to the bottom");
         shot(&nested.socket, "bar-bottom");
-        assert_eq!(bottom.1 + bottom.3, 500 - i64::from(settings.edge_margin), "{bottom:?}");
-        assert_eq!((bottom.0, bottom.2), (100, 1400), "{bottom:?}");
+        assert_eq!(bottom.1 + bottom.3, 500 - (edge - edge_room), "{bottom:?}");
+        let side = 100 - ROOM;
+        assert_eq!((bottom.0, bottom.2), (side, 1600 - 2 * side), "{bottom:?}");
+        wait_for(5, || (reserved(&nested.sig) == [0, 0, 0, kept]).then_some(()))
+            .unwrap_or_else(|| panic!("{kept} kept clear below: {:?}", reserved(&nested.sig)));
 
-        // Space kept clear on the windows' side: the surface grows by it, and
-        // at the bottom the box stays on the screen's edge with the space above.
+        // Space kept clear on the windows' side: more is reserved, and the
+        // surface, which holds only the box and its shadow, stays the same.
         settings.window_gap = 6;
         bar::write_settings(&home, &settings, &machine).unwrap();
-        let tall = i64::from(settings.height) + 8 + 6;
-        let gapped =
-            wait_for(5, || bar_layers(&nested.sig).first().copied().filter(|l| l.3 == tall))
-                .unwrap_or_else(|| {
-                    panic!("the bar did not grow to {tall}: {:?}", bar_layers(&nested.sig))
-                });
-        assert_eq!(gapped.1 + gapped.3, 500 - i64::from(settings.edge_margin), "{gapped:?}");
-        // Hyprland animates the layer to its new place, so wait for it to land:
-        // the box's first and last rows are the background, the gap above it
-        // is not.
-        let bg = scheme.role("background").to_string();
-        let box_top = (gapped.1 + 6 + 4) as usize;
-        let box_last = box_top + settings.height as usize - 1;
-        let landed = || {
-            let (first, last) =
-                (pixel(&nested.socket, 800, box_top + 1), pixel(&nested.socket, 800, box_last - 1));
-            let gap = pixel(&nested.socket, 800, box_top - 6);
-            (first == bg && last == bg && gap != bg).then_some(())
-        };
-        wait_for(5, landed).unwrap_or_else(|| {
-            shot(&nested.socket, "bar-gap");
-            panic!("the box is not below a clear gap of 6px")
-        });
+        wait_for(5, || (reserved(&nested.sig) == [0, 0, 0, kept + 6]).then_some(()))
+            .unwrap_or_else(|| panic!("the gap is not kept clear: {:?}", reserved(&nested.sig)));
+        assert_eq!(bar_layers(&nested.sig).first().map(|l| l.3), Some(tall), "same surface");
         shot(&nested.socket, "bar-gap");
         settings.window_gap = 0;
         bar::write_settings(&home, &settings, &machine).unwrap();
-        wait_for(5, || bar_layers(&nested.sig).first().copied().filter(|l| l.3 == tall - 6))
-            .expect("the bar shrinks back");
+        wait_for(5, || (reserved(&nested.sig) == [0, 0, 0, kept]).then_some(()))
+            .expect("the gap goes again");
 
         // Words instead of icons, and fewer modules: still no errors.
         settings.icons = "text".into();
@@ -313,13 +333,10 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
             })
             .unwrap_or_else(|| panic!("the {name} did not open: {:?}", bar_layers(&nested.sig)));
             assert!((menu.0 + menu.2 / 2 - 800).abs() <= 1, "{name} centered across: {menu:?}");
-            // Centered in the room the bar leaves: here the bar is at the
-            // bottom, so the menu is above it and clear of it.
-            let bar_top = bar_layers(&nested.sig).into_iter().map(|l| l.1).max().unwrap();
-            assert!(
-                (menu.1 + menu.3 / 2 - bar_top / 2).abs() <= 1,
-                "{name} centered down: {menu:?}"
-            );
+            // Centered in the room the bar leaves windows: here the bar is
+            // at the bottom, so the menu is above the box and clear of it.
+            let room = 500 - reserved(&nested.sig)[3];
+            assert!((menu.1 + menu.3 / 2 - room / 2).abs() <= 1, "{name} centered down: {menu:?}");
             std::thread::sleep(Duration::from_millis(600));
             shot(&nested.socket, name);
             if target == "launcher" {
@@ -362,6 +379,23 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
         // Neumorphic, with the menus in the top right corner: the bar grows
         // to make room for its shadow, and each menu sits a margin from the
         // corner (the bar is at the bottom, so nothing is above them).
+        // The shadow's room on the sides comes out of their 100px, on the
+        // screen's edge out of its 4px, and windows still keep clear of the
+        // box only. Returns the room on the windows' side.
+        let grows_for_shadow = |style: &str| -> i64 {
+            let surface = wait_for(5, || {
+                bar_layers(&nested.sig).first().copied().filter(|l| l.3 > tall && l.0 < side)
+            })
+            .unwrap_or_else(|| {
+                panic!("the {style} bar did not grow: {:?}", bar_layers(&nested.sig))
+            });
+            let room = surface.3 - edge_room - height;
+            assert!(room > ROOM, "{style}: {room}px for the shadow, from {surface:?}");
+            assert_eq!(surface.0, 100 - room, "{style}: the side's room: {surface:?}");
+            assert_eq!(surface.1 + surface.3, 500 - (edge - edge_room), "{style}: {surface:?}");
+            assert_eq!(reserved(&nested.sig), [0, 0, 0, kept], "{style}: the box only");
+            room
+        };
         settings.style = "neumorphic".into();
         settings.menu_position = "top-right".into();
         settings.menu_margin = 20;
@@ -370,11 +404,7 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
         settings.launcher_icons = false;
         settings.launcher_rows = 5;
         bar::write_settings(&home, &settings, &machine).unwrap();
-        let grown = i64::from(settings.height) + 2 * 10;
-        wait_for(5, || bar_layers(&nested.sig).first().copied().filter(|l| l.3 == grown))
-            .unwrap_or_else(|| {
-                panic!("the bar did not grow to {grown}: {:?}", bar_layers(&nested.sig))
-            });
+        let soft_room = grows_for_shadow("neumorphic");
         std::thread::sleep(Duration::from_millis(500));
         shot(&nested.socket, "bar-neumorphic");
         for (target, name) in
@@ -404,11 +434,17 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
         settings.style = "neubrutalism".into();
         settings.launcher_layout = "grid".into();
         bar::write_settings(&home, &settings, &machine).unwrap();
-        let grown = i64::from(settings.height) + 2 * 6;
-        wait_for(5, || bar_layers(&nested.sig).first().copied().filter(|l| l.3 == grown))
-            .unwrap_or_else(|| {
-                panic!("the bar did not become {grown} tall: {:?}", bar_layers(&nested.sig))
-            });
+        wait_for(5, || {
+            bar_layers(&nested.sig)
+                .first()
+                .copied()
+                .filter(|l| l.3 < edge_room + height + soft_room)
+        })
+        .unwrap_or_else(|| {
+            panic!("the bar did not shrink from neumorphic's: {:?}", bar_layers(&nested.sig))
+        });
+        let hard_room = grows_for_shadow("neubrutalism");
+        assert!(hard_room < soft_room, "{hard_room} < {soft_room}");
         std::thread::sleep(Duration::from_millis(500));
         shot(&nested.socket, "bar-brutal");
         for (target, name) in [("launcher", "launcher-brutal"), ("power", "power-menu-brutal")] {
