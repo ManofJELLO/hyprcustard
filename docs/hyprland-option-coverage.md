@@ -53,6 +53,13 @@ Option paths below use the Lua config's dots: `decoration.blur.variant`.
 
 ## P2 — the look, for some setups
 
+*Done 2026-12-09, except `cursor.invisible`, left out on purpose: switched
+on from a slider page, it hides the pointer needed to switch it back off.
+`misc.font_family` came first, with the Fonts card. Window groups get a card
+of their own; the group tab bar's 30 settings sit in a card folded under its
+switch. The groupbar's `priority`, `scrolling` and `middle_click_close` are
+behavior, so P3.*
+
 1. **group**: the border colors of grouped windows.
    1. `group.col` (4): border_active, border_inactive,
       border_locked_active, border_locked_inactive.

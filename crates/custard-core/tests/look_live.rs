@@ -4,7 +4,10 @@
 //! It writes each option's *current* value, so the desktop does not change.
 //! Ignored by default because it needs a live Hyprland session:
 //!
-//! cargo test -p custard-core --test look_live -- --ignored
+//! cargo test -p custard-core --test look_live -- --ignored --test-threads=1
+//!
+//! One at a time: one test sets values the others would read, and best
+//! against a nested Hyprland, since that one changes the desktop for a moment.
 
 use custard_core::look;
 
@@ -50,4 +53,42 @@ fn every_animation_and_curve_survives_a_write_and_read_back() {
         let q = after.curves[name];
         assert!(p.iter().zip(q).all(|(a, b)| (a - b).abs() < 1e-3), "{name}: {p:?} became {q:?}");
     }
+}
+
+#[test]
+#[ignore = "needs a running Hyprland, and changes it: run against a nested one"]
+fn texts_and_new_kinds_take_values_other_than_their_defaults() {
+    use look::LookValue::*;
+    let before = look::read_live().expect("read the look from Hyprland");
+    let set: Vec<(&str, look::LookValue)> = vec![
+        ("group.groupbar.font_weight_active", Text("bold".into())),
+        ("group.groupbar.font_weight_inactive", Text("600".into())),
+        ("group.groupbar.font_family", Text("Monospace".into())),
+        ("misc.splash_font_family", Text("Serif".into())),
+        ("general.float_gaps", Sides([1, 2, 3, 4])),
+        ("layout.single_window_aspect_ratio", Vec2([16.0, 9.0])),
+        ("group.groupbar.text_color_inactive", Color("#ff112233".into())),
+        ("group.col.border_active", Gradient { colors: vec!["#ff00ff00".into()], angle: 30.0 }),
+        ("cursor.zoom_factor", Float(1.0)),
+        ("misc.force_default_wallpaper", Int(0)),
+    ];
+    let pairs: Vec<(&str, &look::LookValue)> = set.iter().map(|(k, v)| (*k, v)).collect();
+    look::apply_live(&pairs).expect("Hyprland accepted the emitted Lua");
+    let after = look::read_live().expect("read the look again");
+    let mut wrong = Vec::new();
+    for (key, value) in &set {
+        match after.get(*key) {
+            // Hyprland reports a weight by its number.
+            Some(Text(t)) if *key == "group.groupbar.font_weight_active" && t == "700" => {}
+            Some(v) if v.same_as(value) => {}
+            other => wrong.push(format!("{key}: wrote {value:?}, read {other:?}")),
+        }
+    }
+    let back: Vec<(&str, &look::LookValue)> = before
+        .iter()
+        .filter(|(k, _)| set.iter().any(|(s, _)| s == k))
+        .map(|(k, v)| (k.as_str(), v))
+        .collect();
+    look::apply_live(&back).expect("put it back");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

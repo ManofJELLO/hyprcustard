@@ -25,8 +25,11 @@ Item {
                                        || ((row.host && row.host.byKey[row.parentKey]) || {}).value === true
 
     width: parent ? parent.width : 0
+    // Folded away by its card.
+    property bool folded: false
+
     // A blur variant's settings are shown only while it is the one chosen.
-    visible: row.opt.shown !== false
+    visible: !row.folded && row.opt.shown !== false
     implicitHeight: body.implicitHeight + (hintText.visible ? hintText.implicitHeight + 3 : 0)
                     + (theirsText.visible ? theirsText.implicitHeight + 3 : 0)
 

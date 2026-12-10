@@ -65,6 +65,10 @@ Item {
             return "decoration.dim_inactive"
         if (key.indexOf("decoration.wobble.") === 0 && key !== "decoration.wobble.enabled")
             return "decoration.wobble.enabled"
+        if (key.indexOf("group.groupbar.") === 0 && key !== "group.groupbar.enabled")
+            return "group.groupbar.enabled"
+        if (key === "misc.session_lock_blur")
+            return "misc.session_lock_xray"
         if (key === "decoration.motion_blur.samples")
             return "decoration.motion_blur.enabled"
         if (key === "decoration.blur.popups_ignorealpha")
@@ -302,14 +306,29 @@ Item {
                     title: groupCard.modelData.label
                     spacing: Theme.pad
 
+                    // The tab bar's thirty settings start folded under its
+                    // switch; only the user's click opens them.
+                    readonly property bool foldable: groupCard.modelData.id === "group_bar"
+                    property bool folded: foldable
+
                     Repeater {
                         model: groupCard.modelData.keys
 
                         LookOptionRow {
                             required property var modelData
+                            required property int index
                             host: page
                             key: modelData
+                            folded: groupCard.folded && index > 0
                         }
+                    }
+
+                    PillButton {
+                        visible: groupCard.foldable
+                        text: groupCard.folded
+                              ? "Show its " + (groupCard.modelData.keys.length - 1) + " settings"
+                              : "Fold them away"
+                        onClicked: groupCard.folded = !groupCard.folded
                     }
                 }
             }
