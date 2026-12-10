@@ -10,10 +10,15 @@ import Quickshell.Widgets
 //
 // A submenu opens beside its entry on click, as another TrayMenu.
 //
-// Set `open` rather than `visible`. A top-level menu keeps its entries loaded
-// even while closed, so it opens at once at its final size; a submenu waits
-// until the app has sent its entries. Either way it never grows or slides
-// while shown (growing left artifacts behind with Steam).
+// Set `open` rather than `visible`. A menu loads its entries only while open
+// and is shown once the app has sent them, so it never grows or slides while
+// shown (growing left artifacts behind with Steam).
+//
+// Holding the menu while closed would skip that fresh load on open, and
+// Quickshell 0.3.2 mishandles a partial update to an entry: an app that sends
+// only a changed label or check (as the spec says) loses the entry's other
+// properties, so a submenu entry turns into a plain one until the menu loads
+// again. A fresh load each time it opens keeps the menu whole.
 //
 // A click outside closes it through Hyprland's focus grab. The bar is in the
 // grab (`grabWindows`), so a click on another tray icon reaches that icon.
@@ -87,7 +92,7 @@ PopupWindow {
 
     QsMenuOpener {
         id: opener
-        menu: root.isSub ? (root.open ? root.handle : null) : root.handle
+        menu: root.open ? root.handle : null
     }
 
     HyprlandFocusGrab {
