@@ -27,6 +27,11 @@ Item {
     // A warning (a low battery) colors the text.
     property color textColor: Theme.foreground
     property string tooltip: ""
+    // A drawn icon after the text (AlertMark), in place of a font glyph.
+    property Component icon: null
+    property real iconGap: 5
+    readonly property real _iconSpace: iconBox.item
+        ? iconBox.item.implicitWidth + (labelBox.width > 0 ? m.iconGap : 0) : 0
     property bool tooltipRich: false
     property int buttons: Qt.NoButton
     readonly property alias hovered: hover.hovered
@@ -37,7 +42,7 @@ Item {
 
     visible: shown
     Layout.fillHeight: true
-    implicitWidth: _edgeLeft + padLeft + labelBox.width + padRight + _edgeRight
+    implicitWidth: _edgeLeft + padLeft + labelBox.width + _iconSpace + padRight + _edgeRight
 
     TextMetrics {
         id: reserve
@@ -70,7 +75,9 @@ Item {
         height: label.implicitHeight
         Text {
             id: label
-            anchors.centerIn: parent
+            // Against the icon when there is one, centered otherwise.
+            x: m.icon ? parent.width - width : (parent.width - width) / 2
+            anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width)
             text: m.text
             elide: Text.ElideRight
@@ -79,6 +86,14 @@ Item {
             font.family: Theme.font
             font.pixelSize: m.fontSize
         }
+    }
+
+    Loader {
+        id: iconBox
+        sourceComponent: m.icon
+        x: labelBox.x + labelBox.width + (labelBox.width > 0 ? m.iconGap : 0)
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: m.padTop / 2
     }
 
     HoverHandler { id: hover }
