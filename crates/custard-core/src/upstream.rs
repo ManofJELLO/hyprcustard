@@ -90,6 +90,8 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
         "palette",
         "takes where colours come from; the page's Popup colours setting and FSC's tray cover it",
     ),
+    // FSC 0.15.
+    ("style", "takes a style; the page's Popup style setting and FSC's tray cover it"),
 ];
 
 /// Plugin uniforms that are not for shaders to declare.
@@ -268,8 +270,36 @@ fn fishsticks_and_custard() {
     fsc_desktop(&root, &mut r);
     fsc_languages(&root, &mut r);
     fsc_packaging(&root, &mut r);
+    fsc_style(&root, &mut r);
 
     r.finish();
+}
+
+/// FSC 0.15 draws its popup in hyprcustard's styles (`[ui] style`), with a
+/// copy of the window's style numbers (qml/Look.qml) and of the shader
+/// (shaders/neu.frag). Both are held to this app's own. An FSC from before
+/// them has neither.
+fn fsc_style(root: &Path, r: &mut Report) {
+    let block = |text: &str| -> Option<String> {
+        let a = text.find("// BEGIN style-spec")?;
+        let b = text[a..].find("// END style-spec")? + a;
+        Some(text[a..b].to_string())
+    };
+    if root.join("crates/fsc-app/qml/Look.qml").exists() {
+        let theirs = block(&read(root, "crates/fsc-app/qml/Look.qml"));
+        let mine = block(include_str!("../../custard-gui/qml/Theme.qml"));
+        if theirs.is_none() {
+            r.gone("FSC's qml/Look.qml has no style-spec block");
+        } else if theirs != mine {
+            r.changed("style numbers: FSC's qml/Look.qml differs from the window's Theme.qml");
+        }
+    }
+    if root.join("crates/fsc-app/shaders/neu.frag").exists()
+        && read(root, "crates/fsc-app/shaders/neu.frag")
+            != include_str!("../../custard-gui/shaders/neu.frag")
+    {
+        r.changed("shader: FSC's shaders/neu.frag differs from this app's (then run its packaging/release/shaders.sh)");
+    }
 }
 
 /// The settings page against `config.example.toml` (FSC's documented
