@@ -1732,9 +1732,37 @@ impl LookValue {
                 LookValue::Gradient { colors: b, angle: y },
             ) => a == b && close(*x, *y),
             (LookValue::Vec2([a, b]), LookValue::Vec2([c, d])) => close(*a, *c) && close(*b, *d),
+            // A font weight set as a name is reported back as its number.
+            (LookValue::Text(a), LookValue::Text(b)) => {
+                a == b || font_weight(a).is_some_and(|w| font_weight(b) == Some(w))
+            }
             _ => self == other,
         }
     }
+}
+
+/// A font weight, given as a number or as one of Pango's names, as its
+/// number: what Hyprland reports for one however it was set.
+fn font_weight(text: &str) -> Option<u32> {
+    let t = text.trim().to_ascii_lowercase();
+    if let Ok(n) = t.parse::<u32>() {
+        return Some(n);
+    }
+    Some(match t.as_str() {
+        "thin" => 100,
+        "ultralight" => 200,
+        "light" => 300,
+        "semilight" => 350,
+        "book" => 380,
+        "normal" => 400,
+        "medium" => 500,
+        "semibold" => 600,
+        "bold" => 700,
+        "ultrabold" => 800,
+        "heavy" => 900,
+        "ultraheavy" => 1000,
+        _ => return None,
+    })
 }
 
 /// A float as Lua, without the noise of `0.30000001`.
@@ -2301,7 +2329,24 @@ pub fn view(
                 }
             };
             let value = if following {
-                shown(o.follows).or_else(|| find(o.follows).map(default_of))
+                // Down the chain: a locked tab's title follows the other
+                // titles' color, which may itself be unset and follow the
+                // focused one's.
+                let mut key = o.follows;
+                let mut hops = 0;
+                loop {
+                    if let Some(v) = shown(key) {
+                        break Some(v);
+                    }
+                    match find(key) {
+                        Some(t) if !t.follows.is_empty() && hops < OPTIONS.len() => {
+                            key = t.follows;
+                            hops += 1;
+                        }
+                        Some(t) => break Some(default_of(t)),
+                        None => break None,
+                    }
+                }
             } else {
                 own.or(reported).cloned()
             }
@@ -2412,6 +2457,20 @@ mod tests {
         look.values.insert("decoration.blur.variant".into(), LookValue::Text("prism".into()));
         assert_eq!(shown(&look, "decoration.blur.glass.size"), json!(true));
         assert_eq!(shown(&look, "decoration.blur.acrylic.tint"), json!(false));
+    }
+
+    #[test]
+    fn an_unset_option_follows_down_a_chain_of_unset_ones() {
+        let mut look = Look::default();
+        let red = LookValue::Color("#ffff0000".into());
+        look.values.insert("group.groupbar.text_color".into(), red.clone());
+        let options = view(&look, &look, &BTreeMap::new(), false, &[])["options"].clone();
+        let value = |key: &str| {
+            options.as_array().unwrap().iter().find(|o| o["key"] == key).unwrap()["value"].clone()
+        };
+        // Locked others follow the other titles, which follow the focused one.
+        assert_eq!(value("group.groupbar.text_color_locked_inactive"), red.to_json());
+        assert_eq!(value("group.groupbar.text_color_inactive"), red.to_json());
     }
 
     #[test]
@@ -2572,5 +2631,9 @@ mod tests {
     fn reported_floats_count_as_the_same() {
         assert!(LookValue::Float(0.08).same_as(&LookValue::Float(0.079999998)));
         assert!(!LookValue::Float(0.08).same_as(&LookValue::Float(0.09)));
+        // A weight set by name comes back as its number.
+        assert!(LookValue::Text("bold".into()).same_as(&LookValue::Text("700".into())));
+        assert!(!LookValue::Text("bold".into()).same_as(&LookValue::Text("400".into())));
+        assert!(!LookValue::Text("Sans".into()).same_as(&LookValue::Text("Serif".into())));
     }
 }

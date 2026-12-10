@@ -102,8 +102,15 @@ Item {
         }
     }
 
+    // Zoom magnifies the screen around the pointer, and the aspect ratio
+    // reshapes a lone tiled window, this one included: tried at every step
+    // of a drag, either would move the slider out from under the pointer.
+    // They go on the desktop when the drag ends.
+    readonly property var notWhileDragging: ["cursor.zoom_factor",
+                                             "layout.single_window_aspect_ratio"]
+
     function tryLive(key, value) {
-        if (!page.live)
+        if (!page.live || page.notWhileDragging.indexOf(key) >= 0)
             return
         page.pending = { key: key, value: value }
         if (!tryTimer.running)
