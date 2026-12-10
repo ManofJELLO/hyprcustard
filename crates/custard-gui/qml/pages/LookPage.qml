@@ -13,6 +13,11 @@ import dev.hyprcustard.gui
 Item {
     id: page
 
+    // Which page this is: "look", what Hyprland draws, or "behavior", how
+    // windows and input act. Both edit the same look block.
+    property string section: "look"
+    readonly property bool behavior: page.section === "behavior"
+
     readonly property var look: App.look
     readonly property bool running: page.look.running === true
     readonly property bool liveEdits: App.settings.live_look_edits !== false
@@ -39,7 +44,7 @@ Item {
         if (page.groups.length > 0 || opts.length === 0)
             return
         var out = []
-        var gs = page.look.groups || []
+        var gs = (page.look.groups || []).filter(g => (g.page || "look") === page.section)
         for (var g = 0; g < gs.length; ++g) {
             var keys = []
             for (var i = 0; i < opts.length; ++i)
@@ -69,6 +74,16 @@ Item {
             return "group.groupbar.enabled"
         if (key === "misc.session_lock_blur")
             return "misc.session_lock_xray"
+        if (key.indexOf("general.snap.") === 0 && key !== "general.snap.enabled")
+            return "general.snap.enabled"
+        if (key === "general.extend_border_grab_area" || key === "general.hover_icon_on_border")
+            return "general.resize_on_border"
+        if (key === "misc.swallow_regex" || key === "misc.swallow_exception_regex")
+            return "misc.enable_swallow"
+        if (key === "misc.anr_missed_pings")
+            return "misc.enable_anr_dialog"
+        if (key === "gestures.workspace_swipe_direction_lock_threshold")
+            return "gestures.workspace_swipe_direction_lock"
         if (key === "decoration.motion_blur.samples")
             return "decoration.motion_blur.enabled"
         if (key === "decoration.blur.popups_ignorealpha")
@@ -83,6 +98,18 @@ Item {
             return "decoration.glow.enabled"
         return ""
     }
+
+    // Whether an option is on this page.
+    function inSection(o) {
+        var gs = page.look.groups || []
+        for (var g = 0; g < gs.length; ++g)
+            if (gs[g].id === o.group)
+                return (gs[g].page || "look") === page.section
+        return false
+    }
+
+    // The settings set on this page, of the block's.
+    readonly property int setHere: (page.look.options || []).filter(o => o.overridden && page.inSection(o)).length
 
     // --- changing things ---------------------------------------------------
 
@@ -202,7 +229,7 @@ Item {
         for (var g = 0; g < gs.length; ++g)
             groupLabel[gs[g].id] = gs[g].label
         var out = []
-        var opts = page.look.options || []
+        var opts = (page.look.options || []).filter(o => page.inSection(o))
         for (var i = 0; i < opts.length; ++i) {
             var t = opts[i].theirs || []
             for (var j = 0; j < t.length; ++j)
@@ -226,10 +253,14 @@ Item {
 
             Card {
                 Layout.fillWidth: true
-                title: "Look"
-                subtitle: "What Hyprland draws around your windows. Only what you change "
-                          + "here is written, into its own block at the end of hyprland.lua; "
-                          + "everything else stays as your config has it."
+                title: page.behavior ? "Behavior" : "Look"
+                subtitle: page.behavior
+                          ? "How Hyprland lays out, focuses and moves windows, and answers keys, "
+                            + "the cursor and gestures. As on the Look page, only what you change is "
+                            + "written, into the same block at the end of hyprland.lua."
+                          : "What Hyprland draws around your windows. Only what you change "
+                            + "here is written, into its own block at the end of hyprland.lua; "
+                            + "everything else stays as your config has it."
 
                 Toggle {
                     width: Math.min(implicitWidth, parent.width)
@@ -248,7 +279,7 @@ Item {
                         if (!page.running)
                             return "Hyprland is not running, so these are Hyprland's defaults "
                                    + "rather than your values. Changes are still saved."
-                        var n = page.look.count || 0
+                        var n = page.setHere
                         var s = n === 0 ? "Nothing is set here yet — every value is your own config's."
                                         : App.plural(n, "setting") + " set here."
                         if (page.look.dirty)
@@ -295,8 +326,9 @@ Item {
                         tooltip: "Stop setting anything here. Once saved, the look block "
                                  + "is taken out of hyprland.lua."
                         onClicked: App.confirm(
-                            "Clear every look setting?",
-                            "Your own config's values take over again once you save.",
+                            "Clear every look and behavior setting?",
+                            "Both pages' settings, kept in the same block. Your own config's "
+                            + "values take over again once you save.",
                             "Clear", true,
                             function () { App.run("look.resetAll", {}) })
                     }
@@ -310,6 +342,8 @@ Item {
                     id: groupCard
                     required property var modelData
                     Layout.fillWidth: true
+                    // A layout's card, while another layout is in use.
+                    visible: groupCard.modelData.keys.some(k => (page.byKey[k] || {}).shown !== false)
                     title: groupCard.modelData.label
                     spacing: Theme.pad
 

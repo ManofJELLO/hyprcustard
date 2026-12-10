@@ -77,6 +77,14 @@ behavior, so P3.*
 
 ## P3 — behavior (a new page)
 
+*Done 2026-12-10, as the Behavior page: the Look page's engine and block,
+its sections tagged for the other page. Each layout's card shows only
+while that layout is in use. Every option and every name of every choice
+was round-tripped in a nested headless Hyprland. Left out on purpose:
+`general.locale`, `misc.disable_autoreload` (it would stop the app's own
+Save from taking), the deprecated `misc.layers_hog_keyboard_focus` (the
+`layers.` one is in), and the hardware cursor switches (P4).*
+
 1. **general** (behavior): `layout`, `resize_on_border`,
    `extend_border_grab_area`, `hover_icon_on_border`, `resize_corner`,
    `no_focus_fallback`, `modal_parent_blocking`, `allow_tearing`, `locale`.

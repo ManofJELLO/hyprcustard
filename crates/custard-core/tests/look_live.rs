@@ -71,6 +71,15 @@ fn texts_and_new_kinds_take_values_other_than_their_defaults() {
         ("group.col.border_active", Gradient { colors: vec!["#ff00ff00".into()], angle: 30.0 }),
         ("cursor.zoom_factor", Float(1.0)),
         ("misc.force_default_wallpaper", Int(0)),
+        ("misc.swallow_regex", Text("^(kitty|foot)$".into())),
+        ("scrolling.explicit_column_widths", Text("0.5, 1.0".into())),
+        ("cursor.warp_on_monitor_change", Int(2)),
+        ("misc.new_float_force_onscreen", Int(1)),
+        ("misc.float_force_onscreen", Int(2)),
+        ("scrolling.follow_focus", Int(0)),
+        ("binds.workspace_center_on", Int(0)),
+        ("binds.focus_preferred_method", Int(1)),
+        ("misc.initial_workspace_tracking", Int(2)),
     ];
     let pairs: Vec<(&str, &look::LookValue)> = set.iter().map(|(k, v)| (*k, v)).collect();
     look::apply_live(&pairs).expect("Hyprland accepted the emitted Lua");
@@ -90,5 +99,29 @@ fn texts_and_new_kinds_take_values_other_than_their_defaults() {
         .map(|(k, v)| (k.as_str(), v))
         .collect();
     look::apply_live(&back).expect("put it back");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+#[ignore = "needs a running Hyprland, and changes it: run against a nested one"]
+fn every_choice_takes_each_of_its_names() {
+    let before = look::read_live().expect("read the look from Hyprland");
+    let mut wrong = Vec::new();
+    for o in look::OPTIONS.iter().filter(|o| o.kind == look::Kind::Choice) {
+        for name in o.choices {
+            let v = look::LookValue::Text(name.to_string());
+            if let Err(e) = look::apply_live(&[(o.key, &v)]) {
+                wrong.push(format!("{}: {name} refused: {e}", o.key));
+                continue;
+            }
+            let now = look::read_live().expect("read it back");
+            if now.get(o.key) != Some(&v) {
+                wrong.push(format!("{}: wrote {name}, read {:?}", o.key, now.get(o.key)));
+            }
+        }
+        if let Some(v) = before.get(o.key) {
+            look::apply_live(&[(o.key, v)]).expect("put it back");
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

@@ -56,6 +56,7 @@ ApplicationWindow {
     // order here is the order on screen.
     readonly property var pages: [
         { label: "Look",      hint: "Borders, blur, gaps", section: "Hyprland", saves: "save" },
+        { label: "Behavior",  hint: "Layouts, focus, input", section: "Hyprland", saves: "save" },
         { label: "Look rules", hint: "Per app and workspace", section: "Hyprland", saves: "save" },
         { label: "Animation", hint: "Curves and speeds",   section: "Hyprland", saves: "save" },
         { label: "Themes",    hint: "Save and switch looks", section: "Hyprland", saves: "mixed" },
@@ -616,6 +617,13 @@ ApplicationWindow {
 
                 Item {
                     LookPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    LookPage {
+                        section: "behavior"
                         anchors.fill: parent
                         anchors.margins: Theme.pageMargin
                     }
