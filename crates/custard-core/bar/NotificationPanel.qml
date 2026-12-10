@@ -26,7 +26,8 @@ PanelWindow {
     readonly property bool top: !Config.notifyPosition.startsWith("bottom")
     readonly property bool left: Config.notifyPosition.endsWith("left")
     readonly property bool right: Config.notifyPosition.endsWith("right")
-    readonly property int pad: Config.shaped ? Theme.floatReach(Theme.depth) + 1 : 4
+    // Room for the Panel's shadow, as the Panel leaves it.
+    readonly property int pad: Theme.panelRoom
     readonly property int gap: 14
     readonly property int rowHeight: Math.round(Theme.fontSize * 2.2)
     readonly property int maxHeight: screen ? Math.round(screen.height * 0.75) : 600

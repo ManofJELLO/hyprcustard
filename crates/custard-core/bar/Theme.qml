@@ -140,6 +140,10 @@ Singleton {
     function floatReach(d) {
         return floats ? Math.ceil(d * specNeuFloatOffset + d * specNeuFloatBlur * 2) : reach(d);
     }
+    // The room Panel.qml leaves around a popup's card for its shadow. A
+    // window holding Panels is sized with this, so the card gets all the
+    // room the window means it to have.
+    readonly property int panelRoom: Config.shaped ? floatReach(depthPopup) + 1 : 4
     // A raised shape's shadow blur, as a share of its depth: acrylic's
     // floating sheet has a softer, wider one.
     readonly property real blurShare: Config.acrylic ? specAcrylicDropBlur : specNeuRaisedBlur

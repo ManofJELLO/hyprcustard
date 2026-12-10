@@ -11,6 +11,7 @@
 //!
 //! With `CUSTARD_SHOT_DIR` set, it saves a screenshot of each step there.
 
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -71,14 +72,47 @@ fn start_hyprland(config: &Path) -> Nested {
 }
 
 /// The bar's layer surfaces in the nested instance: (x, y, w, h) each.
+/// A session bus of the test's own, so a bar serving notifications never
+/// takes the name from the desktop's notification daemon, and the desktop's
+/// players never show in it. Stopped when dropped.
+struct Bus {
+    daemon: Child,
+    address: String,
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
+    }
+}
+
+fn private_bus() -> Bus {
+    let mut daemon = Command::new("dbus-daemon")
+        .args(["--session", "--nofork", "--print-address=1"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("start dbus-daemon");
+    let mut address = String::new();
+    std::io::BufReader::new(daemon.stdout.take().unwrap()).read_line(&mut address).unwrap();
+    Bus { daemon, address: address.trim().to_string() }
+}
+
 fn bar_layers(sig: &str) -> Vec<(i64, i64, i64, i64)> {
+    layers_named(sig, "quickshell")
+}
+
+/// The layer surfaces with this namespace, as x, y, width and height.
+fn layers_named(sig: &str, namespace: &str) -> Vec<(i64, i64, i64, i64)> {
     let out = hyprctl::on_instance(sig, &["layers", "-j"]).unwrap_or_default();
     let v: serde_json::Value = serde_json::from_str(&out).unwrap_or_default();
     let mut found = Vec::new();
     for (_, monitor) in v.as_object().into_iter().flatten() {
         for (_, level) in monitor["levels"].as_object().into_iter().flatten() {
             for layer in level.as_array().into_iter().flatten() {
-                if layer["namespace"] == "quickshell" {
+                if layer["namespace"] == namespace {
                     let n = |k: &str| layer[k].as_i64().unwrap_or(-1);
                     found.push((n("x"), n("y"), n("w"), n("h")));
                 }
@@ -173,6 +207,7 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
     let mut settings = BarSettings { opacity: 1.0, ..Default::default() };
     bar::install(&home, &settings, &machine, &scheme).unwrap();
 
+    let bus = private_bus();
     let nested = start_hyprland(&config);
     let log_path = dir.path().join("qs.log");
     let log = std::fs::File::create(&log_path).unwrap();
@@ -181,6 +216,7 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
         .arg(bar::dir(&home))
         .env("WAYLAND_DISPLAY", &nested.socket)
         .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
         .env("QT_QPA_PLATFORM", "wayland")
         .stdin(Stdio::null())
         .stdout(log.try_clone().unwrap())
@@ -465,6 +501,44 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
             wait_for(5, || (bar_layers(&nested.sig).len() == 1).then_some(()))
                 .unwrap_or_else(|| panic!("the {name} did not close"));
         }
+
+        // The notification list, empty, in the same corner: it says so.
+        settings.notifications = true;
+        bar::write_settings(&home, &settings, &machine).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        ipc("notifications", "open");
+        let list = wait_for(5, || layers_named(&nested.sig, "notifications").first().copied())
+            .expect("the notification list opens");
+        assert_eq!((list.0 + list.2, list.1), (1600 - 20, 20), "in the corner: {list:?}");
+        std::thread::sleep(Duration::from_millis(600));
+        shot(&nested.socket, "notifications-brutal");
+        ipc("notifications", "close");
+        wait_for(5, || layers_named(&nested.sig, "notifications").is_empty().then_some(()))
+            .expect("the notification list closes");
+
+        // A popup, on the test's own bus, then the list holding it.
+        let sent = Command::new("notify-send")
+            .args([
+                "-a",
+                "Custard test",
+                "A summary that is long enough to wrap",
+                "A body line, \
+                    and another sentence after it so the card has two lines of body text.",
+            ])
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+            .status()
+            .unwrap();
+        assert!(sent.success(), "notify-send");
+        wait_for(5, || layers_named(&nested.sig, "notifications").first().copied())
+            .expect("the popup shows");
+        std::thread::sleep(Duration::from_millis(600));
+        shot(&nested.socket, "notification-popup-brutal");
+        ipc("notifications", "open");
+        std::thread::sleep(Duration::from_millis(800));
+        shot(&nested.socket, "notifications-one-brutal");
+        ipc("notifications", "close");
+        settings.notifications = false;
+        bar::write_settings(&home, &settings, &machine).unwrap();
     }));
 
     let _ = qs.kill();
