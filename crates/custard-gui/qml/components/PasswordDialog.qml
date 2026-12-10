@@ -117,6 +117,14 @@ Item {
                 rightPadding: Theme.gap
                 echoMode: TextInput.Password
                 passwordCharacter: "•"
+
+                // In the style, when Settings asks for it; Qt's own caret otherwise.
+                cursorDelegate: Theme.styledCaret ? styledCaret : null
+                Component {
+                    id: styledCaret
+                    Caret {}
+                }
+
                 color: Theme.fg
                 selectionColor: Theme.accent
                 selectedTextColor: Theme.onAccent

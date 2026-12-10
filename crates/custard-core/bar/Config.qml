@@ -51,6 +51,9 @@ Singleton {
     // shadow cast straight down and a lit rim, like hyprcustard's window in
     // its acrylic style. The bar's opacity is how frosted a sheet is.
     readonly property bool acrylic: get("style", "flat") === "acrylic"
+    // The launcher's caret drawn in the style (Caret.qml), as hyprcustard's
+    // Settings asks for every text field.
+    readonly property bool caret: get("caret", false)
     // The styles that draw their shapes with Neu.qml.
     readonly property bool shaped: root.neumorphic || root.brutal || root.acrylic
     // "auto" keeps the color scheme's own light or dark; "light" and "dark"

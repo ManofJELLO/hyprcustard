@@ -60,6 +60,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Bar.qml", include_str!("../bar/Bar.qml").as_bytes()),
     ("Module.qml", include_str!("../bar/Module.qml").as_bytes()),
     ("Tooltip.qml", include_str!("../bar/Tooltip.qml").as_bytes()),
+    ("Caret.qml", include_str!("../bar/Caret.qml").as_bytes()),
     ("ClockModule.qml", include_str!("../bar/ClockModule.qml").as_bytes()),
     ("WorkspacesModule.qml", include_str!("../bar/WorkspacesModule.qml").as_bytes()),
     ("WindowModule.qml", include_str!("../bar/WindowModule.qml").as_bytes()),
@@ -251,6 +252,11 @@ pub struct BarSettings {
     pub power_layout: String,
     /// Whether the power menu's buttons have icons (with a Nerd Font).
     pub power_icons: bool,
+    /// The launcher draws its caret in the style: hyprcustard's Settings
+    /// choice, for every text field, filled in by [`BarSettings::drawn`]'s
+    /// caller rather than kept with the bar's own choices.
+    #[serde(skip)]
+    pub caret: bool,
 }
 
 /// The power menu's buttons, in their order, with what the page calls them.
@@ -325,6 +331,7 @@ impl Default for BarSettings {
             power_items: POWER_ITEMS.iter().map(|(id, _)| id.to_string()).collect(),
             power_layout: "row".into(),
             power_icons: true,
+            caret: false,
         }
     }
 }
@@ -667,7 +674,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
             mine.trim().to_string()
         }
     };
-    json!({
+    let mut out = json!({
         "monitors": settings.monitors,
         "position": settings.position,
         "height": settings.height,
@@ -709,7 +716,10 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
         "power_items": settings.power_items,
         "power_layout": settings.power_layout,
         "power_icons": settings.power_icons,
-    })
+    });
+    // Added apart: the object is as big as json! will build in one go.
+    out["caret"] = json!(settings.caret);
+    out
 }
 
 /// The power menu's commands, each the page's, else the machine's, else
@@ -1089,6 +1099,12 @@ mod control_tests {
         let own = BarSettings { style: "flat".into(), ..Default::default() };
         assert_eq!(own.drawn("acrylic").style, "flat");
         assert_eq!(settings_json(&s.drawn("acrylic"), &Machine::default())["style"], "acrylic");
+        // The caret is the app's choice, given to the bar, never kept as one of its own.
+        assert_eq!(settings_json(&s, &Machine::default())["caret"], false);
+        let mut careted = s.clone();
+        careted.caret = true;
+        assert_eq!(settings_json(&careted, &Machine::default())["caret"], true);
+        assert!(serde_json::to_value(&careted).unwrap().get("caret").is_none());
     }
 
     #[test]

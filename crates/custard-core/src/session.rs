@@ -1396,11 +1396,14 @@ impl Session {
                 let settings: Settings = from_field(payload, "settings")?;
                 let path_changed = settings.config_path != self.settings.config_path;
                 let restyled = settings.style != self.settings.style;
+                let recareted = settings.caret != self.settings.caret;
                 self.settings = settings;
                 self.settings.save()?;
-                // A bar drawn in the app's style follows it.
+                // A bar drawn in the app's style follows it, and the
+                // launcher's caret follows the app's.
                 let home = paths::apps_config_home();
-                if restyled && self.settings.bar.style == "app" && crate::bar::installed(&home) {
+                let bar_follows = (restyled && self.settings.bar.style == "app") || recareted;
+                if bar_follows && crate::bar::installed(&home) {
                     crate::bar::write_settings(&home, &self.bar_drawn(), &self.bar_machine())?;
                 }
                 if path_changed {

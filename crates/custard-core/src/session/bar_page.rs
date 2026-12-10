@@ -511,7 +511,9 @@ impl Session {
 
     /// The bar's settings as it is given them, its style resolved.
     pub(super) fn bar_drawn(&self) -> bar::BarSettings {
-        self.settings.bar.drawn(&self.settings.style)
+        let mut out = self.settings.bar.drawn(&self.settings.style);
+        out.caret = self.settings.caret;
+        out
     }
 
     pub(super) fn bar_machine(&self) -> bar::Machine {

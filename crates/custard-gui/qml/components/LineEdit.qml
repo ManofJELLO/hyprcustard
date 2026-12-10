@@ -25,6 +25,13 @@ TextField {
         ring: control.activeFocus
     }
 
+    // In the style, when Settings asks for it; Qt's own caret otherwise.
+    cursorDelegate: Theme.styledCaret ? styledCaret : null
+    Component {
+        id: styledCaret
+        Caret {}
+    }
+
     onEditingFinished: control.commit(control.text)
     Keys.onReturnPressed: control.commit(control.text)
     Keys.onEnterPressed: control.commit(control.text)

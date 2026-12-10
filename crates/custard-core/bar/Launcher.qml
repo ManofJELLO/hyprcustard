@@ -315,7 +315,14 @@ PanelWindow {
                     selectedTextColor: Theme.hardBackground
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize + 2
+                    // In the style, when hyprcustard's Settings asks for it.
+                    cursorDelegate: Config.caret ? styledCaret : null
                     onTextChanged: root.refilter()
+
+                    Component {
+                        id: styledCaret
+                        Caret {}
+                    }
 
                     Keys.onPressed: event => {
                         const k = event.key;

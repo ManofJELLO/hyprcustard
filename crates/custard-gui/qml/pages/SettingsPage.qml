@@ -265,6 +265,19 @@ Item {
                     }
                 }
 
+                FieldRow {
+                    width: parent.width
+                    label: "Styled text caret"
+                    hint: "Draws the blinking caret in text fields, here and in the bar's launcher, "
+                          + "in the style: a glowing rainbow in frosted acrylic, a thick block with a "
+                          + "hard shadow in neubrutalism, a softly lit accent line in neumorphic."
+
+                    Toggle {
+                        checked: App.settings.caret === true
+                        onToggled: page.updateSettings({ caret: checked })
+                    }
+                }
+
                 LabeledSlider {
                     visible: App.settings.style === "acrylic"
                     width: parent.width

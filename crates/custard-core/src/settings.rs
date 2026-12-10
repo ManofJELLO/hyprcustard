@@ -52,6 +52,10 @@ pub struct Settings {
     /// How opaque the acrylic style's window is, 0.3 to 0.95: the rest is
     /// the desktop behind it, which Hyprland blurs when its blur is on.
     pub acrylic_opacity: f64,
+    /// Draw the caret of text fields, the app's and the bar launcher's, in
+    /// the style: a glowing rainbow in acrylic, a block with a hard shadow
+    /// in neubrutalism, a softly lit accent in neumorphic. Off by default.
+    pub caret: bool,
     /// The Fishsticks & Custard page's start and key choices.
     pub fsc: crate::fsc::FscSettings,
     /// The Bar page's choices.
@@ -91,6 +95,7 @@ impl Default for Settings {
             font_follow: Vec::new(),
             style: STYLES[0].to_string(),
             acrylic_opacity: ACRYLIC_OPACITY,
+            caret: false,
             fsc: crate::fsc::FscSettings::default(),
             bar: crate::bar::BarSettings::default(),
         }

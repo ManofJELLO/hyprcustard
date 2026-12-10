@@ -221,6 +221,8 @@ QtObject {
     // shadow.
 
     readonly property bool brutal: (_state.settings || {}).style === "neubrutalism"
+    // Text fields draw their caret in the style (Caret.qml), from Settings.
+    readonly property bool styledCaret: (_state.settings || {}).caret === true
 
     // Frosted acrylic: the desktop shows through the window, which Hyprland
     // blurs when its blur is on, and the cards float over it like the bar

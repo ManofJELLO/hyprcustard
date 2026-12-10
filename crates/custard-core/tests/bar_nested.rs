@@ -536,3 +536,83 @@ fn a_running_bar_updated_in_place_ends_up_on_the_new_files() {
         std::panic::resume_unwind(e);
     }
 }
+
+/// The launcher's caret drawn in each style, as hyprcustard's Settings can
+/// ask: it loads, the launcher opens with text in it, and Quickshell logs
+/// no QML problem.
+#[test]
+#[ignore = "starts a nested Hyprland and Quickshell"]
+fn the_launchers_styled_caret_loads_in_every_style() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("config");
+    let config = dir.path().join("nested.lua");
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x500\", position = \"0x0\", scale = 1 })\n",
+    )
+    .unwrap();
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, ..Default::default() };
+    let mut settings = BarSettings { caret: true, ..Default::default() };
+    bar::install(&home, &settings, &machine, &scheme).unwrap();
+
+    let nested = start_hyprland(&config);
+    let log_path = dir.path().join("qs.log");
+    let log = std::fs::File::create(&log_path).unwrap();
+    let mut qs = Command::new(&program)
+        .arg("-p")
+        .arg(bar::dir(&home))
+        .env("WAYLAND_DISPLAY", &nested.socket)
+        .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+        .env("QT_QPA_PLATFORM", "wayland")
+        .stdin(Stdio::null())
+        .stdout(log.try_clone().unwrap())
+        .stderr(log)
+        .spawn()
+        .expect("start Quickshell");
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_for(10, || bar_layers(&nested.sig).first().copied()).expect("the bar runs");
+        let call = |args: &[&str]| {
+            let out = Command::new(&program)
+                .args(["ipc", "-p"])
+                .arg(bar::dir(&home))
+                .arg("call")
+                .args(args)
+                .env("WAYLAND_DISPLAY", &nested.socket)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "qs ipc call {args:?}: {out:?}");
+        };
+        for style in ["acrylic", "neubrutalism", "neumorphic", "flat"] {
+            settings.style = style.into();
+            bar::write_settings(&home, &settings, &machine).unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            call(&["launcher", "search", "term"]);
+            wait_for(5, || (bar_layers(&nested.sig).len() == 2).then_some(()))
+                .unwrap_or_else(|| panic!("the launcher did not open in {style}"));
+            std::thread::sleep(Duration::from_millis(600));
+            shot(&nested.socket, &format!("launcher-caret-{style}"));
+            call(&["launcher", "close"]);
+            wait_for(5, || (bar_layers(&nested.sig).len() == 1).then_some(()))
+                .unwrap_or_else(|| panic!("the launcher did not close in {style}"));
+        }
+    }));
+
+    let _ = qs.kill();
+    let _ = qs.wait();
+    drop(nested);
+    let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+    if let Err(e) = result {
+        println!("--- quickshell log ---\n{text}");
+        std::panic::resume_unwind(e);
+    }
+    let bad: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains("ERROR") || (l.contains("WARN") && l.contains(".qml")))
+        .collect();
+    assert!(bad.is_empty(), "QML problems:\n{}", bad.join("\n"));
+}
