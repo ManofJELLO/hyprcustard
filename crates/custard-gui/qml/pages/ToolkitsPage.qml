@@ -235,7 +235,7 @@ Item {
                 Layout.fillWidth: true
                 visible: page.found.custard === true
                 title: "Qt apps: Custard"
-                subtitle: "hyprcustard's own Qt style, in this app's Neumorphic or Frosted acrylic look, "
+                subtitle: "hyprcustard's own Qt style, in this app's Neumorphic, Frosted acrylic or Neubrutalism look, "
                           + "drawn in your color scheme. Made the style in qt6ct. Qt 6 apps only; "
                           + "Qt apps that are open keep their look until they restart."
 

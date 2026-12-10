@@ -1,15 +1,19 @@
 # hyprcustard
 
-A theming app for Hyprland. Set how Hyprland looks and moves, save the result as a theme, pick
-a wallpaper, and give your bar, launcher, terminal, notifications and GTK and Qt apps one color
-scheme, all from one window, without hand-editing config files.
+A theming app for Hyprland. Set how Hyprland looks, moves and behaves, save the result as a
+theme, pick a wallpaper, and give your bar, launcher, terminal, notifications and GTK and Qt
+apps one color scheme and one set of fonts, all from one window, without hand-editing config
+files.
 
 ![The Look page](docs/look.png)
 
 What you can do with it:
 
 * **Hyprland's look**: gaps, borders and their gradients, rounding, opacity, dimming, shadow,
-  glow and blur. Changes show on your desktop as you drag.
+  glow, blur, wobble, window groups and their tab bar, zoom and more. Changes show on your
+  desktop as you drag.
+* **Hyprland's behavior**: layouts, focus, moving and snapping windows, groups, swallowing,
+  workspaces, the cursor and touch gestures.
 * **Look rules**: change the look for some windows, layers or workspaces only, such as a
   see-through terminal, blur behind the bar, or no gaps when a workspace has one window.
 * **Animations**: every Hyprland animation, its speed, style and curve, with a curve editor and
@@ -22,13 +26,13 @@ What you can do with it:
   Hyprland, Waybar, Quickshell, Rofi, Dunst, kitty, Ghostty, Starship, and GTK and Qt apps. It can keep
   following your wallpaper as it changes.
 * **Icons and cursors**: choose an icon theme and a cursor theme for every app at once.
-* **GTK and Qt themes**: preview the GTK 3 and Kvantum themes you have installed, drawn by the
-  toolkit itself, and use one with a click. Qt apps can also use **Custard**, hyprcustard's own Qt
-  style, which looks like this app and draws in your color scheme. A Kvantum theme can take on
-  your color scheme too.
+* **GTK and Qt themes and fonts**: preview the GTK 3 and Kvantum themes you have installed, drawn
+  by the toolkit itself, and use one with a click. Qt apps can also use **Custard**, hyprcustard's
+  own Qt style, which looks like this app and draws in your color scheme. A Kvantum theme can take
+  on your color scheme too. Set the desktop's interface and monospace fonts in one place.
 * **Bar**: a ready-made bar for the top or bottom of the screen, running in Quickshell, that
-  follows your color scheme, with its own app launcher and power menu. Set it up, choose what
-  it shows, and have it start at login.
+  follows your color scheme, with its own app launcher, power menu and notifications. Set it up,
+  choose what it shows, and have it start at login.
 * **Window shaders**: if you use the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade)
   plugin, set up its shaders on windows, bars and launchers, tune them with sliders, and preview
   them on a real window before you save.
@@ -36,13 +40,19 @@ What you can do with it:
 hyprcustard edits your config in clearly marked blocks of its own, backs up every file before
 it writes, and can undo each thing it does.
 
+The app itself comes in three styles, and so do its bar and its Qt style:
+
+| Neumorphic (the default) | Neubrutalism | Frosted acrylic |
+|---|---|---|
+| ![Neumorphic](docs/style-neumorphic.png) | ![Neubrutalism](docs/style-neubrutalism.png) | ![Frosted acrylic](docs/style-acrylic.png) |
+
 ---
 
 ## Contents
 
 - [Install](#install) · [What you need](#what-you-need)
 - [First steps](#first-steps) · [How saving works](#how-saving-works) · [What it changes in your files](#what-it-changes-in-your-files)
-- Hyprland: [Look](#look) · [Look rules](#look-rules) · [Animation](#animation) · [Themes](#themes)
+- Hyprland: [Look](#look) · [Behavior](#behavior) · [Look rules](#look-rules) · [Animation](#animation) · [Themes](#themes)
 - Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar)
 - HyprWindowShade: [Rules and Layers](#rules-and-layers) · [Shaders](#shaders) · [Keybinds](#keybinds) · [Preview and import](#preview-and-import) · [Plugin](#plugin)
 - [Fishsticks & Custard](#fishsticks--custard) · [Settings](#settings) · [Command line](#command-line)
@@ -149,8 +159,8 @@ how the page you're on saves its changes.
 
 There are three kinds of page, and each says which it is at the top:
 
-* **Waits for Save**: Look, Look rules, Animation, Rules, Layers, Keybinds and Preview. Look,
-  Look rules and Animation show a change on your desktop straight away, but only the **Save**
+* **Waits for Save**: Look, Behavior, Look rules, Animation, Rules, Layers, Keybinds and Preview.
+  Look, Behavior, Look rules and Animation show a change on your desktop straight away, but only the **Save**
   button at the top writes it to your config. The header counts what is waiting, and closing
   the window with something unsaved asks first.
 * **Has its own Save**: Shaders (**Save shader** writes the one file you are looking at), and
@@ -173,9 +183,9 @@ between two marker comments of its own, like this:
 -- <<< HyprCustard look (managed by hyprcustard) <<<
 ```
 
-There is one block for each feature you use: **look** (Look, Look rules and Animation),
-**HyprWindowShade** (shader rules), **wallpaper**, **colors**, **cursor**, **bar**, **autostart**
-and **Fishsticks & Custard**. Everything above and below them stays exactly as you wrote it. The
+There is one block for each feature you use: **look** (Look, Behavior, Look rules and Animation),
+**HyprWindowShade** (shader rules), **wallpaper**, **colors**, **cursor**, **bar**, **keys** (the
+bar's launcher and power menu), **autostart** and **Fishsticks & Custard**. Everything above and below them stays exactly as you wrote it. The
 **Preview** page shows the HyprWindowShade block before it is written.
 
 * **Don't edit inside a block by hand.** The app rewrites it on the next save. If you delete a
@@ -196,8 +206,10 @@ again, Save tells you which ones didn't stick.
 
 ## Look
 
-Everything Hyprland draws around your windows: gaps, borders and their gradients, rounding,
-opacity, dimming, shadow, glow, blur, the desktop background and when the cursor hides.
+Everything Hyprland draws: gaps, borders and their gradients, rounding, opacity, dimming,
+shadow, glow and blur; wobble and motion blur as windows move; the borders of window groups and
+their tab bar; and the desktop behind it all, the splash, zoom, a screen shader and when the
+cursor hides.
 
 * The values shown are what Hyprland is using right now, wherever they were set: your config, a
   file it sources, or a change made while running.
@@ -208,6 +220,24 @@ opacity, dimming, shadow, glow, blur, the desktop background and when the cursor
   your config says.
 * Colors can be typed as `rrggbbaa`, `rgba(...)`, `0xaarrggbb` or `#aarrggbb`, and a border
   gradient as `33ccffee 00ff99ee 45deg`.
+
+## Behavior
+
+![The Behavior page](docs/behavior.png)
+
+How Hyprland lays out, focuses and moves windows, and how it answers keys, the cursor and
+gestures. It works like the Look page: the values shown are what Hyprland is using now, changes
+show at once, and only what you change is written, into the same look block.
+
+* **Layout and focus**: dwindle, master or scrolling, each with its own settings below while it
+  is the one in use; which windows may take focus; what happens under a fullscreen window.
+* **Moving and resizing**, and **snapping** floating windows to each other and the screen's edges.
+* **Window groups**: how windows join and leave groups, and what the tab bar does with a scroll
+  or a middle click.
+* **Swallowing**: a terminal giving its place to the app it starts.
+* **Keys and workspaces**, the **cursor** (when it warps, when it hides) and **touch gestures**.
+
+Behavior settings are not part of a theme, so switching themes never changes your layout.
 
 ## Look rules
 
@@ -253,7 +283,7 @@ For the animation you select:
 ![The Themes page](docs/themes.png)
 
 A theme is the whole look: every Look option, the animations and their curves, and your look
-rules.
+rules. Behavior settings and your cursor stay as they are.
 
 * **Save as theme** saves what is on your desktop now, including unsaved changes. **Apply**
   puts a theme on at once. Press Save to keep its look. **Update** saves the current desktop
@@ -332,7 +362,8 @@ For the wallpaper and a picked color you also choose:
 
 * **Style**: tonal spot, vibrant, content, and others. These are the same styles
   [matugen](https://github.com/InioX/matugen) has, though matugen doesn't need to be installed.
-* **Dark** or light, and **Contrast**.
+* **Background**: **Light**, **Mid** (the main color, muted) or **Dark**, each with a slider for
+  how light or dark it is, and **Contrast**.
 * **Build on**: the wallpaper's most prominent color, or its most colorful. Use most colorful
   when a small bright subject matters more than a large background.
 * **Tint surfaces from the wallpaper itself, not the seed.** Normally backgrounds take the
@@ -353,6 +384,7 @@ For the wallpaper and a picked color you also choose:
 | Starship | the prompt's colors |
 | GTK 3 and GTK 4 apps | window, accent and libadwaita colors |
 | Qt apps | the whole Qt palette, through qt6ct, qt5ct or Kvantum |
+| Papirus icons | a copy of Papirus with its folders in the scheme's accent |
 
 Each app gets a colors file next to its config. That file only takes effect once the app's
 config loads it, and your configs are yours, so for each app the page shows whether it does,
@@ -411,7 +443,9 @@ Pick an icon theme and a cursor theme from what's installed, with a preview of e
 
 ## GTK and Qt
 
-This page has a card for each of GTK 3, Custard and Kvantum that is installed.
+![The GTK and Qt page](docs/gtk-and-qt.png)
+
+This page has a card for each of GTK 3, Custard and Kvantum that is installed, and one for fonts.
 
 Click a theme to preview it. The preview is a set of real widgets drawn by GTK or Qt
 themselves, offscreen, so nothing opens on your screen. Nothing changes until you press **Use**.
@@ -434,12 +468,22 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
   color scheme, so applying a scheme recolors it. **Use** makes it the style in qt6ct. It needs
   only `qt6-base`: no KDE Frameworks and no Kvantum. Qt 5 apps cannot load it and keep qt5ct's
   style. Without qt6ct you can still pick it with `QT_STYLE_OVERRIDE=Custard`; it then reads
-  `~/.config/qt6ct/colors/hyprcustard.conf` itself.
+  `~/.config/qt6ct/colors/hyprcustard.conf` itself. Its **Look** follows this app's three
+  styles: **Neumorphic**, **Frosted acrylic** (see-through Qt windows, blurred by Hyprland, with
+  frosted cards) or **Neubrutalism** (black outlines and hard shadows). To go back to Kvantum,
+  use a Kvantum theme again.
 * **Qt apps (Kvantum)**: lists the themes in `~/.config/Kvantum` and `/usr/share/Kvantum`.
   **Use** sets the theme in Kvantum's settings and makes Kvantum the style in qt6ct and qt5ct.
   If you have applied a color scheme, **Recolor it with your color scheme** uses the theme's
   shapes with your colors, and the Colors page keeps it up to date from then on. Qt apps change
   the next time they start.
+* **Fonts**: the desktop's **interface** and **monospace** fonts, set for Qt and GTK apps at
+  once (qt6ct, qt5ct, GTK's `settings.ini` and gsettings). Hyprland, kitty and Ghostty can follow
+  them too, without your own configs being edited, and so does the bar when its font is
+  **Follow**. **Make these the
+  desktop's default sans-serif and monospace fonts** goes further, to anything that asks
+  fontconfig, through a marked block in `~/.config/fontconfig/fonts.conf`. It is off unless you
+  turn it on.
 * If your `hyprland.lua` sets the GTK theme with gsettings, a theme used here lasts only until
   Hyprland reloads. **Take it out** comments out that line.
 
@@ -447,10 +491,14 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
 
 ## Bar
 
+![The Bar page](docs/bar.png)
+
 A bar for the top or bottom of the screen: a clock (with a month calendar on hover),
 workspaces, the window title, what is playing, the tray, volume, Bluetooth, network, CPU and
-memory, with an app launcher and a power menu of its own. It runs in [Quickshell](https://quickshell.org), which you install yourself; the page
-says when it is missing.
+memory, CPU and GPU temperatures, and on a laptop the battery, brightness and power profile;
+a night light; with an app launcher, a power menu and notifications of its own. It runs in
+[Quickshell](https://quickshell.org), which you install yourself; the page says when it is
+missing.
 
 * **Set up the bar** writes it to `~/.config/quickshell/hyprcustard/`, beside any Quickshell
   config of your own, and it runs as `qs -p ~/.config/quickshell/hyprcustard` (by path,
@@ -459,13 +507,19 @@ says when it is missing.
 * **Everything on the page applies at once**, to a running bar too, without a restart:
   which monitors it is on, top or bottom, its size and spacing, opacity, font, which modules
   show, the clock format, workspace labels, and what clicking volume or Bluetooth opens.
-* **Style**: flat, with a thin shadow and colored edges between modules, or **neumorphic**:
-  raised and pressed-in shapes with soft shadows, like hyprcustard's own window. The bar, the
-  launcher and the power menu all follow it.
+* **Style**: **the same as hyprcustard** (and it follows when you change the app's style),
+  **flat**, **neumorphic**, **neubrutalism** or **acrylic** (frosted, over the blurred desktop;
+  **Add a blur rule** sets up the blur for you). The launcher, power menu, tray menus, tooltips
+  and notifications are drawn in it too. **Light or dark** follows the color scheme, or builds
+  the other kind from its main color.
 * **Icons** use a Nerd Font when one is installed, and words otherwise. A module with nothing
   to show hides itself: media while nothing plays, Bluetooth without an adapter.
 * **Colors** come from the Colors page, which lists the bar as one of its apps. A new scheme
   shows on the bar at once.
+* **Notifications**: popups in the bar's colors and style, a list of what has come in, and a
+  bell that opens it. Choose where they pop up, how long they stay, how many show at once,
+  a blur behind them and a sound. Only one program can show notifications, so if your config
+  starts dunst, mako, swaync or another, the page hands it over, and **Give it back** restores it.
 * **At login**: **Start it at login** adds a `HyprCustard bar` block to `hyprland.lua`. If your
   config already starts a bar (Waybar, your own Quickshell, and others), the page shows those
   lines. **Start it instead** comments them out so only this bar starts, and **Give them
@@ -473,8 +527,8 @@ says when it is missing.
 * **Launcher and power menu**, both in the bar's colors and font and opened on the focused
   monitor, from the bar's **Launcher** and **Power menu** buttons or a key:
   * The launcher searches the installed apps by name, kind and keywords; apps you start often
-    come first. Up and Down (also Tab, Ctrl+N/P) move, Enter starts, Esc closes. Apps that run
-    in a terminal open in the one the page names.
+    come first. It shows them as a list or a grid of icons. Up and Down (also Tab, Ctrl+N/P)
+    move, Enter starts, Esc closes. Apps that run in a terminal open in the one the page names.
   * The power menu has Lock, Log out, Suspend, Reboot and Shut down: choose which, in a row
     or a column, with or without icons, and change what each runs. Log out, Reboot and Shut
     down ask first.
@@ -590,6 +644,8 @@ window and its voice. Once installed it is updated with the rest of your system,
 | Reload shaders after editing one | Usually unneeded: the plugin notices a saved shader by itself. |
 | Keep it in the tray | Closing the window leaves hyprcustard in your bar's tray (such as Waybar's `tray` module). Click to open, right-click to quit. |
 | Start at login | Starts hyprcustard in the tray when Hyprland starts. |
+| Style | How hyprcustard's shapes are drawn: **Neumorphic** (raised and pressed in, with soft shadows), **Neubrutalism** (thick outlines and hard, offset shadows) or **Frosted acrylic** (the desktop shows through, blurred by Hyprland, with frosted cards over it, and a slider for how much). |
+| Styled text caret | Draws the caret in text fields in the style. Off by default. |
 | App colors | How hyprcustard itself looks: **Slate** (its own look), **System** (your Qt colors), **Gruvbox Dark** or **Gruvbox Light**, or **Color scheme**, the scheme last applied on the Colors page. |
 | Font | Follow the system font, or choose one. |
 
@@ -624,6 +680,8 @@ the window opens after a minute anyway.
 | The cursor taking over your config's lines | **Give them back** on the Icons page |
 | The bar taking over your config's bar lines | **Give them back** on the Bar page |
 | The bar's launcher or power menu taking over your key | **Give it back** on the Bar page |
+| The bar taking over notifications | **Give it back** on the Bar page |
+| The desktop's default fonts in `fonts.conf` | Turn the setting off on the GTK and Qt page |
 | A theme used on the GTK and Qt page | Use your old one again on the same page; Kvantum's and qt6ct's settings are backed up first |
 | The shader block | **Remove managed block** on the Preview page |
 | Anything else | Copy a file back from `~/.config/hyprcustard/backups/` |
