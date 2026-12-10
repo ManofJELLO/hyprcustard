@@ -2098,6 +2098,12 @@ impl Session {
             format!("Set {} to the hyprcustard colors in {config}", t.id)
         } else if t.id == "starship" {
             format!("Pointed Starship at the hyprcustard palette in {config}")
+        } else if t.id == "papirus" {
+            format!(
+                "Made {} the icon theme for GTK, Qt and gsettings; apps opened from now on \
+                 show it, and the Icons page can switch back",
+                t.line
+            )
         } else {
             format!("Added the colors line to {config}")
         };

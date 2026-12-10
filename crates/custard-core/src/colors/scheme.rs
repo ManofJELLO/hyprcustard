@@ -908,6 +908,13 @@ pub fn chroma(c: Rgb) -> f64 {
     Hct::new(c).get_chroma()
 }
 
+/// `c`'s hue and chroma at the tone of `like`, as far as the screen's colors
+/// allow: a color as light or dark as another, in the same hue.
+pub fn at_tone_of(c: Rgb, like: Rgb) -> Rgb {
+    let h = Hct::new(c);
+    Hct::from(h.get_hue(), h.get_chroma(), Hct::new(like).get_tone()).into()
+}
+
 /// `c` with its hue turned by `degrees`, its chroma and tone kept as far as
 /// the screen's colors allow.
 pub fn turn_hue(c: Rgb, degrees: f64) -> Rgb {

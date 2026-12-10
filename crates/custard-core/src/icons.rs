@@ -39,6 +39,8 @@ pub struct Places {
     pub config_home: PathBuf,
     /// Where themes are installed, in the order the icon theme spec looks.
     pub theme_dirs: Vec<PathBuf>,
+    /// Where a theme of the user's own is written: `$XDG_DATA_HOME/icons`.
+    pub user_themes: PathBuf,
     /// `~/.icons`, whose `default` theme names the cursor X apps fall back to.
     pub home_icons: PathBuf,
     /// Where cursor previews are written.
@@ -54,6 +56,7 @@ impl Places {
             return Places {
                 config_home: paths::apps_config_home(),
                 theme_dirs: vec![root.join("themes")],
+                user_themes: root.join("themes"),
                 home_icons: root.join("home-icons"),
                 cache: root.join("cache"),
             };
@@ -63,7 +66,8 @@ impl Places {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/share"));
-        let mut theme_dirs = vec![home.join(".icons"), data_home.join("icons")];
+        let user_themes = data_home.join("icons");
+        let mut theme_dirs = vec![home.join(".icons"), user_themes.clone()];
         theme_dirs.extend(
             std::env::var("XDG_DATA_DIRS")
                 .ok()
@@ -77,6 +81,7 @@ impl Places {
         Places {
             config_home: paths::apps_config_home(),
             theme_dirs,
+            user_themes,
             home_icons: home.join(".icons"),
             cache: dirs::cache_dir()
                 .unwrap_or_else(|| home.join(".cache"))
@@ -686,6 +691,7 @@ mod tests {
         Places {
             config_home: root.join("config"),
             theme_dirs: vec![root.join("local"), root.join("system")],
+            user_themes: root.join("local"),
             home_icons: root.join("home-icons"),
             cache: root.join("cache"),
         }

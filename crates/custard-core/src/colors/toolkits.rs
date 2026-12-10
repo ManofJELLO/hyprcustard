@@ -53,6 +53,8 @@ pub struct Desktop {
     pub qt_platform: Option<String>,
     /// `QT_STYLE_OVERRIDE`, when set.
     pub qt_style: Option<String>,
+    /// The icon theme in use: gsettings, else GTK 3's `settings.ini`.
+    pub icon_theme: Option<String>,
 }
 
 impl Desktop {
@@ -81,8 +83,16 @@ impl Desktop {
             })
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Adwaita".into());
+        let icon_theme = gsettings_get("icon-theme")
+            .or_else(|| {
+                let text =
+                    std::fs::read_to_string(config_home.join("gtk-3.0/settings.ini")).ok()?;
+                ini_get(&text, "Settings", "gtk-icon-theme-name")
+            })
+            .filter(|t| !t.is_empty());
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         Desktop {
+            icon_theme,
             gtk_theme,
             theme_dirs,
             kvantum_dirs: data_dirs.iter().map(|d| d.join("Kvantum")).collect(),

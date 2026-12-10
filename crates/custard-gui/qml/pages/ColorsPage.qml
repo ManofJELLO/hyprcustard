@@ -879,7 +879,8 @@ Item {
                                 }
                                 Badge {
                                     visible: row.t.on
-                                    text: row.t.wired ? "Loads the colors"
+                                    text: row.t.wired ? (row.t.id === "papirus" ? "The icon theme" : "Loads the colors")
+                                          : row.t.id === "papirus" ? "Not the icon theme"
                                           : row.t.id === "dunst" ? "Needs its own dunstrc"
                                           : row.t.id === "quickshell" ? "Not used yet"
                                           : row.t.replaces ? "Its gtk.css is a theme"
@@ -1131,7 +1132,10 @@ Item {
                             Text {
                                 visible: row.t.on && !row.t.wired && row.t.line !== ""
                                 width: parent.width
-                                text: row.t.replaces
+                                text: row.t.id === "papirus"
+                                      ? "Choose this as the icon theme, for GTK, Qt and gsettings at once, "
+                                        + "as the Icons page does:"
+                                      : row.t.replaces
                                       ? "A new " + row.t.config + " would hold just this line:"
                                       : "Add this line " + row.t.place + " " + row.t.config + ":"
                                 wrapMode: Text.WordWrap
@@ -1165,8 +1169,12 @@ Item {
                                 PillButton {
                                     visible: row.t.id !== "quickshell"
                                     text: row.t.line === "" ? "Make my own dunstrc"
+                                          : row.t.id === "papirus" ? "Use it"
                                           : row.t.replaces ? "Set it aside for me" : "Add it for me"
-                                    tooltip: row.t.line === ""
+                                    tooltip: row.t.id === "papirus"
+                                             ? "Sets the icon theme to " + row.t.line + ", after backing up "
+                                               + "the files that name it"
+                                             : row.t.line === ""
                                              ? "Copies the system dunstrc to " + row.t.config
                                              : row.t.replaces
                                                ? "Backs up " + row.t.config + " and starts a new one "

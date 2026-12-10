@@ -432,6 +432,27 @@ fn toolkit_targets(config_home: &Path, desk: &Desktop, pins: &[Pin]) -> Vec<Targ
              without qt6ct, set QT_STYLE_OVERRIDE=kvantum).",
         );
     }
+    let icons = crate::icons::Places::session();
+    let theme = super::papirus::dir(&icons);
+    let papirus_base = super::papirus::base(&icons, desk.icon_theme.as_deref(), true);
+    out.push(Target {
+        id: "papirus",
+        name: "Papirus folders",
+        installed: !super::papirus::installed(&icons).is_empty(),
+        config: theme.clone(),
+        file: theme.join("index.theme"),
+        line: super::papirus::THEME.into(),
+        place: "",
+        wired: desk.icon_theme.as_deref() == Some(super::papirus::THEME),
+        usage: format!(
+            "A small icon theme of your own: Papirus's folders in the scheme's accent, \
+             everything else from {}. Apps opened from now on show it.",
+            papirus_base.map_or("Papirus".into(), |(name, _)| name)
+        ),
+        warning: String::new(),
+        fix: String::new(),
+        replaces: false,
+    });
     out.push(Target {
         id: "kvantum",
         name: "Kvantum",
@@ -750,6 +771,11 @@ pub fn write(target: &Target, scheme: &Scheme, opacity: f64) -> Result<()> {
     if let Some(dir) = target.file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
     }
+    if target.id == "papirus" {
+        let desk = Desktop::read(&crate::paths::apps_config_home());
+        let icons = crate::icons::Places::session();
+        return super::papirus::write_for(&icons, desk.icon_theme.as_deref(), scheme);
+    }
     if target.id == "kvantum" {
         let Some(config_home) = target.config.parent().and_then(Path::parent) else {
             return Ok(());
@@ -804,6 +830,14 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
     }
     if let Some(dir) = target.config.parent() {
         std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
+    }
+    if target.id == "papirus" {
+        if !target.file.is_file() {
+            return Err(Error::other("there are no recolored folders yet: apply a scheme first"));
+        }
+        let icons = crate::icons::Places::session();
+        crate::icons::set_icon_theme(&icons, super::papirus::THEME, keep)?;
+        return Ok(None);
     }
     if matches!(target.id, "qt6ct" | "qt5ct" | "kvantum") {
         // Settings rather than a line: set them in their section.
@@ -1218,8 +1252,9 @@ mod tests {
         let (_dir, list) = setup();
         for t in &list {
             write(t, &gruvbox(), 1.0).unwrap();
-            // Kvantum's is a copy of a Kvantum theme, and there is none here.
-            assert_eq!(t.file.is_file(), t.id != "kvantum", "{}", t.id);
+            // Kvantum's and Papirus's are copies of themes, and there are
+            // none here.
+            assert_eq!(t.file.is_file(), !matches!(t.id, "kvantum" | "papirus"), "{}", t.id);
         }
         let h = target(&list, "hyprland");
         assert!(h.line.contains(&*h.file.to_string_lossy()));
