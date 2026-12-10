@@ -918,6 +918,36 @@ Item {
                                 font.pixelSize: Theme.fontSizeSmall
                             }
                             RowLayout {
+                                readonly property var own: page.colors.hyprlandOwn || []
+                                readonly property bool movable: own.some(o => o.alone)
+                                visible: row.t.on && row.t.id === "hyprland" && own.length > 0
+                                width: parent.width
+                                spacing: Theme.gap
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Your config sets " + parent.own.map(o => o.label.toLowerCase()
+                                              + " (line " + o.line + ")").join(" and ") + " itself. "
+                                          + (row.t.wired
+                                             ? "The colors file comes later, so the scheme's win anyway. "
+                                             : "Adding the line comments "
+                                               + (parent.own.length > 1 ? "them" : "it")
+                                               + " out, marked, so only the scheme sets them. ")
+                                          + (parent.movable ? "To have yours back, uncomment them and take "
+                                                              + "the colors line out."
+                                                            : "They share their lines with other settings, "
+                                                              + "so change them by hand.")
+                                    wrapMode: Text.WordWrap
+                                    color: Theme.fgDim
+                                    font.pixelSize: Theme.fontSizeSmall
+                                }
+                                PillButton {
+                                    visible: row.t.wired && parent.movable
+                                    text: "Comment mine out"
+                                    tooltip: "Comments your own lines out, marked, after backing the config up"
+                                    onClicked: App.run("colors.takeHyprland", {})
+                                }
+                            }
+                            RowLayout {
                                 visible: row.t.on && (row.t.warning || "") !== ""
                                 width: parent.width
                                 spacing: Theme.gap

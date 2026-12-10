@@ -38,6 +38,13 @@ const ALPHA_ROLES: &[&str] = &[
     "surface_container_high",
 ];
 
+/// The Hyprland options the colors file sets.
+pub const HYPRLAND_KEYS: [&str; 3] =
+    ["general.col.active_border", "general.col.inactive_border", "decoration.shadow.color"];
+
+/// What marks a line of the user's that the colors file took over.
+pub const HYPRLAND_TAKEN_NOTE: &str = "Set by hyprcustard's colors file now:";
+
 /// One app a scheme can be written for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Target {

@@ -1621,7 +1621,9 @@ input_device = \"C920\"
         // The CPU's model is fetched too, once, and only when smaller.
         let mut config = Map::new();
         config.insert("voice.cpu_model".into(), json!("base-q8_0"));
-        assert!(needed_models_in(&config, "en_US.UTF-8").contains(&"ggml-base-q8_0.bin".to_string()));
+        assert!(
+            needed_models_in(&config, "en_US.UTF-8").contains(&"ggml-base-q8_0.bin".to_string())
+        );
         config.insert("voice.whisper_model".into(), json!("small-q8_0"));
         config.insert("voice.cpu_model".into(), json!("medium"));
         config.insert("voice.wake_model".into(), json!(""));

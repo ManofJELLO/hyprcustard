@@ -86,7 +86,10 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     ("history", "prints to a terminal; the popup's PAST list (Ctrl+H) shows them"),
     ("mcp", "hidden: the agent starts it itself as its screen tool"),
     // FSC 0.14.
-    ("palette", "takes where colours come from; the page's Popup colours setting and FSC's tray cover it"),
+    (
+        "palette",
+        "takes where colours come from; the page's Popup colours setting and FSC's tray cover it",
+    ),
 ];
 
 /// Plugin uniforms that are not for shaders to declare.

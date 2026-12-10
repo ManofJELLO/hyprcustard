@@ -1617,6 +1617,18 @@ impl Session {
             "colors.wire" => self.wire_colors(payload),
             "colors.fix" => self.fix_colors(payload),
             "colors.handOver" => self.hand_over_colors(payload),
+            "colors.takeHyprland" => {
+                let done = self.take_hyprland_colors(true)?;
+                Ok(Some(if done.is_empty() {
+                    "Nothing of yours could be commented out: change those lines by hand".into()
+                } else {
+                    format!(
+                        "Commented out your own {} in {}",
+                        done.join(" and ").to_lowercase(),
+                        paths::contract(&self.settings.resolved_config_path())
+                    )
+                }))
+            }
             "colors.giveBack" => self.give_back_colors(payload),
             "colors.qtStyle" => {
                 if payload.get("take").and_then(Value::as_bool).unwrap_or(false) {
@@ -2070,7 +2082,9 @@ impl Session {
             }
         }
         let backup = colors::targets::wire(t, self.settings.backups_to_keep)?;
+        let mut taken = Vec::new();
         if t.id == "hyprland" {
+            taken = self.take_hyprland_colors(false)?;
             self.hand_rules = read_hand_rules(&self.settings.resolved_config_path());
         }
         let config = paths::contract(&t.config);
@@ -2087,10 +2101,38 @@ impl Session {
         } else {
             format!("Added the colors line to {config}")
         };
+        if !taken.is_empty() {
+            msg.push_str(&format!(
+                ", and commented out your own {}, which it sets now",
+                taken.join(" and ").to_lowercase()
+            ));
+        }
         if let Some(b) = backup {
             msg.push_str(&format!(" (backup: {})", paths::contract(&b)));
         }
         Ok(Some(msg))
+    }
+
+    /// Comment out the user's own settings for what the Hyprland colors
+    /// file sets, marked, where each has its lines to itself: the file is
+    /// loaded at the end, so theirs would only be overridden. Returns the
+    /// options done, by label. `backup` takes a backup first, for when this
+    /// is its own edit rather than part of wiring, which took one.
+    fn take_hyprland_colors(&mut self, backup: bool) -> Result<Vec<String>> {
+        let path = self.settings.resolved_config_path();
+        let text = paths::read_to_string(&path)?;
+        let keys = colors::targets::HYPRLAND_KEYS.into_iter().collect();
+        let (next, done) =
+            theirs::comment_out_noting(&text, &keys, colors::targets::HYPRLAND_TAKEN_NOTE);
+        if done.is_empty() {
+            return Ok(Vec::new());
+        }
+        if backup {
+            paths::backup(&path, self.settings.backups_to_keep)?;
+        }
+        paths::write_atomic(&path, &next)?;
+        self.config_values = theirs::hand_values(&next);
+        Ok(done.iter().map(|k| look::find(k).map_or(k.clone(), |o| o.label.to_string())).collect())
     }
 
     /// Make the change a target's row offers to let the scheme show: for
@@ -2183,12 +2225,11 @@ impl Session {
                 })),
             }),
         };
-        let conflicts: Vec<&str> =
-            ["general.col.active_border", "general.col.inactive_border", "decoration.shadow.color"]
-                .into_iter()
-                .filter(|k| self.look.values.contains_key(*k))
-                .filter_map(|k| look::find(k).map(|o| o.label))
-                .collect();
+        let conflicts: Vec<&str> = colors::targets::HYPRLAND_KEYS
+            .into_iter()
+            .filter(|k| self.look.values.contains_key(*k))
+            .filter_map(|k| look::find(k).map(|o| o.label))
+            .collect();
         json!({
             "settings": c,
             "building": self.colors_building,
@@ -2235,6 +2276,15 @@ impl Session {
                     .collect::<serde_json::Map<_, _>>()
             }),
             "hyprlandConflicts": conflicts,
+            // The user's own lines setting what the colors file sets.
+            "hyprlandOwn": self.config_values.iter()
+                .filter(|h| colors::targets::HYPRLAND_KEYS.contains(&h.key.as_str()))
+                .map(|h| json!({
+                    "label": look::find(&h.key).map_or(h.key.as_str(), |o| o.label),
+                    "line": h.line,
+                    "alone": h.alone,
+                }))
+                .collect::<Vec<_>>(),
             "ffmpeg": self.desk.ffmpeg,
             "paletteDir": paths::contract(&colors::named::dir()),
             "appUsesScheme": self.config.theme == "scheme",
@@ -4882,6 +4932,27 @@ hl.config({
         assert!(again.contains("already"));
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), text);
         assert!(s.command("colors.wire", &json!({ "id": "emacs" })).is_err());
+    }
+
+    #[test]
+    fn wiring_hyprland_comments_out_the_colors_it_takes_over() {
+        let mine = "hl.config({\n    general = {\n        gaps_in = 3,\n        col = {\n            \
+                    active_border = \"rgba(EBDBB2FF)\",\n            inactive_border = \"rgba(595959aa)\",\n        \
+                    },\n    },\n})\n";
+        let (_dir, cfg, mut s) = rule_session(mine);
+        assert_eq!(s.state()["colors"]["hyprlandOwn"].as_array().unwrap().len(), 2);
+        let msg = s.command("colors.wire", &json!({ "id": "hyprland" })).unwrap().unwrap();
+        assert!(msg.contains("commented out your own focused border and other borders"), "{msg}");
+        let text = std::fs::read_to_string(&cfg).unwrap();
+        assert!(
+            text.contains("-- Set by hyprcustard's colors file now:\n            -- active_border"),
+            "{text}"
+        );
+        assert!(text.contains("        gaps_in = 3,\n"), "the rest stays: {text}");
+        assert!(text.trim_end().ends_with("-- hyprcustard colors"));
+        assert!(s.state()["colors"]["hyprlandOwn"].as_array().unwrap().is_empty());
+        let again = s.command("colors.takeHyprland", &json!({})).unwrap().unwrap();
+        assert!(again.starts_with("Nothing"), "{again}");
     }
 
     #[test]

@@ -56,6 +56,15 @@ pub fn hand_values(document: &str) -> Vec<HandValue> {
 /// lines, with a line saying where it went. Returns the new document and the
 /// keys done, in file order.
 pub fn comment_out(document: &str, keys: &BTreeSet<&str>) -> (String, Vec<String>) {
+    comment_out_noting(document, keys, "Moved into the HyprCustard look block:")
+}
+
+/// [`comment_out`], with `note` as the line saying where each one went.
+pub fn comment_out_noting(
+    document: &str,
+    keys: &BTreeSet<&str>,
+    note: &str,
+) -> (String, Vec<String>) {
     let mut found: Vec<HandValue> = hand_values(document)
         .into_iter()
         .filter(|h| h.alone && keys.contains(h.key.as_str()))
@@ -68,7 +77,7 @@ pub fn comment_out(document: &str, keys: &BTreeSet<&str>) -> (String, Vec<String
         let (start, end) = h.lines;
         let first = &document[start..end];
         let indent: String = first.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
-        let mut block = format!("{indent}-- Moved into the HyprCustard look block:\n");
+        let mut block = format!("{indent}-- {note}\n");
         for (i, line) in document[start..end].split('\n').enumerate() {
             if i > 0 {
                 block.push('\n');
