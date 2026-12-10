@@ -53,8 +53,9 @@ pub struct Settings {
     /// the desktop behind it, which Hyprland blurs when its blur is on.
     pub acrylic_opacity: f64,
     /// Draw the caret of text fields, the app's and the bar launcher's, in
-    /// the style: a glowing rainbow in acrylic, a block with a hard shadow
-    /// in neubrutalism, a softly lit accent in neumorphic. Off by default.
+    /// the style: a bright line in a blue-to-amber glow in acrylic, a block
+    /// with a hard shadow in neubrutalism, a softly lit accent in neumorphic.
+    /// Off by default.
     pub caret: bool,
     /// The Fishsticks & Custard page's start and key choices.
     pub fsc: crate::fsc::FscSettings,

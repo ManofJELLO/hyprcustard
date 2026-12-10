@@ -269,8 +269,9 @@ Item {
                     width: parent.width
                     label: "Styled text caret"
                     hint: "Draws the blinking caret in text fields, here and in the bar's launcher, "
-                          + "in the style: a glowing rainbow in frosted acrylic, a thick block with a "
-                          + "hard shadow in neubrutalism, a softly lit accent line in neumorphic."
+                          + "in the style: a bright line in a blue-to-amber glow in frosted acrylic, "
+                          + "a thick block with a hard shadow in neubrutalism, a softly lit accent "
+                          + "line in neumorphic."
 
                     Toggle {
                         checked: App.settings.caret === true
