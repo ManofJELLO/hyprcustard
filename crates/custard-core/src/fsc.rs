@@ -747,14 +747,27 @@ pub fn needed_models_in(config: &Map<String, Value>, locale: &str) -> Vec<String
         format!("{voice}.onnx"),
         format!("{voice}.onnx.json"),
     ];
-    // The wake phrase's own model, as FSC's `wake_path`: none when it is
-    // empty or the same as the main one.
-    let wake = get("voice", "wake_model");
-    let wake = wake.trim();
-    if !wake.is_empty() && wake != whisper {
-        out.push(format!("ggml-{wake}.bin"));
+    // The wake phrase's own model and the one for the CPU, as FSC's
+    // `wake_path` and `cpu_path`: only when smaller than the main one.
+    for key in ["wake_model", "cpu_model"] {
+        let name = get("voice", key);
+        let file = format!("ggml-{}.bin", name.trim());
+        if smaller(name.trim(), whisper.trim()) && !out.contains(&file) {
+            out.push(file);
+        }
     }
     out
+}
+
+/// Whether whisper model `small` is a smaller kind than `big`, as FSC's
+/// `separate_wake`: tiny < base < small < medium < large, and a name it
+/// doesn't know counts as large.
+fn smaller(small: &str, big: &str) -> bool {
+    let size = |name: &str| {
+        let kind = name.split(['-', '.']).next().unwrap_or("");
+        ["tiny", "base", "small", "medium"].iter().position(|k| *k == kind).unwrap_or(4)
+    };
+    !small.is_empty() && small != big && size(small) < size(big)
 }
 
 /// Read what is installed. `values` is FSC's config as [`config_values`]
@@ -1056,7 +1069,8 @@ pub const FIELDS: &[Field] = &[
     f("ui", "max_height", "Conversation height", "Pixels before it scrolls", Kind::Int(80, 4000), "360"),
     f("ui", "font", "Font", "A font family", Kind::Text, "\"0xProto Nerd Font\""),
     f("ui", "accent", "Accent", "system follows the desktop, or a hex color such as #D71921", Kind::Text, "\"system\""),
-    f("ui", "theme", "Tray icon light or dark", "auto follows the desktop", Kind::Choice(&["auto", "dark", "light"]), "\"auto\""),
+    f("ui", "theme", "Tray icon light or dark", "auto follows the desktop. With the popup's own colours, the popup's too", Kind::Choice(&["auto", "dark", "light"]), "\"auto\""),
+    f("ui", "palette", "Popup colours", "qt: your Qt theme (qt6ct, KDE). gtk: your GTK theme and gtk.css. app: FSC's own, with the accent above. FSC's tray switches it too", Kind::Choice(&["qt", "gtk", "app"]), "\"qt\""),
     f("ui", "tray_icon", "Tray icon", "A red dot in its corner means it is recording", Kind::Choice(&["police-box", "fishbone", "fez"]), "\"police-box\""),
     f("ui", "visualiser", "Visualizer", "spectrum: frequency bars. loudness: level over time", Kind::Choice(&["spectrum", "loudness"]), "\"spectrum\""),
     f("ui", "bands", "Spectrum bars", "", Kind::Int(1, 64), "16"),
@@ -1078,6 +1092,7 @@ pub const FIELDS: &[Field] = &[
     f("voice", "wake_word", "Wake phrase", "Listen for it whenever the mic is free", Kind::Bool, "true"),
     f("voice", "wake_phrase", "The phrase", "", Kind::Text, "\"fishsticks and custard\""),
     f("voice", "wake_model", "Wake phrase model", "A small whisper.cpp model that listens for the phrase, so it is noticed sooner; what you ask is heard by the speech recognition model. Empty uses that one for both. Download models fetches it", Kind::Text, "\"small-q8_0\""),
+    f("voice", "cpu_model", "Model without a GPU", "Used instead of the speech recognition model when there is no GPU, Recognize on the GPU is off, or the GPU fails: a big model takes many seconds on the CPU. Only a smaller one counts; empty keeps the speech recognition model. Download models fetches it", Kind::Text, "\"small-q8_0\""),
     f("context", "window", "Send the window you were in", "The app and title of the window you were in, and any text you had selected, go with each question", Kind::Bool, "false"),
     f("context", "screen_tool", "Looking at your screen", "When the agent asks to see your screen. ask: you are asked each time. always: it looks without asking. off: it cannot look", Kind::Choice(&["ask", "always", "off"]), "\"ask\""),
     f("history", "save", "Save conversations", "Each one as a Markdown file; PAST in the popup (Ctrl+H) lists them. Restart the assistant after changing it", Kind::Bool, "false"),
@@ -1600,8 +1615,17 @@ input_device = \"C920\"
         for wake in ["", " large-v3-turbo-q5_0 "] {
             let mut config = Map::new();
             config.insert("voice.wake_model".into(), json!(wake));
+            config.insert("voice.cpu_model".into(), json!(""));
             assert_eq!(needed_models_in(&config, "en_US.UTF-8").len(), 4, "{wake:?}");
         }
+        // The CPU's model is fetched too, once, and only when smaller.
+        let mut config = Map::new();
+        config.insert("voice.cpu_model".into(), json!("base-q8_0"));
+        assert!(needed_models_in(&config, "en_US.UTF-8").contains(&"ggml-base-q8_0.bin".to_string()));
+        config.insert("voice.whisper_model".into(), json!("small-q8_0"));
+        config.insert("voice.cpu_model".into(), json!("medium"));
+        config.insert("voice.wake_model".into(), json!(""));
+        assert_eq!(needed_models_in(&config, "en_US.UTF-8").len(), 4);
     }
 
     /// FSC's own cases, from `lang.rs` and `config.rs`.

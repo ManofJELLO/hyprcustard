@@ -575,7 +575,8 @@ Item {
                             hint: {
                                 var h = row.modelData.hint
                                 if ((row.modelData.name === "voice.whisper_model"
-                                        || row.modelData.name === "voice.wake_model") && page.facts
+                                        || row.modelData.name === "voice.wake_model"
+                                        || row.modelData.name === "voice.cpu_model") && page.facts
                                         && page.facts.whisper_models.length > 0)
                                     h += ". Downloaded: " + page.facts.whisper_models.join(", ")
                                 return h
