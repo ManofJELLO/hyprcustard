@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 
 // The launcher's caret drawn in the bar's style, for its search field's
 // cursorDelegate while hyprcustard's Settings turns it on (Config.caret),
@@ -47,7 +48,7 @@ Item {
         }
     }
 
-    // Acrylic's glow: cool blue at the top, a hint of teal, warm amber at
+    // Acrylic's spectrum: cool blue at the top, a hint of teal, warm amber at
     // the bottom. It holds still; only the blink changes it.
     component Spectrum: Gradient {
         GradientStop { position: 0; color: Qt.rgba(0.36, 0.70, 1.0, 1) }
@@ -55,11 +56,38 @@ Item {
         GradientStop { position: 1; color: Qt.rgba(1.0, 0.70, 0.30, 1) }
     }
 
-    // The glow, centered on the caret and wider than it, in layers that
-    // fade outward: in acrylic the spectrum's, in neumorphic the accent's.
+    // Acrylic's glow: the spectrum drawn as a line a little wider and
+    // longer than the caret, out of sight, then blurred around it.
+    Item {
+        id: spectrumLine
+        readonly property int spread: 24
+        x: -spectrumLine.spread
+        y: -spectrumLine.spread
+        width: caret.width + 2 * spectrumLine.spread
+        height: caret.height + 2 * spectrumLine.spread
+        visible: false
+        layer.enabled: Config.acrylic && caret.shown
+        Rectangle {
+            anchors.centerIn: parent
+            width: 6
+            height: caret.height + 6
+            radius: 3
+            gradient: Spectrum {}
+        }
+    }
+    MultiEffect {
+        visible: Config.acrylic
+        source: spectrumLine
+        anchors.fill: spectrumLine
+        autoPaddingEnabled: false
+        blurEnabled: true
+        blurMax: 20
+        blur: 1
+    }
+
+    // Neumorphic's glow, the accent's, a little wider than the caret.
     Repeater {
-        model: Config.brutal ? [] : (Config.acrylic ? [[18, 0.05], [14, 0.07], [10, 0.1], [7, 0.14], [4, 0.22]]
-                                            : [[6, 0.18]])
+        model: Config.brutal || Config.acrylic ? [] : [[6, 0.18]]
         Rectangle {
             id: glow
             required property var modelData
@@ -70,8 +98,6 @@ Item {
             radius: glow.width / 2
             opacity: glow.modelData[1]
             color: Theme.aqua
-            gradient: Config.acrylic ? glowSpectrum : null
-            Spectrum { id: glowSpectrum }
         }
     }
 
