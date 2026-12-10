@@ -132,9 +132,18 @@ Item {
     // Zoom magnifies the screen around the pointer, and the aspect ratio
     // reshapes a lone tiled window, this one included: tried at every step
     // of a drag, either would move the slider out from under the pointer.
-    // They go on the desktop when the drag ends.
+    // They go on the desktop when the drag ends. The layouts' sizes and
+    // split rules on the Behavior page re-tile this window the same way.
     readonly property var notWhileDragging: ["cursor.zoom_factor",
-                                             "layout.single_window_aspect_ratio"]
+                                             "layout.single_window_aspect_ratio",
+                                             "dwindle.default_split_ratio",
+                                             "dwindle.split_width_multiplier",
+                                             "dwindle.special_scale_factor",
+                                             "master.mfact",
+                                             "master.slave_count_for_center_master",
+                                             "master.special_scale_factor",
+                                             "scrolling.column_width",
+                                             "scrolling.follow_min_visible"]
 
     function tryLive(key, value) {
         if (!page.live || page.notWhileDragging.indexOf(key) >= 0)

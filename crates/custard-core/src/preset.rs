@@ -413,9 +413,10 @@ fn format() -> u32 {
 }
 
 /// Whether an option belongs in a theme. The cursor options are behavior,
-/// not looks: a theme should not decide when someone's cursor hides.
+/// not looks: a theme should not decide when someone's cursor hides. Nor
+/// should it decide anything on the Behavior page, such as the layout.
 pub fn themed(key: &str) -> bool {
-    !key.starts_with("cursor.")
+    !key.starts_with("cursor.") && look::find(key).is_none_or(|o| o.group.page() == "look")
 }
 
 /// Where themes are kept.
@@ -832,6 +833,7 @@ mod tests {
         assert_eq!(p.options["decoration.rounding"], json!(9));
         assert_eq!(p.options["decoration.blur.size"], json!(6));
         assert!(!p.options.contains_key("cursor.inactive_timeout"), "the cursor is not a look");
+        assert!(!p.options.contains_key("general.layout"), "nor is the Behavior page");
         // Unset followers keep following.
         assert!(!p.options.contains_key("decoration.shadow.color_inactive"));
         assert_eq!(p.animations.keys().collect::<Vec<_>>(), vec!["fade", "windows"]);
