@@ -12,7 +12,39 @@ use super::Session;
 use crate::error::{Error, Result};
 use crate::{fsc, paths};
 
+/// The layer namespace FSC's popup uses.
+const FSC_LAYER: &str = "fsc";
+
+/// The `ignore_alpha` FSC's own `fsc.lua` gives its blur rule: off the clear
+/// rounded corners, on everything else.
+const FSC_IGNORE: f64 = 0.05;
+
 impl Session {
+    /// FSC's settings as the page shows them: saved, with staged edits over
+    /// them.
+    fn fsc_shown(&self) -> Map<String, Value> {
+        let mut values = self.desk.fsc_values.clone();
+        values.extend(self.fsc_pending.clone());
+        values
+    }
+
+    /// Whether a blur rule for FSC's layer skips its popup, which it does
+    /// when its `ignore_alpha` is at or above the popup's faintest part.
+    fn fsc_blur_view(&self) -> Value {
+        let Some(faintest) = fsc::panel_faintest(&self.fsc_shown()) else {
+            return Value::Null;
+        };
+        let blur = self.layer_blur_at(FSC_LAYER, faintest);
+        json!({
+            "faintest": faintest,
+            "blurred": blur.blurred,
+            "ignore": blur.ignore,
+            "hidden": blur.hidden,
+            "theirs": blur.theirs,
+            "fix": fsc_ignore(faintest),
+        })
+    }
+
     pub(super) fn fsc_command(&mut self, name: &str, payload: &Value) -> Result<Option<String>> {
         match name {
             // What is installed: processes to start, so only when asked.
@@ -118,6 +150,12 @@ impl Session {
                 msg.push_str(". fscd reads it when it starts: restart it to use the new settings");
                 Ok(Some(msg))
             }
+            "fsc.matchBlur" => {
+                let Some(faintest) = fsc::panel_faintest(&self.fsc_shown()) else {
+                    return Ok(Some("FSC is a window, which layer rules do not reach".into()));
+                };
+                self.lower_layer_blur(FSC_LAYER, faintest, fsc_ignore(faintest), "FSC's popup")
+            }
             "fsc.restart" => {
                 let msg = fsc::restart()?;
                 self.fsc_recheck_running();
@@ -173,6 +211,13 @@ impl Session {
             "pending": self.fsc_pending,
             "fields": fsc::fields_view(&self.desk.fsc_values),
             "homePage": fsc::HOME_PAGE,
+            "blur": self.fsc_blur_view(),
         })
     }
+}
+
+/// The `ignore_alpha` to bring FSC's blur rule to: FSC's own, or lower still
+/// for a popup fainter than that.
+fn fsc_ignore(faintest: f64) -> f64 {
+    FSC_IGNORE.min(((faintest * 100.0).round() - 1.0).max(0.0) / 100.0)
 }

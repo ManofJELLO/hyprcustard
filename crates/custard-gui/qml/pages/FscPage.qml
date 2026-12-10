@@ -653,6 +653,41 @@ Item {
                             }
                         }
                     }
+
+                    // A blur rule that skips the popup: its cut-off is above how
+                    // faintly the popup is drawn, so nothing behind it blurs.
+                    RowLayout {
+                        readonly property var blur: page.fsc.blur || null
+                        visible: sectionCard.modelData.section === "ui" && blur !== null && blur.hidden === true
+                        width: parent.width
+                        spacing: Theme.gap
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: {
+                                var b = parent.blur
+                                if (!b)
+                                    return ""
+                                return "Nothing behind the popup will blur: its faintest part is drawn "
+                                       + Math.round(b.faintest * 100) + "% opaque, and the blur rule for it "
+                                       + "skips anything under " + Math.round(b.ignore * 100) + "%. "
+                                       + (b.theirs ? "The rule is your own, in hyprland.lua: set its "
+                                                     + "ignore_alpha to " + b.fix + "."
+                                                   : "Lowering it to " + b.fix + ", as FSC's own fsc.lua "
+                                                     + "has it, blurs everything but the clear corners.")
+                            }
+                            wrapMode: Text.WordWrap
+                            color: Theme.warn
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                        PillButton {
+                            visible: parent.blur !== null && parent.blur.theirs !== true
+                            text: "Lower it"
+                            tooltip: "Changes the rule on the Look rules page, and saves it unless other "
+                                     + "edits are waiting"
+                            onClicked: App.run("fsc.matchBlur", {})
+                        }
+                    }
                 }
             }
         }

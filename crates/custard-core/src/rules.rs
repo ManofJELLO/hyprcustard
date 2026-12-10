@@ -248,7 +248,9 @@ pub const EFFECTS: &[Field] = &[
         L,
         "ignore_alpha",
         "Blur skips below this opacity",
-        "Keeps blur off see-through edges and shadows.",
+        "Pixels fainter than this are not blurred behind, which keeps blur off clear \
+         corners and soft shadows. Keep it low, about 0.05, for a see-through panel: one drawn \
+         fainter than this gets no blur at all.",
         Kind::Float,
         (0.0, 1.0, 0.01),
         "0.5",

@@ -1069,9 +1069,9 @@ pub const FIELDS: &[Field] = &[
     f("ui", "max_height", "Conversation height", "Pixels before it scrolls", Kind::Int(80, 4000), "360"),
     f("ui", "font", "Font", "A font family", Kind::Text, "\"0xProto Nerd Font\""),
     f("ui", "accent", "Accent", "system follows the desktop, or a hex color such as #D71921", Kind::Text, "\"system\""),
-    f("ui", "theme", "Tray icon light or dark", "auto follows the desktop. With the popup's own colours, the popup's too", Kind::Choice(&["auto", "dark", "light"]), "\"auto\""),
-    f("ui", "style", "Popup style", "original: FSC's own hairline pills. neumorphic, neubrutalism, acrylic: as this app's styles, in the popup's colours. Acrylic's frost is the opacity above. FSC's tray switches it too", Kind::Choice(&["original", "neumorphic", "neubrutalism", "acrylic"]), "\"original\""),
-    f("ui", "palette", "Popup colours", "qt: your Qt theme (qt6ct, KDE). gtk: your GTK theme and gtk.css. app: FSC's own, with the accent above. FSC's tray switches it too", Kind::Choice(&["qt", "gtk", "app"]), "\"qt\""),
+    f("ui", "theme", "Tray icon light or dark", "auto follows the desktop. With the popup's own colors, the popup's too", Kind::Choice(&["auto", "dark", "light"]), "\"auto\""),
+    f("ui", "style", "Popup style", "original: FSC's own hairline pills. neumorphic, neubrutalism, acrylic: as this app's styles, in the popup's colors. Acrylic's frost is the opacity above. FSC's tray switches it too", Kind::Choice(&["original", "neumorphic", "neubrutalism", "acrylic"]), "\"original\""),
+    f("ui", "palette", "Popup colors", "qt: your Qt theme (qt6ct, KDE). gtk: your GTK theme and gtk.css. app: FSC's own, with the accent above. FSC's tray switches it too", Kind::Choice(&["qt", "gtk", "app"]), "\"qt\""),
     f("ui", "tray_icon", "Tray icon", "A red dot in its corner means it is recording", Kind::Choice(&["police-box", "fishbone", "fez"]), "\"police-box\""),
     f("ui", "visualiser", "Visualizer", "spectrum: frequency bars. loudness: level over time", Kind::Choice(&["spectrum", "loudness"]), "\"spectrum\""),
     f("ui", "bands", "Spectrum bars", "", Kind::Int(1, 64), "16"),
@@ -1168,6 +1168,29 @@ pub fn config_values(text: &str) -> Result<Map<String, Value>> {
         }
     }
     Ok(out)
+}
+
+/// How opaque FSC's popup is where it is most see-through, from its `ui`
+/// settings (`values`, by `section.key`; unset ones take FSC's defaults),
+/// as FSC's `draw/panel.rs` draws it: acrylic's tint is its frost times
+/// 0.72 (on a dark background; 0.9 on a light one, so 0.72 is the safe
+/// side), the fade goes down to 0.45 of the opacity behind the visualizer,
+/// and the other styles are solid at it. `None` when it is not a layer
+/// surface: a window takes Hyprland's opacity rule, and layer rules do not
+/// reach it.
+pub fn panel_faintest(values: &Map<String, Value>) -> Option<f64> {
+    let get = |key: &str| {
+        values.get(&format!("ui.{key}")).cloned().unwrap_or_else(|| default_of("ui", key))
+    };
+    if get("surface").as_str() != Some("layer") {
+        return None;
+    }
+    let opacity = get("opacity").as_f64().unwrap_or(0.92).clamp(0.0, 1.0);
+    Some(match get("style").as_str() {
+        Some("acrylic") => opacity.clamp(0.3, 0.95) * 0.72,
+        Some("original") | None if get("gradient").as_bool() == Some(true) => opacity * 0.45,
+        _ => opacity,
+    })
 }
 
 /// The fields as the page shows them.
@@ -1345,6 +1368,25 @@ pub fn read_config(path: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_popups_faintest_part_follows_its_style() {
+        let ui = |pairs: &[(&str, Value)]| -> Map<String, Value> {
+            pairs.iter().map(|(k, v)| (format!("ui.{k}"), v.clone())).collect()
+        };
+        let layer = ("surface", json!("layer"));
+        assert_eq!(panel_faintest(&ui(&[])), None, "a window, by default");
+        let near = |a: Option<f64>, b: f64| (a.unwrap() - b).abs() < 1e-9;
+        assert!(near(panel_faintest(&ui(std::slice::from_ref(&layer))), 0.92));
+        let acrylic = ui(&[layer.clone(), ("style", json!("acrylic")), ("opacity", json!(0.6))]);
+        assert!(near(panel_faintest(&acrylic), 0.6 * 0.72));
+        let thin = ui(&[layer.clone(), ("style", json!("acrylic")), ("opacity", json!(0.2))]);
+        assert!(near(panel_faintest(&thin), 0.3 * 0.72), "acrylic's frost is kept to 0.3 and up");
+        let fade = ui(&[layer.clone(), ("gradient", json!(true)), ("opacity", json!(0.6))]);
+        assert!(near(panel_faintest(&fade), 0.6 * 0.45));
+        let solid = ui(&[layer, ("style", json!("neumorphic")), ("gradient", json!(true))]);
+        assert!(near(panel_faintest(&solid), 0.92), "only the original style fades");
+    }
 
     /// The lines this was written for, as they are in a real config.
     const CONFIG: &str = "\

@@ -19,16 +19,16 @@ const BAR_LAYER: &str = "quickshell";
 
 /// Whether a layer is blurred, and its popups too.
 #[derive(Debug, Default, serde::Serialize)]
-struct LayerBlur {
-    blurred: bool,
+pub(super) struct LayerBlur {
+    pub blurred: bool,
     popups: bool,
     /// The highest `ignore_alpha` of the rules that blur it.
-    ignore: f64,
-    /// That is at or above the bar's own opacity, so Hyprland skips the
-    /// bar's sheets and nothing shows blurred.
-    hidden: bool,
+    pub ignore: f64,
+    /// That is at or above the layer's own opacity, so Hyprland skips it
+    /// and nothing shows blurred.
+    pub hidden: bool,
     /// And a rule of the user's own, in hyprland.lua, is one that does.
-    theirs: bool,
+    pub theirs: bool,
 }
 
 /// The `ignore_alpha` a blur rule for the bar gets: below the sheets' own
@@ -40,7 +40,7 @@ fn blur_ignore(opacity: f64) -> f64 {
 
 /// Whether a rule skipping pixels at or below `ignore` skips sheets drawn at
 /// `opacity`, compared in hundredths as both are set.
-fn blur_hides(ignore: f64, opacity: f64) -> bool {
+pub(super) fn blur_hides(ignore: f64, opacity: f64) -> bool {
     (ignore * 100.0).round() >= (opacity * 100.0).round()
 }
 
@@ -353,8 +353,12 @@ impl Session {
     /// too. A rule of theirs the app cannot read counts when it names the
     /// layer and blur, so no duplicate is offered.
     fn layer_blur(&self, namespace: &str) -> LayerBlur {
+        self.layer_blur_at(namespace, self.settings.bar.opacity)
+    }
+
+    /// [`Self::layer_blur`], for a layer drawn as faintly as `opacity`.
+    pub(super) fn layer_blur_at(&self, namespace: &str, opacity: f64) -> LayerBlur {
         let theirs = self.hand_rules.iter().filter(|h| !self.is_moving(&h.text));
-        let opacity = self.settings.bar.opacity;
         let mut out = LayerBlur::default();
         let own = self.look.rules.iter().map(|r| (r, false));
         for (r, hand) in
@@ -440,15 +444,28 @@ impl Session {
             return Err(Error::other("the bar has no such layer"));
         }
         let opacity = self.settings.bar.opacity;
-        let ignore = blur_ignore(opacity);
-        let now = self.layer_blur(namespace);
+        self.lower_layer_blur(namespace, opacity, blur_ignore(opacity), "the bar")
+    }
+
+    /// Bring the app's own blur rules for `namespace` to `ignore`, where
+    /// they skip a layer drawn as faintly as `opacity` (`what`, for the
+    /// messages) and so blur nothing behind it. A rule of the user's own is
+    /// theirs to change: the error says how.
+    pub(super) fn lower_layer_blur(
+        &mut self,
+        namespace: &str,
+        opacity: f64,
+        ignore: f64,
+        what: &str,
+    ) -> Result<Option<String>> {
+        let now = self.layer_blur_at(namespace, opacity);
         if !now.hidden {
-            return Ok(Some("The blur already shows through the bar's opacity".into()));
+            return Ok(Some(format!("The blur already shows through {what}")));
         }
         if now.theirs {
             return Err(Error::other(format!(
                 "Your own rule in hyprland.lua skips anything under {:.0}% opaque: set its \
-                 ignore_alpha to {ignore} or lower, below the bar's {:.0}%",
+                 ignore_alpha to {ignore} or lower, below {what}'s {:.0}%",
                 now.ignore * 100.0,
                 opacity * 100.0
             )));

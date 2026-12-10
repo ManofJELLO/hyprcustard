@@ -3652,6 +3652,42 @@ mod tests {
     }
 
     #[test]
+    fn a_blur_rule_that_skips_fscs_popup_is_found_and_lowered() {
+        let (_dir, cfg, mut s) = rule_session("");
+        s.add_look_rule(&json!({
+            "kind": "layer",
+            "label": "FSC blur",
+            "matches": { "namespace": "fsc" },
+            "effects": { "blur": true, "ignore_alpha": 0.5 },
+        }))
+        .unwrap();
+        s.save().unwrap();
+        let blur = |s: &Session| s.state()["fsc"]["blur"].clone();
+        // A window, as FSC starts: layer rules do not reach it.
+        assert!(blur(&s).is_null());
+
+        // A layer, solid at 0.6: the 0.5 cut-off still blurs it. Staged,
+        // so shown before FSC's config is saved.
+        for (name, value) in [
+            ("ui.surface", json!("layer")),
+            ("ui.style", json!("neumorphic")),
+            ("ui.opacity", json!(0.6)),
+        ] {
+            s.command("fsc.stage", &json!({ "name": name, "value": value })).unwrap();
+        }
+        assert_eq!(blur(&s)["hidden"], false);
+
+        // Acrylic, staged but not saved yet: drawn at 0.6 x 0.72, under it.
+        s.command("fsc.stage", &json!({ "name": "ui.style", "value": "acrylic" })).unwrap();
+        assert_eq!(blur(&s)["hidden"], true);
+        assert_eq!(blur(&s)["fix"], 0.05);
+        let msg = s.command("fsc.matchBlur", &json!({})).unwrap().unwrap();
+        assert!(msg.contains("5%"), "{msg}");
+        assert_eq!(blur(&s)["hidden"], false);
+        assert!(std::fs::read_to_string(&cfg).unwrap().contains("ignore_alpha = 0.05"));
+    }
+
+    #[test]
     fn an_example_notification_needs_the_bar() {
         let mut s = session();
         if !crate::bar::installed(&crate::paths::apps_config_home()) {
