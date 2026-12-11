@@ -579,6 +579,9 @@ pub struct Line {
     pub text: String,
     /// Whether it is one statement on its own line.
     pub movable: bool,
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself.
+    pub file: String,
 }
 
 /// Lines outside every managed block, not commented out, that set a cursor
@@ -598,7 +601,7 @@ pub fn user_lines(text: &str) -> Vec<Line> {
             }
             let movable =
                 if env { one_call(t, "hl.env(") || t.starts_with("env") } else { movable(l) };
-            Some(Line { number, text: t.to_string(), movable })
+            Some(Line { number, text: t.to_string(), movable, file: String::new() })
         })
         .collect()
 }
@@ -641,18 +644,21 @@ pub fn apply_block(text: &str, body: &str) -> Result<String> {
     block::splice_with(text, body, &MARKERS)
 }
 
-/// Comment the user's cursor lines out and write the block.
-pub fn hand_over(text: &str, body: &str) -> Result<String> {
+/// Comment out the user's lines that set the cursor, in `text`, the file `file`
+/// (its name, for a refusal). Refused, with nothing changed, when such a
+/// line holds other code too.
+pub fn take_lines(text: &str, file: &str) -> Result<String> {
     let lines = user_lines(text);
     let stuck: Vec<String> =
         lines.iter().filter(|l| !l.movable).map(|l| l.number.to_string()).collect();
     if !stuck.is_empty() {
         return Err(Error::other(format!(
-            "{} {} of hyprland.lua sets the cursor alongside other code, so it cannot be \
+            "{} {} of {} sets the cursor alongside other code, so it cannot be \
              commented out on its own. Put it on a line of its own, or remove it yourself, \
              and try again",
             if stuck.len() == 1 { "Line" } else { "Lines" },
-            stuck.join(", ")
+            stuck.join(", "),
+            file
         )));
     }
     let numbers: Vec<usize> = lines.iter().map(|l| l.number).collect();
@@ -665,7 +671,12 @@ pub fn hand_over(text: &str, body: &str) -> Result<String> {
             out.push_str(l);
         }
     }
-    block::splice_with(&out, body, &MARKERS)
+    Ok(out)
+}
+
+/// Comment the user's cursor lines out and write the block.
+pub fn hand_over(text: &str, body: &str) -> Result<String> {
+    block::splice_with(&take_lines(text, "hyprland.lua")?, body, &MARKERS)
 }
 
 /// Take the block out and put the user's lines back as they were.

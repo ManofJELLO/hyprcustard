@@ -87,18 +87,24 @@ impl Session {
                 let text =
                     if path.exists() { paths::read_to_string(&path)? } else { String::new() };
                 let next = notify::hand_over(&text)?;
-                let moved = notify::moved_lines(&next).len() - notify::moved_lines(&text).len();
+                let others = self.edit_others(notify::take_lines)?;
+                let moved = notify::moved_lines(&next).len() - notify::moved_lines(&text).len()
+                    + others
+                        .iter()
+                        .map(|(p, n)| {
+                            notify::moved_lines(n).len() - notify::moved_lines(&p.text).len()
+                        })
+                        .sum::<usize>();
                 if next != text {
                     self.write_config_text(&path, &text, &next)?;
                 }
+                self.write_others(&others)?;
                 let stopped = if cfg!(test) { Vec::new() } else { notify::stop_others() };
                 self.rescan_serving();
                 let lines = match moved {
                     0 => String::new(),
-                    1 => format!("Its start line in {} is commented out. ", paths::contract(&path)),
-                    n => {
-                        format!("{n} start lines in {} are commented out. ", paths::contract(&path))
-                    }
+                    1 => "Its start line in your config is commented out. ".to_string(),
+                    n => format!("{n} start lines in your config are commented out. "),
                 };
                 Ok(Some(match stopped.as_slice() {
                     [] => format!("{lines}The bar shows notifications now"),
@@ -111,12 +117,18 @@ impl Session {
             "bar.notifyGiveBack" => {
                 let path = self.settings.resolved_config_path();
                 let text = paths::read_to_string(&path)?;
-                let daemons: Vec<&str> = notify::moved_lines(&text)
+                let tree = crate::config_tree::read(&path);
+                let mut daemons: Vec<&str> = tree
+                    .parts
                     .iter()
+                    .flat_map(|p| notify::moved_lines(&p.text))
                     .filter_map(|l| notify::daemon_of(&l.text))
                     .collect();
+                daemons.dedup();
                 let next = notify::give_back(&text);
+                let others = self.edit_others(|t, _| Ok(notify::give_back(t)))?;
                 self.write_config_text(&path, &text, &next)?;
+                self.write_others(&others)?;
                 // Started again now only when the bar no longer serves; while
                 // it does, the daemon would only wait behind it.
                 let mut started = Vec::new();
@@ -196,7 +208,7 @@ impl Session {
                     self.bar_ready()?;
                     let next = bar::add_block(&text, &bar::start_command(&program, &home))?;
                     self.write_config_text(&path, &text, &next)?;
-                    let others = bar::user_lines(&next).len();
+                    let others = self.count_anywhere(bar::user_lines);
                     Ok(Some(if others > 0 {
                         format!(
                             "The bar starts at login, from {}. Your config still starts \
@@ -207,9 +219,11 @@ impl Session {
                         format!("The bar starts at login, from {}", paths::contract(&path))
                     }))
                 } else {
-                    let moved = bar::moved_lines(&text).len();
+                    let moved = self.count_anywhere(bar::moved_lines);
                     let next = bar::give_back(&text)?;
+                    let others = self.edit_others(|t, _| bar::give_back(t))?;
                     self.write_config_text(&path, &text, &next)?;
+                    self.write_others(&others)?;
                     Ok(Some(match moved {
                         0 => "The bar no longer starts at login".into(),
                         1 => "The bar no longer starts at login, and your own line is back".into(),
@@ -225,14 +239,16 @@ impl Session {
                 let path = self.settings.resolved_config_path();
                 let text = paths::read_to_string(&path)?;
                 let next = bar::hand_over(&text, &bar::start_command(&program, &home))?;
-                let moved = bar::moved_lines(&next).len() - bar::moved_lines(&text).len();
+                let others = self.edit_others(bar::take_lines)?;
+                let before = self.count_anywhere(bar::moved_lines);
                 self.write_config_text(&path, &text, &next)?;
+                self.write_others(&others)?;
+                let moved = self.count_anywhere(bar::moved_lines) - before;
                 Ok(Some(format!(
-                    "{moved} {} in {} {} commented out, and the bar starts at login in {}. \
+                    "{moved} {} in your config {} commented out, and the bar starts at login in {}. \
                      Give {} back restores {}. The other bar is still running until you log \
                      in again or stop it",
                     if moved == 1 { "line" } else { "lines" },
-                    paths::contract(&path),
                     if moved == 1 { "is" } else { "are" },
                     if moved == 1 { "its place" } else { "their place" },
                     if moved == 1 { "it" } else { "them" },
@@ -313,7 +329,9 @@ impl Session {
             if path.exists() {
                 let text = paths::read_to_string(&path)?;
                 let next = bar_keys::give_back_all(&bar::give_back(&text)?)?;
+                let others = self.edit_others(|t, _| bar::give_back(t))?;
                 self.write_config_text(&path, &text, &next)?;
+                self.write_others(&others)?;
             }
             bar::uninstall(&home)?;
             Ok(format!(
@@ -554,8 +572,7 @@ impl Session {
         let scan = self.desk.bar_scan.as_ref();
         let machine = scan.map(|s| s.machine.clone()).unwrap_or_default();
         let config = self.settings.resolved_config_path();
-        let line =
-            |l: &bar::Line| json!({ "number": l.number, "text": l.text, "movable": l.movable });
+        let line = |l: &bar::Line| json!({ "number": l.number, "file": l.file, "text": l.text, "movable": l.movable });
         let program = if cfg!(test) { None } else { bar::program() };
         let keys: serde_json::Map<String, Value> =
             [bar_keys::Kind::Launcher, bar_keys::Kind::Power]

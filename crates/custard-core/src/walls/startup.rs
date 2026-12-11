@@ -35,6 +35,9 @@ pub struct Line {
     /// Whether the line is one start command and nothing else, so that
     /// commenting it out cannot break the code around it.
     pub movable: bool,
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself.
+    pub file: String,
 }
 
 /// Lines that start a wallpaper program at login, outside any managed block
@@ -50,7 +53,12 @@ pub fn user_lines(text: &str) -> Vec<Line> {
                 && !t.contains("bind")
                 && WORDS.iter().any(|w| has_word(t, w))
         })
-        .map(|(number, l)| Line { number, text: l.trim().to_string(), movable: movable(l) })
+        .map(|(number, l)| Line {
+            number,
+            text: l.trim().to_string(),
+            movable: movable(l),
+            file: String::new(),
+        })
         .collect()
 }
 
@@ -83,7 +91,12 @@ pub fn moved_lines(text: &str) -> Vec<Line> {
         .enumerate()
         .filter_map(|(i, l)| {
             let rest = l.trim_start().strip_prefix(MOVED)?;
-            Some(Line { number: i + 1, text: rest.trim().to_string(), movable: true })
+            Some(Line {
+                number: i + 1,
+                text: rest.trim().to_string(),
+                movable: true,
+                file: String::new(),
+            })
         })
         .collect()
 }
@@ -200,21 +213,21 @@ pub fn managed(text: &str) -> bool {
     matches!(block::split_with(text, &MARKERS), Ok(Some(_)))
 }
 
-/// Comment out the user's lines and put `body` in the managed block.
-///
-/// Refused, with nothing changed, when a line that starts a wallpaper also
-/// holds other code: commenting it out would break the config.
-pub fn hand_over(text: &str, body: &str) -> Result<String> {
+/// Comment out the user's lines that start the wallpaper, in `text`, the file `file`
+/// (its name, for a refusal). Refused, with nothing changed, when such a
+/// line holds other code too.
+pub fn take_lines(text: &str, file: &str) -> Result<String> {
     let lines = user_lines(text);
     let stuck: Vec<String> =
         lines.iter().filter(|l| !l.movable).map(|l| l.number.to_string()).collect();
     if !stuck.is_empty() {
         return Err(crate::error::Error::other(format!(
-            "{} {} of hyprland.lua starts the wallpaper alongside other code, so it cannot \
+            "{} {} of {} starts the wallpaper alongside other code, so it cannot \
              be commented out on its own. Put the start command on a line of its own, or \
              remove it yourself, and try again",
             if stuck.len() == 1 { "Line" } else { "Lines" },
-            stuck.join(", ")
+            stuck.join(", "),
+            file
         )));
     }
     let numbers: Vec<usize> = lines.into_iter().map(|l| l.number).collect();
@@ -227,7 +240,15 @@ pub fn hand_over(text: &str, body: &str) -> Result<String> {
             out.push(l.to_string());
         }
     }
-    block::splice_with(&out.concat(), body, &MARKERS)
+    Ok(out.concat())
+}
+
+/// Comment out the user's lines and put `body` in the managed block.
+///
+/// Refused, with nothing changed, when a line that starts a wallpaper also
+/// holds other code: commenting it out would break the config.
+pub fn hand_over(text: &str, body: &str) -> Result<String> {
+    block::splice_with(&take_lines(text, "hyprland.lua")?, body, &MARKERS)
 }
 
 /// Take the block out and put the user's lines back as they were.

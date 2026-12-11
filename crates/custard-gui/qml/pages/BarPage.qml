@@ -201,7 +201,7 @@ Item {
                         required property var modelData
                         readonly property bool isMoved: page.moved.indexOf(modelData) >= 0
                         width: parent ? parent.width : 0
-                        text: (isMoved ? "commented out, line " : "line ") + modelData.number + ":  "
+                        text: (isMoved ? "commented out, " : "") + App.lineIn(modelData) + ":  "
                               + modelData.text
                         color: isMoved ? Theme.muted : modelData.movable === false ? Theme.warn : Theme.fg
                         font.family: Theme.monoFamily
@@ -804,7 +804,7 @@ Item {
                         required property var modelData
                         readonly property bool isMoved: notesCard.moved.indexOf(modelData) >= 0
                         width: parent ? parent.width : 0
-                        text: (isMoved ? "commented out, line " : "line ") + modelData.number + ":  "
+                        text: (isMoved ? "commented out, " : "") + App.lineIn(modelData) + ":  "
                               + modelData.text
                         color: isMoved ? Theme.muted : modelData.movable === false ? Theme.warn : Theme.fg
                         font.family: Theme.monoFamily

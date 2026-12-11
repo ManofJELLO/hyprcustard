@@ -97,7 +97,9 @@ impl Session {
                 let path = self.settings.resolved_config_path();
                 let text = paths::read_to_string(&path)?;
                 let written = icons::give_back(&text)?;
+                let others = self.edit_others(|t, _| icons::give_back(t))?;
                 self.write_config_text(&path, &text, &written)?;
+                self.write_others(&others)?;
                 Ok(Some("Your own cursor lines are back as they were".into()))
             }
             other => Err(Error::other(format!("unknown command `{other}`"))),
@@ -163,28 +165,38 @@ impl Session {
             .and_then(|s| s.cursors.iter().find(|c| c.id == theme))
             .is_some_and(|c| c.hyprcursor);
         let body = icons::body(theme, size, hyprcursor);
-        let mine = icons::user_lines(&text);
+        // Their own cursor lines, in hyprland.lua and the files it loads.
+        let tree = crate::config_tree::read(&path);
+        let mine: Vec<(String, usize)> = tree
+            .parts
+            .iter()
+            .flat_map(|p| {
+                icons::user_lines(&p.text).into_iter().map(|l| (p.name.clone(), l.number))
+            })
+            .collect();
+        let mut others = Vec::new();
         let written = if take_over {
+            others = self.edit_others(icons::take_lines)?;
             icons::hand_over(&text, &body)?
         } else if icons::managed(&text) || mine.is_empty() {
             icons::apply_block(&text, &body)?
         } else {
-            let numbers: Vec<String> = mine.iter().map(|l| l.number.to_string()).collect();
             return Ok(format!(
-                ". Lines {} of {} set the cursor at login too, so it goes back to theirs \
-                 then: take them over to keep this one",
-                numbers.join(", "),
-                paths::contract(&path)
+                ". Your config sets the cursor at login too ({}), so it goes back to that \
+                 then: take {} over to keep this one",
+                super::lines_where(&mine),
+                if mine.len() == 1 { "it" } else { "them" }
             ));
         };
-        let moved = icons::moved_lines(&written).len() - icons::moved_lines(&text).len();
+        let before = self.count_anywhere(icons::moved_lines);
         self.write_config_text(&path, &text, &written)?;
+        self.write_others(&others)?;
+        let moved = self.count_anywhere(icons::moved_lines) - before;
         Ok(if moved > 0 {
             format!(
-                ". {} {} of yours in {} {} commented out; Give them back restores them",
+                ". {} {} of yours in your config {} commented out; Give them back restores them",
                 moved,
                 if moved == 1 { "line" } else { "lines" },
-                paths::contract(&path),
                 if moved == 1 { "is" } else { "are" }
             )
         } else {

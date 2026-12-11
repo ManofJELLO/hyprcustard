@@ -130,7 +130,9 @@ impl Session {
                 let path = self.settings.resolved_config_path();
                 let text = paths::read_to_string(&path)?;
                 let next = startup::give_back(&text)?;
+                let others = self.edit_others(|t, _| startup::give_back(t))?;
                 self.write_config_text(&path, &text, &next)?;
+                self.write_others(&others)?;
                 Ok(Some(
                     "Your own lines start the wallpaper at login again, as they did before".into(),
                 ))
@@ -328,8 +330,8 @@ impl Session {
         if startup::managed(&text) {
             let next = startup::update(&text, &startup::body(&self.wall_commands(job.program)?))?;
             self.write_config_text(&path, &text, &next)?;
-        } else if !startup::user_lines(&text).is_empty() {
-            msg.push_str(". Your hyprland.lua still starts the old one at login");
+        } else if self.count_anywhere(startup::user_lines) > 0 {
+            msg.push_str(". Your config still starts the old one at login");
         }
 
         if let (Some(asked), Some(built)) = (&job.recolor, outcome.colors) {
@@ -384,9 +386,11 @@ impl Session {
         }
         let path = self.settings.resolved_config_path();
         let text = if path.exists() { paths::read_to_string(&path)? } else { String::new() };
-        let moved = startup::user_lines(&text).len();
+        let moved = self.count_anywhere(startup::user_lines);
         let next = startup::hand_over(&text, &startup::body(&commands))?;
+        let others = self.edit_others(startup::take_lines)?;
         self.write_config_text(&path, &text, &next)?;
+        self.write_others(&others)?;
         Ok(Some(match moved {
             0 => format!("{program} now starts at login with what is on screen"),
             1 => format!(
@@ -408,6 +412,47 @@ impl Session {
             paths::backup(path, self.settings.backups_to_keep)?;
             paths::write_atomic(path, new)?;
             self.hand_rules = super::read_hand_rules(path);
+        }
+        Ok(())
+    }
+
+    /// `edit` run over every file `hyprland.lua` loads, with nothing
+    /// written yet: each file it changed, and the new text. `edit` gets a
+    /// file's text and its name; an error from it stops everything before
+    /// anything is written, so a refusal in one file changes none.
+    pub(super) fn edit_others(
+        &self,
+        edit: impl Fn(&str, &str) -> Result<String>,
+    ) -> Result<Vec<(crate::config_tree::Part, String)>> {
+        let tree = crate::config_tree::read(&self.settings.resolved_config_path());
+        let mut out = Vec::new();
+        for part in tree.others() {
+            let next = edit(&part.text, &part.name)?;
+            if next != part.text {
+                out.push((part.clone(), next));
+            }
+        }
+        Ok(out)
+    }
+
+    /// How many `find` finds across `hyprland.lua` and the files it loads.
+    pub(super) fn count_anywhere<T>(&self, find: impl Fn(&str) -> Vec<T>) -> usize {
+        let tree = crate::config_tree::read(&self.settings.resolved_config_path());
+        tree.parts.iter().map(|p| find(&p.text).len()).sum()
+    }
+
+    /// Write what [`Session::edit_others`] worked out, each file backed up
+    /// first.
+    pub(super) fn write_others(
+        &mut self,
+        edits: &[(crate::config_tree::Part, String)],
+    ) -> Result<()> {
+        for (part, next) in edits {
+            paths::backup(&part.path, self.settings.backups_to_keep)?;
+            paths::write_atomic(&part.path, next)?;
+        }
+        if !edits.is_empty() {
+            self.read_theirs();
         }
         Ok(())
     }
@@ -485,8 +530,7 @@ impl Session {
             .unwrap_or_default();
         let config = self.settings.resolved_config_path();
         let desk = &self.desk;
-        let line =
-            |l: &startup::Line| json!({ "number": l.number, "text": l.text, "movable": l.movable });
+        let line = |l: &startup::Line| json!({ "number": l.number, "file": l.file, "text": l.text, "movable": l.movable });
         // What mpvpaper would play a folder with now, for the page's
         // timer and shuffle switches.
         let mpv_argv = setter::mpvpaper_for_folder(

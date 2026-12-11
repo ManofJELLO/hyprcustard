@@ -26,6 +26,7 @@ pub mod bar;
 pub mod bar_keys;
 pub mod block;
 pub mod colors;
+pub mod config_tree;
 pub mod devices;
 pub mod emit;
 pub mod error;

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::config_tree;
 use crate::error::{Error, Result};
 use crate::look::{self, Look, LookValue};
 use crate::model::{
@@ -206,6 +207,10 @@ pub struct Session {
     guard_ids: u64,
     /// The rule calls the user wrote themselves, read from the file.
     hand_rules: Vec<HandRule>,
+    /// The files `hyprland.lua` loads, from the config's folder.
+    config_files: Vec<String>,
+    /// Its `require`s and `dofile`s the app could not follow.
+    unfollowed: Vec<config_tree::Unfollowed>,
     /// Hand-written rules moved into the look block: their text, and the id
     /// of the rule they became. Each is commented out in the file on the
     /// next save — if that rule is still there to replace it.
@@ -341,6 +346,8 @@ impl Session {
             guard: None,
             guard_ids: 0,
             hand_rules,
+            config_files: Vec::new(),
+            unfollowed: Vec::new(),
             moves: Vec::new(),
             presets: Vec::new(),
             shaders: Vec::new(),
@@ -367,6 +374,7 @@ impl Session {
             wall_busy: false,
             desk: Desk::default(),
         };
+        session.read_theirs();
         session.rescan_shaders();
         session.refresh_live();
         session.rescan_presets();
@@ -790,6 +798,11 @@ impl Session {
         // different version of the emitter wrote. And someone who only uses
         // the Look page should not find an empty shader block appear at all.
         let mut updated = existing.clone();
+        // The files `hyprland.lua` loads: a line the app takes over is
+        // commented out in the file it is in. The app's own blocks only
+        // ever go into `hyprland.lua`.
+        let mut others: Vec<config_tree::Part> = config_tree::read(&path).others().to_vec();
+        let others_before = others.clone();
         // Rules moved into the look block come out of the user's own code.
         let mut lost_moves = Vec::new();
         let mut moved = 0;
@@ -798,12 +811,10 @@ impl Session {
             if !self.look.rules.iter().any(|r| &r.id == id) {
                 continue;
             }
-            match rules::comment_out(&updated, text) {
-                Some(next) => {
-                    updated = next;
-                    moved += 1;
-                }
-                None => lost_moves.push(text.lines().next().unwrap_or_default().trim().to_string()),
+            if take_anywhere(&mut updated, &mut others, |t| rules::comment_out(t, text)) {
+                moved += 1;
+            } else {
+                lost_moves.push(text.lines().next().unwrap_or_default().trim().to_string());
             }
         }
         // So do their animation lines for leaves the look block now sets:
@@ -812,9 +823,10 @@ impl Session {
         let mut taken = Vec::new();
         let mut lost_taken = Vec::new();
         for hand in self.animations_taken_over() {
-            match rules::comment_out(&updated, &hand.text) {
+            let text = text_of(&hand.file, &mut updated, &mut others);
+            match text.as_deref().and_then(|t| rules::comment_out(t, &hand.text)) {
                 Some(next) => {
-                    updated = next;
+                    *text.expect("found") = next;
                     taken.push(hand.leaf.clone());
                 }
                 None => lost_taken.push(hand.leaf.clone()),
@@ -823,22 +835,30 @@ impl Session {
         // And their own entries for options the look block now sets.
         let value_keys: BTreeSet<&str> =
             self.values_taken_over().iter().map(|h| h.key.as_str()).collect();
-        let (next, taken_values) = theirs::comment_out(&updated, &value_keys);
+        let (next, mut taken_values) = theirs::comment_out(&updated, &value_keys);
         updated = next;
+        for part in &mut others {
+            let (next, taken) = theirs::comment_out(&part.text, &value_keys);
+            part.text = next;
+            taken_values.extend(taken);
+        }
+        taken_values.sort();
+        taken_values.dedup();
         // And their own title bar buttons, once the app sets the buttons:
         // the plugin would draw both sets.
         let mut buttons_taken = 0;
         let mut buttons_left = Vec::new();
         if self.look.bar_buttons.is_some() {
             for hand in &self.config_buttons {
-                if let Some(next) = titlebars::take_button(&updated, &hand.text) {
-                    updated = next;
+                let Some(text) = text_of(&hand.file, &mut updated, &mut others) else { continue };
+                if let Some(next) = titlebars::take_button(text, &hand.text) {
+                    *text = next;
                     buttons_taken += 1;
-                } else if !titlebars::still_live(&updated, &hand.text) {
+                } else if !titlebars::still_live(text, &hand.text) {
                     // It shared a guarded line with one just taken.
                     buttons_taken += 1;
                 } else {
-                    buttons_left.push(hand.line);
+                    buttons_left.push(where_is(&hand.file, hand.line));
                 }
             }
         }
@@ -853,7 +873,8 @@ impl Session {
         // user's own, may have come since it was turned on.
         let mut loader_dropped = false;
         if self.look.hyprpm_reload
-            && titlebars::runs_hyprpm(&block::remove_with(&updated, &look::MARKERS)?)
+            && (titlebars::runs_hyprpm(&block::remove_with(&updated, &look::MARKERS)?)
+                || others.iter().any(|p| titlebars::runs_hyprpm(&p.text)))
         {
             self.look.hyprpm_reload = false;
             loader_dropped = true;
@@ -867,21 +888,31 @@ impl Session {
         let look_changed = self.look != self.saved_look;
         let backup = paths::backup(&path, self.settings.backups_to_keep)?;
         paths::write_atomic(&path, &updated)?;
+        // Then the files it loads that lost a line, each backed up first.
+        let mut also = Vec::new();
+        for (part, before) in others.iter().zip(&others_before) {
+            if part.text != before.text {
+                paths::backup(&part.path, self.settings.backups_to_keep)?;
+                paths::write_atomic(&part.path, &part.text)?;
+                also.push(part.name.clone());
+            }
+        }
         // Saving is keeping: whoever pressed Save could reach it.
         self.guard_keep();
         self.saved = self.config.clone();
         self.saved_look = self.look.clone();
-        self.config_curves = motion::curves_in_config(&updated);
-        self.config_animations = motion::hand_animations(&updated);
-        self.config_values = theirs::hand_values(&updated);
-        self.config_buttons = titlebars::hand_buttons(&updated);
-        self.hyprpm_at_login = titlebars::runs_hyprpm(&updated);
-        self.hand_rules = rules::in_config(&updated);
+        self.read_theirs();
         self.moves.clear();
 
         let mut msg = format!("Saved to {}", paths::contract(&path));
         if let Some(b) = backup {
             msg.push_str(&format!(" (backup: {})", paths::contract(&b)));
+        }
+        if !also.is_empty() {
+            msg.push_str(&format!(
+                ", and commented lines out of {}, which it loads (backed up too)",
+                also.join(", ")
+            ));
         }
         if moved > 0 {
             msg.push_str(&format!(
@@ -926,9 +957,9 @@ impl Session {
             );
         }
         if !buttons_left.is_empty() {
-            let lines: Vec<String> = buttons_left.iter().map(|l| l.to_string()).collect();
+            let lines = buttons_left.clone();
             msg.push_str(&format!(
-                ". Your title bar button{} on line {} share{} the line with other code, so {} \
+                ". Your title bar button{} on {} share{} the line with other code, so {} \
                  left alone and the plugin draws {} as well; comment {} out by hand",
                 if lines.len() == 1 { "" } else { "s" },
                 lines.join(", "),
@@ -998,12 +1029,7 @@ impl Session {
         self.saved = config;
         self.look = look.clone();
         self.saved_look = look;
-        self.config_curves = read_config_curves(&path);
-        self.config_animations = read_config_animations(&path);
-        self.config_values = read_config_values(&path);
-        self.config_buttons = read_config_buttons(&path);
-        self.hyprpm_at_login = read_hyprpm_at_login(&path);
-        self.hand_rules = read_hand_rules(&path);
+        self.read_theirs();
         self.moves.clear();
         // Unsaved look edits are on the desktop as well as in the app.
         if look_was_dirty && self.live.running {
@@ -1142,6 +1168,13 @@ impl Session {
         state["input"] = self.input_view();
         state["setup"] =
             crate::setup::view(&self.settings.resolved_config_path(), self.live.version);
+        // The files hyprland.lua loads, and what the app could not follow.
+        state["configFiles"] = json!({
+            "files": self.config_files,
+            "unfollowed": self.unfollowed.iter().map(|u| json!({
+                "file": u.file, "line": u.line, "call": u.call,
+            })).collect::<Vec<_>>(),
+        });
         state
     }
 
@@ -1253,6 +1286,10 @@ impl Session {
     pub fn refresh_desk(&mut self) {
         let config = self.settings.resolved_config_path();
         let text = std::fs::read_to_string(&config).unwrap_or_default();
+        // Their own start and cursor lines, from every file the config
+        // loads, each knowing which file it is in.
+        let tree = config_tree::read(&config);
+        let tag = |f: &str| f.to_string();
         self.desk = Desk {
             targets: self.color_targets(),
             ffmpeg: colors::extract::have_ffmpeg(),
@@ -1265,8 +1302,8 @@ impl Session {
                 .collect(),
             folders: self.wall_folders(),
             login_managed: walls::startup::managed(&text),
-            login_lines: walls::startup::user_lines(&text),
-            login_moved: walls::startup::moved_lines(&text),
+            login_lines: tree.gather(walls::startup::user_lines, |l, f| l.file = tag(f)),
+            login_moved: tree.gather(walls::startup::moved_lines, |l, f| l.file = tag(f)),
             login_block: walls::startup::block_text(&text),
             autostart: crate::autostart::enabled(&text),
             own_colors: Vec::new(),
@@ -1281,15 +1318,15 @@ impl Session {
             bar_version: crate::bar::installed_version(&paths::apps_config_home()),
             bar_running: !cfg!(test)
                 && !crate::bar::running_pids(&paths::apps_config_home()).is_empty(),
-            bar_login_lines: crate::bar::user_lines(&text),
-            bar_login_moved: crate::bar::moved_lines(&text),
+            bar_login_lines: tree.gather(crate::bar::user_lines, |l, f| l.file = tag(f)),
+            bar_login_moved: tree.gather(crate::bar::moved_lines, |l, f| l.file = tag(f)),
             bar_login_block: crate::bar::block_text(&text),
-            notify_lines: crate::notify::user_lines(&text),
-            notify_moved: crate::notify::moved_lines(&text),
+            notify_lines: tree.gather(crate::notify::user_lines, |l, f| l.file = tag(f)),
+            notify_moved: tree.gather(crate::notify::moved_lines, |l, f| l.file = tag(f)),
             bar_keys: crate::bar_keys::user_binds(&text),
             bar_keys_moved: crate::bar_keys::moved_binds(&text),
-            cursor_lines: crate::icons::user_lines(&text),
-            cursor_moved: crate::icons::moved_lines(&text),
+            cursor_lines: tree.gather(crate::icons::user_lines, |l, f| l.file = tag(f)),
+            cursor_moved: tree.gather(crate::icons::moved_lines, |_, _| {}),
             cursor_managed: crate::icons::managed(&text),
             icon_pins: colors::pins::find(&colors::qt_style::hypr_sources(&config))
                 .into_iter()
@@ -1829,12 +1866,7 @@ impl Session {
                 crate::setup::start_from_example(&path, Path::new(crate::setup::EXAMPLE))?;
                 // What the app learns from their own lines, now that there
                 // are some. Unsaved changes in the app stay.
-                self.config_curves = read_config_curves(&path);
-                self.config_animations = read_config_animations(&path);
-                self.config_values = read_config_values(&path);
-                self.config_buttons = read_config_buttons(&path);
-                self.hyprpm_at_login = read_hyprpm_at_login(&path);
-                self.hand_rules = read_hand_rules(&path);
+                self.read_theirs();
                 Ok(Some(format!(
                     "Started {} from Hyprland's example config; Hyprland reads it on its next reload",
                     paths::contract(&path)
@@ -2300,16 +2332,31 @@ impl Session {
         let path = self.settings.resolved_config_path();
         let text = paths::read_to_string(&path)?;
         let keys = colors::targets::HYPRLAND_KEYS.into_iter().collect();
-        let (next, done) =
+        let (next, mut done) =
             theirs::comment_out_noting(&text, &keys, colors::targets::HYPRLAND_TAKEN_NOTE);
+        // And in the files it loads, which the colors file comes after too.
+        let others = self.edit_others(|t, _| {
+            Ok(theirs::comment_out_noting(t, &keys, colors::targets::HYPRLAND_TAKEN_NOTE).0)
+        })?;
+        for (part, _) in &others {
+            done.extend(
+                theirs::comment_out_noting(&part.text, &keys, colors::targets::HYPRLAND_TAKEN_NOTE)
+                    .1,
+            );
+        }
+        done.sort();
+        done.dedup();
         if done.is_empty() {
             return Ok(Vec::new());
         }
-        if backup {
-            paths::backup(&path, self.settings.backups_to_keep)?;
+        if next != text {
+            if backup {
+                paths::backup(&path, self.settings.backups_to_keep)?;
+            }
+            paths::write_atomic(&path, &next)?;
         }
-        paths::write_atomic(&path, &next)?;
-        self.config_values = theirs::hand_values(&next);
+        self.write_others(&others)?;
+        self.read_theirs();
         Ok(done.iter().map(|k| look::find(k).map_or(k.clone(), |o| o.label.to_string())).collect())
     }
 
@@ -2460,6 +2507,7 @@ impl Session {
                 .map(|h| json!({
                     "label": look::find(&h.key).map_or(h.key.as_str(), |o| o.label),
                     "line": h.line,
+                    "file": h.file,
                     "alone": h.alone,
                 }))
                 .collect::<Vec<_>>(),
@@ -2474,6 +2522,23 @@ impl Session {
                 "systemd": self.systemd_session,
             },
         })
+    }
+
+    /// Re-read what the app learns from the user's own lines, in
+    /// `hyprland.lua` and every file it loads.
+    fn read_theirs(&mut self) {
+        let path = self.settings.resolved_config_path();
+        let tree = config_tree::read(&path);
+        let tag = |f: &str| f.to_string();
+        self.config_curves =
+            tree.parts.iter().flat_map(|p| motion::curves_in_config(&p.text)).collect();
+        self.config_animations = tree.gather(motion::hand_animations, |a, f| a.file = tag(f));
+        self.config_values = tree.gather(theirs::hand_values, |v, f| v.file = tag(f));
+        self.config_buttons = tree.gather(titlebars::hand_buttons, |b, f| b.file = tag(f));
+        self.hyprpm_at_login = tree.parts.iter().any(|p| titlebars::runs_hyprpm(&p.text));
+        self.hand_rules = tree.gather(rules::in_config, |r, f| r.file = tag(f));
+        self.config_files = tree.others().iter().map(|p| p.name.clone()).collect();
+        self.unfollowed = tree.unfollowed;
     }
 
     /// Whether look edits should reach the compositor as they are made.
@@ -3211,36 +3276,108 @@ pub fn probe_live() -> Live {
     }
 }
 
-/// The curves the file at `path` defines outside the look block. A file that
-/// cannot be read defines none; reading the config proper reports that.
+/// The text of the file `name` (empty for `hyprland.lua`, whose text is
+/// `main`), among the files it loads.
+fn text_of<'a>(
+    name: &str,
+    main: &'a mut String,
+    others: &'a mut [config_tree::Part],
+) -> Option<&'a mut String> {
+    if name.is_empty() {
+        Some(main)
+    } else {
+        others.iter_mut().find(|p| p.name == name).map(|p| &mut p.text)
+    }
+}
+
+/// Apply `edit` to the first of `main` and `others` it changes; whether one
+/// did. For a line whose file is not known.
+fn take_anywhere(
+    main: &mut String,
+    others: &mut [config_tree::Part],
+    edit: impl Fn(&str) -> Option<String>,
+) -> bool {
+    for text in std::iter::once(main).chain(others.iter_mut().map(|p| &mut p.text)) {
+        if let Some(next) = edit(text) {
+            *text = next;
+            return true;
+        }
+    }
+    false
+}
+
+/// Lines by file: "lines 1, 2", "line 4 of configs/env.lua", joined with
+/// "; ", in the order given.
+fn lines_where(found: &[(String, usize)]) -> String {
+    let mut files: Vec<(&str, Vec<String>)> = Vec::new();
+    for (file, n) in found {
+        match files.iter_mut().find(|(f, _)| f == file) {
+            Some((_, ns)) => ns.push(n.to_string()),
+            None => files.push((file, vec![n.to_string()])),
+        }
+    }
+    files
+        .iter()
+        .map(|(f, ns)| {
+            let lines =
+                format!("{} {}", if ns.len() == 1 { "line" } else { "lines" }, ns.join(", "));
+            if f.is_empty() {
+                lines
+            } else {
+                format!("{lines} of {f}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// "line 12", or "line 12 of configs/binds.lua" for a file it loads.
+fn where_is(file: &str, line: usize) -> String {
+    if file.is_empty() {
+        format!("line {line}")
+    } else {
+        format!("line {line} of {file}")
+    }
+}
+
+/// The curves the config at `path` and the files it loads define outside
+/// the look block. Files that cannot be read define none; reading the
+/// config proper reports that.
 fn read_config_curves(path: &Path) -> BTreeMap<String, Option<motion::Points>> {
-    paths::read_to_string(path).map(|text| motion::curves_in_config(&text)).unwrap_or_default()
+    let mut out = BTreeMap::new();
+    for part in &config_tree::read(path).parts {
+        out.extend(motion::curves_in_config(&part.text));
+    }
+    out
 }
 
-/// The entries of the `hl.config` tables in the file at `path`.
+/// The entries of the `hl.config` tables in the config at `path` and the
+/// files it loads.
 fn read_config_values(path: &Path) -> Vec<theirs::HandValue> {
-    paths::read_to_string(path).map(|text| theirs::hand_values(&text)).unwrap_or_default()
+    config_tree::read(path).gather(theirs::hand_values, |v, f| v.file = f.to_string())
 }
 
-/// The hyprbars `add_button` calls in the file at `path`, outside the app's
-/// blocks.
+/// The hyprbars `add_button` calls in the config at `path` and the files it
+/// loads, outside the app's blocks.
 fn read_config_buttons(path: &Path) -> Vec<titlebars::HandButton> {
-    paths::read_to_string(path).map(|text| titlebars::hand_buttons(&text)).unwrap_or_default()
+    config_tree::read(path).gather(titlebars::hand_buttons, |b, f| b.file = f.to_string())
 }
 
-/// Whether the file at `path` runs `hyprpm reload`.
+/// Whether the config at `path`, or a file it loads, runs `hyprpm reload`.
 fn read_hyprpm_at_login(path: &Path) -> bool {
-    paths::read_to_string(path).is_ok_and(|text| titlebars::runs_hyprpm(&text))
+    config_tree::read(path).parts.iter().any(|p| titlebars::runs_hyprpm(&p.text))
 }
 
-/// The `hl.animation` calls in the file at `path`, outside the app's blocks.
+/// The `hl.animation` calls in the config at `path` and the files it loads,
+/// outside the app's blocks.
 fn read_config_animations(path: &Path) -> Vec<motion::HandAnimation> {
-    paths::read_to_string(path).map(|text| motion::hand_animations(&text)).unwrap_or_default()
+    config_tree::read(path).gather(motion::hand_animations, |a, f| a.file = f.to_string())
 }
 
-/// The rule calls in the file at `path`, outside the app's blocks.
+/// The rule calls in the config at `path` and the files it loads, outside
+/// the app's blocks.
 fn read_hand_rules(path: &Path) -> Vec<HandRule> {
-    paths::read_to_string(path).map(|text| rules::in_config(&text)).unwrap_or_default()
+    config_tree::read(path).gather(rules::in_config, |r, f| r.file = f.to_string())
 }
 
 fn read_look(path: &Path) -> Result<Look> {
@@ -3456,6 +3593,8 @@ mod tests {
             guard: None,
             guard_ids: 0,
             hand_rules: Vec::new(),
+            config_files: Vec::new(),
+            unfollowed: Vec::new(),
             moves: Vec::new(),
             presets: preset::builtin()
                 .into_iter()
@@ -3916,6 +4055,89 @@ mod tests {
     }
 
     #[test]
+    fn a_split_config_has_its_taken_lines_commented_out_where_they_are() {
+        let (dir, cfg, mut s) = rule_session("require(\"configs\")\nrequire(\"themes.\" .. T)\n");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("configs")).unwrap();
+        std::fs::write(root.join("configs/init.lua"), "require(\"configs.look\")\n").unwrap();
+        let look = "hl.config({\n    general = {\n        gaps_in = 3,\n        gaps_out = 8,\n    },\n})\n\
+                    hl.animation({ leaf = \"windows\", enabled = true, speed = 3 })\n";
+        std::fs::write(root.join("configs/look.lua"), look).unwrap();
+        s.read_theirs();
+        // What the app sees: their files, and the line it could not follow.
+        assert_eq!(s.config_files, ["configs/init.lua", "configs/look.lua"]);
+        assert_eq!(s.unfollowed.len(), 1);
+        let gaps = s.config_values.iter().find(|v| v.key == "general.gaps_in").unwrap();
+        assert_eq!((gaps.file.as_str(), gaps.line), ("configs/look.lua", 3));
+        assert_eq!(s.config_animations[0].file, "configs/look.lua");
+
+        s.look.values.insert("general.gaps_in".into(), LookValue::Int(6));
+        s.look.animations.insert(
+            "windows".into(),
+            motion::AnimSetting {
+                enabled: true,
+                speed: 5.0,
+                bezier: "default".into(),
+                style: String::new(),
+            },
+        );
+        let msg = s.save().unwrap();
+        assert!(msg.contains("commented lines out of configs/look.lua"), "{msg}");
+        let theirs = std::fs::read_to_string(root.join("configs/look.lua")).unwrap();
+        // Taken: gaps_in and the animation. Kept: gaps_out.
+        assert!(!s.config_values.iter().any(|v| v.key == "general.gaps_in"), "{theirs}");
+        assert!(s.config_values.iter().any(|v| v.key == "general.gaps_out"), "{theirs}");
+        assert!(s.config_animations.is_empty(), "{theirs}");
+        // The app's block went into hyprland.lua only.
+        let main = std::fs::read_to_string(&cfg).unwrap();
+        assert!(main.contains("gaps_in = 6"), "{main}");
+        assert!(!theirs.contains("hyprcustard"), "{theirs}");
+        assert!(theirs.contains("gaps_out = 8"), "{theirs}");
+    }
+
+    #[test]
+    fn start_and_cursor_lines_are_handed_over_in_the_files_they_are_in() {
+        let (dir, cfg, mut s) =
+            rule_session("require(\"configs.exec\")\nrequire(\"configs.env\")\n");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("configs")).unwrap();
+        let exec = "hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"dunst\")\nend)\n";
+        let env = "hl.env(\"XCURSOR_THEME\", \"Old\")\n";
+        std::fs::write(root.join("configs/exec.lua"), exec).unwrap();
+        std::fs::write(root.join("configs/env.lua"), env).unwrap();
+        s.refresh_desk();
+        let lines = &s.state()["bar"]["notify"]["lines"];
+        assert_eq!(lines[0]["file"], "configs/exec.lua", "{lines}");
+        assert_eq!(s.state()["icons"]["cursorLines"][0]["file"], "configs/env.lua");
+
+        // The notification daemon: commented out where it is.
+        let msg = s.command("bar.notifyHandOver", &json!({})).unwrap().unwrap();
+        assert!(msg.starts_with("Its start line in your config is commented out"), "{msg}");
+        let now = std::fs::read_to_string(root.join("configs/exec.lua")).unwrap();
+        assert!(!crate::notify::moved_lines(&now).is_empty(), "{now}");
+        s.command("bar.notifyGiveBack", &json!({})).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("configs/exec.lua")).unwrap(), exec);
+
+        // The cursor: said with its file, then taken over there.
+        let msg = s
+            .command("icons.setCursor", &json!({ "theme": "phinger-cursors-dark", "size": 32 }))
+            .unwrap()
+            .unwrap();
+        assert!(msg.contains("(line 1 of configs/env.lua)"), "{msg}");
+        let msg = s
+            .command("icons.takeOver", &json!({ "theme": "phinger-cursors-dark", "size": 32 }))
+            .unwrap()
+            .unwrap();
+        assert!(msg.starts_with("1 line of yours"), "{msg}");
+        let now = std::fs::read_to_string(root.join("configs/env.lua")).unwrap();
+        assert_ne!(now, env);
+        // The app's block is in hyprland.lua only.
+        assert!(std::fs::read_to_string(&cfg).unwrap().contains("XCURSOR_THEME"));
+        s.command("icons.giveBack", &json!({})).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("configs/env.lua")).unwrap(), env);
+    }
+
+    #[test]
     fn with_no_config_nothing_is_written_until_one_is_started() {
         let (dir, cfg, mut s) = rule_session("");
         std::fs::remove_file(&cfg).unwrap();
@@ -4297,7 +4519,7 @@ mod tests {
             .command("icons.setCursor", &json!({ "theme": "phinger-cursors-dark", "size": 32 }))
             .unwrap()
             .unwrap();
-        assert!(msg.contains("Lines 1, 2 of") && msg.contains("take them over"), "{msg}");
+        assert!(msg.contains("(lines 1, 2)") && msg.contains("take them over"), "{msg}");
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), mine);
 
         let msg = s

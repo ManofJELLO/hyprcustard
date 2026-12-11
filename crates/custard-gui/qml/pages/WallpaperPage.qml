@@ -505,7 +505,7 @@ Item {
                     Text {
                         required property var modelData
                         width: parent ? parent.width : 0
-                        text: (page.startup.managed ? "commented out, line " : "line ") + modelData.number + ":  " + modelData.text
+                        text: (page.startup.managed ? "commented out, " : "") + App.lineIn(modelData) + ":  " + modelData.text
                         color: page.startup.managed ? Theme.muted : modelData.movable === false ? Theme.warn : Theme.fg
                         font.family: Theme.monoFamily
                         font.pixelSize: Theme.fontSizeSmall

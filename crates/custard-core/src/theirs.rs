@@ -25,6 +25,9 @@ pub struct HandValue {
     pub alone: bool,
     /// Byte offsets of the lines it stands on, newline excluded.
     lines: (usize, usize),
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself. Set by [`crate::config_tree::Tree::gather`].
+    pub file: String,
 }
 
 impl HandValue {
@@ -32,6 +35,7 @@ impl HandValue {
     pub fn view(&self, comment_out: bool) -> Value {
         json!({
             "line": self.line,
+            "file": self.file,
             "text": self.text,
             "alone": self.alone,
             "commentOut": comment_out,
@@ -161,6 +165,7 @@ fn entry(document: &str, code: &str, key: String, start: usize, end: usize) -> H
         line: document[..start].matches('\n').count() + 1,
         alone,
         lines: (line_start, line_end),
+        file: String::new(),
     }
 }
 

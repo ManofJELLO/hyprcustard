@@ -64,6 +64,32 @@ Item {
                     }
                 }
 
+                // The files it loads with require or dofile, which the app
+                // reads too: what they set, start and bind, and the lines it
+                // takes over there.
+                Text {
+                    readonly property var cf: App.state.configFiles || ({ files: [], unfollowed: [] })
+                    width: parent.width
+                    visible: cf.files.length > 0 || cf.unfollowed.length > 0
+                    wrapMode: Text.WordWrap
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: {
+                        var out = ""
+                        if (cf.files.length > 0)
+                            out = "It loads " + cf.files.join(", ") + ", which are read too. A "
+                                + "setting of yours the app takes over is commented out in the "
+                                + "file it is in, backed up first; the app's own blocks only go "
+                                + "into the config above."
+                        if (cf.unfollowed.length > 0)
+                            out += (out ? " " : "") + "Not followed, since which file it loads is "
+                                + "only worked out as Hyprland runs: " + cf.unfollowed.map(function (u) {
+                                    return u.call + " (" + App.lineIn(u) + ")"
+                                }).join(", ") + ". What that sets, the app cannot see."
+                        return out
+                    }
+                }
+
                 FieldRow {
                     width: parent.width
                     label: "Shader folder"

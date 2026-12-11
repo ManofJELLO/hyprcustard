@@ -116,15 +116,12 @@ Item {
             var t = ls[i].theirs || []
             for (var j = 0; j < t.length; ++j)
                 if (t[j].commentOut)
-                    out.push(ls[i].name + " (line " + t[j].line + ")")
+                    out.push(ls[i].name + " (" + App.lineIn(t[j]) + ")")
         }
         return out
     }
     function lineList(theirs) {
-        var out = []
-        for (var i = 0; i < theirs.length; ++i)
-            out.push(String(theirs[i].line))
-        return (out.length === 1 ? "line " : "lines ") + out.join(", ")
+        return App.linesIn(theirs)
     }
 
     function summary(s) {

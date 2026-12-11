@@ -208,6 +208,14 @@ The look block sits at the end of `hyprland.lua` and only sets what you changed,
 else still comes from your own settings. If something later in the file sets the same option
 again, Save tells you which ones didn't stick.
 
+**A config split into several files works too.** If `hyprland.lua` pulls in other files with
+`require("configs")` or `dofile(...)`, the app follows them, the way Hyprland finds them:
+`configs.lua`, or `configs/init.lua`, next to `hyprland.lua`. What they set, start and bind is
+read along with `hyprland.lua`, and a line of yours the app takes over is commented out in the
+file it is in, backed up first. The app's own blocks still only go into `hyprland.lua`. A file
+picked as Hyprland runs, such as `require("themes." .. name)`, can't be followed by reading;
+Settings lists the files the app reads and any it couldn't follow.
+
 ---
 
 ## Look

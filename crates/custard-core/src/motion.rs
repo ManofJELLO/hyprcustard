@@ -302,6 +302,9 @@ pub struct HandAnimation {
     /// Whether it stands alone on its lines, so it can be commented out
     /// without taking other code with it.
     pub alone: bool,
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself. Set by [`crate::config_tree::Tree::gather`].
+    pub file: String,
 }
 
 /// The user's own `hl.animation` calls, in file order. Calls in comments or
@@ -329,6 +332,7 @@ pub fn hand_animations(document: &str) -> Vec<HandAnimation> {
                 text: document[at..end].to_string(),
                 line: document[..at].matches('\n').count() + 1,
                 alone,
+                file: String::new(),
             })
         })
         .collect()
@@ -547,6 +551,7 @@ pub fn view(
                 .map(|h| {
                     json!({
                         "line": h.line,
+                        "file": h.file,
                         "text": h.text,
                         "alone": h.alone,
                         "commentOut": set_here && h.alone && !theirs.keep.contains(l.name),

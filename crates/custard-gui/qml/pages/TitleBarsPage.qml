@@ -32,13 +32,9 @@ LookPage {
     }
 
     // Their buttons Save cannot comment out, by line.
-    readonly property string stuckLines: barsPage.hand.filter(function (h) { return !h.movable })
-                                                      .map(function (h) { return h.line }).join(", ")
+    readonly property string stuckLines: App.linesIn(barsPage.hand.filter(function (h) { return !h.movable }))
     // Line numbers of their own add_button calls: "lines 40, 46".
-    readonly property string handLines: {
-        var out = barsPage.hand.map(h => String(h.line))
-        return (out.length === 1 ? "line " : "lines ") + out.join(", ")
-    }
+    readonly property string handLines: App.linesIn(barsPage.hand)
 
     sidePane: Component {
         ShaderPreview {
@@ -376,7 +372,7 @@ LookPage {
                           + (barsPage.hand.length === 1 ? "it" : "them") + " out, so each "
                           + "button is drawn once."
                           + (barsPage.stuckLines !== ""
-                             ? " Except line " + barsPage.stuckLines + ", which shares its line "
+                             ? " Except " + barsPage.stuckLines + ", which shares its line "
                                + "with other code: comment that out by hand, or the plugin draws "
                                + "it as well."
                              : "")

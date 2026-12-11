@@ -68,6 +68,31 @@ QtObject {
         app.backend.run(command, JSON.stringify(payload === undefined ? {} : payload))
     }
 
+    // "line 12", or "line 12 of configs/env.lua" for a line in a file
+    // hyprland.lua loads. Takes a line as the views send it: `number` or
+    // `line`, and `file`, empty for hyprland.lua.
+    function lineIn(l) {
+        return "line " + (l.number !== undefined ? l.number : l.line) + (l.file ? " of " + l.file : "")
+    }
+
+    // Several, grouped by file: "lines 40, 46; line 3 of configs/env.lua".
+    function linesIn(list) {
+        var files = []
+        var byFile = {}
+        for (var i = 0; i < list.length; ++i) {
+            var f = list[i].file || ""
+            if (!(f in byFile)) {
+                byFile[f] = []
+                files.push(f)
+            }
+            byFile[f].push(String(list[i].number !== undefined ? list[i].number : list[i].line))
+        }
+        return files.map(function (f) {
+            var ns = byFile[f]
+            return (ns.length === 1 ? "line " : "lines ") + ns.join(", ") + (f ? " of " + f : "")
+        }).join("; ")
+    }
+
     function query(what, payload) {
         if (!app.backend)
             return "{}"

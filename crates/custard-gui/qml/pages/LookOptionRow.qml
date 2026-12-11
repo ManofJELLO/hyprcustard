@@ -37,10 +37,8 @@ Item {
     // option is set here too, when Save has something to do with them.
     readonly property var theirs: row.opt.theirs || []
     readonly property string theirLines: {
-        var out = []
-        for (var i = 0; i < row.theirs.length; ++i)
-            out.push(String(row.theirs[i].line))
-        return (out.length === 1 ? "Line " : "Lines ") + out.join(", ")
+        var s = App.linesIn(row.theirs)
+        return s.charAt(0).toUpperCase() + s.slice(1)
     }
     readonly property bool theirsShared: row.theirs.some(function (t) { return !t.alone })
     opacity: row.switchedOn ? 1 : 0.45
@@ -131,13 +129,16 @@ Item {
         text: {
             if (!theirsText.visible)
                 return ""
-            var where = row.theirLines + " of your config set" + (row.theirs.length === 1 ? "s" : "")
-                        + " this too. "
+            // "Line 3 of your config", or "Line 3 of configs/look.lua",
+            // which already says where.
+            var where = row.theirLines
+                        + (row.theirs.every(function (t) { return !t.file }) ? " of your config" : "")
+                        + " set" + (row.theirs.length === 1 ? "s" : "") + " this too. "
             if (row.theirsShared)
                 return where + "It shares its line with other settings, so Save leaves it; "
-                       + "the value here wins, coming later in the file."
+                       + "the value here wins, coming later in your config."
             if (row.opt.keepMine === true)
-                return where + "Kept: the value here wins, coming later in the file. "
+                return where + "Kept: the value here wins, coming later in your config. "
                        + "<a href=\"comment\">Comment it out on Save</a>"
             return where + "Save comments it out, so it is set once. "
                    + "<a href=\"keep\">Keep mine</a>"

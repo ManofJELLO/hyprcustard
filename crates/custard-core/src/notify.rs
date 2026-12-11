@@ -49,7 +49,12 @@ pub fn user_lines(text: &str) -> Vec<Line> {
                 && !t.contains("bind")
                 && DAEMONS.iter().any(|w| has_word(t, w))
         })
-        .map(|(number, l)| Line { number, text: l.trim().to_string(), movable: movable(l) })
+        .map(|(number, l)| Line {
+            number,
+            text: l.trim().to_string(),
+            movable: movable(l),
+            file: String::new(),
+        })
         .collect()
 }
 
@@ -59,25 +64,31 @@ pub fn moved_lines(text: &str) -> Vec<Line> {
         .enumerate()
         .filter_map(|(i, l)| {
             let rest = l.trim_start().strip_prefix(MOVED)?;
-            Some(Line { number: i + 1, text: rest.trim().to_string(), movable: true })
+            Some(Line {
+                number: i + 1,
+                text: rest.trim().to_string(),
+                movable: true,
+                file: String::new(),
+            })
         })
         .collect()
 }
 
-/// Comment out the lines that start another daemon.
-///
-/// Refused, with nothing changed, when such a line holds other code too.
-pub fn hand_over(text: &str) -> Result<String> {
+/// Comment out the user's lines that start another notification daemon, in `text`, the file `file`
+/// (its name, for a refusal). Refused, with nothing changed, when such a
+/// line holds other code too.
+pub fn take_lines(text: &str, file: &str) -> Result<String> {
     let lines = user_lines(text);
     let stuck: Vec<String> =
         lines.iter().filter(|l| !l.movable).map(|l| l.number.to_string()).collect();
     if !stuck.is_empty() {
         return Err(Error::other(format!(
-            "{} {} of hyprland.lua starts a notification daemon alongside other code, so it \
+            "{} {} of {} starts a notification daemon alongside other code, so it \
              cannot be commented out on its own. Put the start command on a line of its own, \
              or remove it yourself, and try again",
             if stuck.len() == 1 { "Line" } else { "Lines" },
-            stuck.join(", ")
+            stuck.join(", "),
+            file
         )));
     }
     let numbers: Vec<usize> = lines.iter().map(|l| l.number).collect();
@@ -93,6 +104,13 @@ pub fn hand_over(text: &str) -> Result<String> {
             }
         })
         .collect())
+}
+
+/// Comment out the lines that start another daemon.
+///
+/// Refused, with nothing changed, when such a line holds other code too.
+pub fn hand_over(text: &str) -> Result<String> {
+    take_lines(text, "hyprland.lua")
 }
 
 /// Put the handed-over lines back as they were.

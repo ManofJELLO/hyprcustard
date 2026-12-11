@@ -248,6 +248,9 @@ pub struct HandButton {
     /// Whether Save can comment it out: it has its lines to itself, or a
     /// line of its own inside a plugin check.
     pub movable: bool,
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself. Set by [`crate::config_tree::Tree::gather`].
+    pub file: String,
 }
 
 impl HandButton {
@@ -255,6 +258,7 @@ impl HandButton {
     pub fn view(&self) -> Value {
         json!({
             "line": self.line,
+            "file": self.file,
             "text": self.text,
             "button": self.button.as_ref().map(Button::to_json),
             "movable": self.movable,
@@ -281,7 +285,7 @@ pub fn hand_buttons(document: &str) -> Vec<HandButton> {
                 })
                 .and_then(|v| hand_button(&v));
             let movable = take_button(document, &text).is_some();
-            HandButton { text, line, button, movable }
+            HandButton { text, line, button, movable, file: String::new() }
         })
         .collect()
 }

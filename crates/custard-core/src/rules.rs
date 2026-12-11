@@ -826,6 +826,9 @@ pub struct HandRule {
     pub look: bool,
     /// Whether it stands alone on its lines, so it can be commented out.
     pub alone: bool,
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself. Set by [`crate::config_tree::Tree::gather`].
+    pub file: String,
 }
 
 impl HandRule {
@@ -896,7 +899,16 @@ pub fn in_config(document: &str) -> Vec<HandRule> {
             let line_end = code[end..].find('\n').map_or(code.len(), |i| end + i);
             let alone =
                 code[line_start..at].trim().is_empty() && code[end..line_end].trim().is_empty();
-            out.push(HandRule { kind, text, code: call_code, name, rule, look, alone });
+            out.push(HandRule {
+                kind,
+                text,
+                code: call_code,
+                name,
+                rule,
+                look,
+                alone,
+                file: String::new(),
+            });
         }
     }
     out

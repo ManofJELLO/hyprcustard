@@ -278,7 +278,7 @@ Item {
             for (var j = 0; j < t.length; ++j)
                 if (t[j].commentOut)
                     out.push(opts[i].label.toLowerCase() + " (" + (groupLabel[opts[i].group] || "")
-                             + ", line " + t[j].line + ")")
+                             + ", " + App.lineIn(t[j]) + ")")
         }
         return out
     }
