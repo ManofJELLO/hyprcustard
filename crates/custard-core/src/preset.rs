@@ -576,6 +576,7 @@ pub fn to_look(preset: &Preset, current: &Look, motion_live: &LiveMotion) -> (Lo
     // Title bars are not part of a theme, like the options above that are
     // not: the buttons stay as they are.
     out.bar_buttons = current.bar_buttons.clone();
+    out.hyprpm_reload = current.hyprpm_reload;
 
     (out, problems)
 }

@@ -2828,11 +2828,11 @@ pub static OPTIONS: &[Opt] = &[
     opt(
         "plugin.hyprbars.bar_color",
         Group::Bars,
-        "Color",
+        "Bar color",
         Kind::Color,
         NONE,
         r##""#88333333""##,
-        "A window rule can give one app a bar of its own color.",
+        "Look rules can give an app a bar of its own color, or no bar at all.",
     ),
     opt(
         "plugin.hyprbars.bar_blur",
@@ -2891,7 +2891,7 @@ pub static OPTIONS: &[Opt] = &[
     opt(
         "plugin.hyprbars.col.text",
         Group::BarTitle,
-        "Color",
+        "Title color",
         Kind::Color,
         NONE,
         r##""#ffffffff""##,
@@ -3309,6 +3309,10 @@ pub struct Look {
     /// replaces theirs, which Save comments out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bar_buttons: Option<Vec<crate::titlebars::Button>>,
+    /// Run `hyprpm reload` at login, for a config with nothing else loading
+    /// the plugins hyprpm has enabled. Offered on the Title bars page.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hyprpm_reload: bool,
 }
 
 fn one() -> u32 {
@@ -3326,6 +3330,7 @@ impl Default for Look {
             keep_values: BTreeSet::new(),
             keep_animations: BTreeSet::new(),
             bar_buttons: None,
+            hyprpm_reload: false,
         }
     }
 }
@@ -3338,6 +3343,7 @@ impl Look {
             && self.animations.is_empty()
             && self.rules.is_empty()
             && self.bar_buttons.is_none()
+            && !self.hyprpm_reload
     }
 
     /// How many things are set here, for the page to count.
@@ -3347,6 +3353,7 @@ impl Look {
             + self.animations.len()
             + self.rules.len()
             + usize::from(self.bar_buttons.is_some())
+            + usize::from(self.hyprpm_reload)
     }
 
     /// Everything set here as Lua, as it goes into the file: the
@@ -3360,7 +3367,9 @@ impl Look {
         let mut out = self.settings_lua();
         let rules = crate::rules::block_lua(&self.rules);
         let buttons = crate::titlebars::buttons_lua(self.bar_buttons.as_deref().unwrap_or(&[]));
-        for part in [rules, buttons] {
+        let loader =
+            if self.hyprpm_reload { crate::titlebars::LOADER.to_string() } else { String::new() };
+        for part in [rules, buttons, loader] {
             if part.is_empty() {
                 continue;
             }

@@ -21,6 +21,11 @@ impl Session {
         json!({
             "loaded": self.live.bars_loaded,
             "hyprpmAtLogin": self.hyprpm_at_login,
+            // The look block's own hyprpm reload: set here, and saved.
+            "loadAtLogin": self.look.hyprpm_reload,
+            "loadAtLoginSaved": self.saved_look.hyprpm_reload,
+            // The color scheme sets the bar's colors, unless they are set here.
+            "schemeColors": self.colors_applied.is_some() && self.scheme_reaches_hyprland(),
             "built": so.is_some(),
             "soPath": so.map(|p| paths::contract(&p)).unwrap_or_default(),
             "buttons": self.look.bar_buttons
@@ -76,6 +81,11 @@ impl Session {
                     )
                 }))
             }
+            "bars.loadAtLogin" => {
+                self.look.hyprpm_reload =
+                    payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                Ok(None)
+            }
             "bars.leaveButtons" => {
                 self.look.bar_buttons = None;
                 Ok(None)
@@ -121,10 +131,17 @@ impl Session {
     /// and the buttons, as the desktop would have them after a save.
     ///
     /// An option's value is the one set here, else the running plugin's,
-    /// else the one in the user's own `hl.config`; one with none of those is
-    /// left to the plugin's default. The buttons are the app's, or the
+    /// else the color scheme's, when the colors file is loaded by the
+    /// config, else the one in the user's own `hl.config`; one with none of
+    /// those is left to the plugin's default. The buttons are the app's, or the
     /// user's own while the app sets none.
     pub(crate) fn titlebars_preview_lua(&self) -> String {
+        let scheme: Vec<(&str, LookValue)> = match &self.colors_applied {
+            Some(s) if self.scheme_reaches_hyprland() => {
+                crate::colors::targets::title_bar_colors(s).into_iter().collect()
+            }
+            _ => Vec::new(),
+        };
         let mut values: Vec<(&str, LookValue)> = Vec::new();
         for o in look::OPTIONS.iter().filter(|o| o.group.page() == "titlebars") {
             let value = self
@@ -135,6 +152,7 @@ impl Session {
                 .or_else(|| {
                     self.live.bars_loaded.then(|| self.live.look.get(o.key).cloned()).flatten()
                 })
+                .or_else(|| scheme.iter().find(|(k, _)| *k == o.key).map(|(_, v)| v.clone()))
                 .or_else(|| {
                     self.config_values.iter().rev().find(|h| h.key == o.key).and_then(|h| {
                         let v = crate::rules::literal_table_json(&h.text)?;
@@ -152,6 +170,13 @@ impl Session {
         };
         let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
         titlebars::preview_lua(&refs, &buttons)
+    }
+
+    /// Whether the applied color scheme reaches Hyprland: its target is on,
+    /// and the config loads the colors file.
+    fn scheme_reaches_hyprland(&self) -> bool {
+        !self.settings.colors.off.iter().any(|o| o == "hyprland")
+            && self.desk.targets.iter().any(|t| t.id == "hyprland" && t.wired)
     }
 
     /// Describe a title bars preview.

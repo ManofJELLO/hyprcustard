@@ -125,7 +125,7 @@ Item {
                         width: parent.width
                         model: [
                             { id: "none", label: "Leave it to me" },
-                            { id: "hyprpm", label: "hyprpm reload -n" },
+                            { id: "hyprpm", label: "hyprpm reload" },
                             { id: "manual", label: "hyprctl plugin load …" }
                         ]
                         textRole: "label"

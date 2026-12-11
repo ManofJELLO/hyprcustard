@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use custard_core::look::{config_call, LookValue};
 use custard_core::preview::{Preview, Request};
+use custard_core::rules;
 use custard_core::titlebars;
 
 fn out_dir() -> PathBuf {
@@ -35,6 +36,15 @@ fn pixel(png_bytes: &[u8], (x, y): (usize, usize)) -> [u8; 3] {
 fn on(signature: &str, args: &[&str]) -> String {
     let out = Command::new("hyprctl").arg("-i").arg(signature).args(args).output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// A window rule hiding the bar, as the Look rules page makes it.
+fn no_bar_rule() -> rules::Rule {
+    rules::edited(
+        &rules::Rule::new("bars-test", rules::RuleKind::Window),
+        &serde_json::json!({ "matches": { "class": ".*" }, "effects": { "hyprbars_no_bar": true } }),
+    )
+    .unwrap()
 }
 
 fn bars_lua(color: &str) -> String {
@@ -110,6 +120,15 @@ fn the_bars_preview_runs_and_follows_an_edit() {
     assert!(!out.starts_with("error"), "{out}");
     assert_eq!(on(&sig, &["repl", "return hl.get_config('plugin.hyprbars.bar_height')"]), "22");
 
+    // A Look rule taking the bar away, as the app puts it on the desktop.
+    let out = on(&sig, &["eval", &rules::live_one("bars-test", Some(&no_bar_rule()), &[])]);
+    assert!(!out.starts_with("error"), "{out}");
+    std::thread::sleep(Duration::from_millis(800));
+    let bare = std::fs::read(preview.capture().expect("a frame")).unwrap();
+    std::fs::write(out_dir().join("titlebars-no-bar.png"), &bare).unwrap();
+    let [r, _, b] = pixel(&bare, BAR);
+    assert!(b < r + 40, "the bar should be gone, got {:?}", pixel(&bare, BAR));
+
     preview.stop();
 }
 
@@ -141,6 +160,10 @@ fn the_guard_keeps_a_config_quiet_before_the_plugin_loads() {
     let height = LookValue::Int(22);
     let out =
         on(&sig, &["eval", config_call(&[("plugin.hyprbars.bar_height", &height)]).trim_end()]);
+    assert!(!out.starts_with("error"), "{out}");
+
+    // Nor does a rule with a title bar effect.
+    let out = on(&sig, &["eval", &rules::live_one("bars-test", Some(&no_bar_rule()), &[])]);
     assert!(!out.starts_with("error"), "{out}");
     preview.stop();
 }

@@ -299,6 +299,10 @@ Item {
                         page.add("window", { label: "Tiled: no shadow", matches: { float: false },
                                              effects: { no_shadow: true } })
                     } },
+                    { label: "No title bar on floating windows (hyprbars)", add: function () {
+                        page.add("window", { label: "Floating: no title bar", matches: { float: true },
+                                             effects: { hyprbars_no_bar: true } })
+                    } },
                     { label: "Blur behind waybar", add: function () {
                         page.add("layer", { label: "Bar blur", matches: { namespace: "waybar" },
                                             effects: { blur: true, ignore_alpha: 0.5 } })

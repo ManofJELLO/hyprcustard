@@ -637,7 +637,7 @@ pub enum LoadMode {
     /// Emit nothing; the user loads the plugin themselves.
     #[default]
     None,
-    /// `hl.exec_cmd("hyprpm reload -n")` inside `hyprland.start`.
+    /// `hl.exec_cmd("hyprpm reload")` inside `hyprland.start`.
     Hyprpm,
     /// `hyprctl plugin load <path>` inside `hyprland.start`.
     Manual,

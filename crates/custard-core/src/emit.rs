@@ -295,7 +295,7 @@ fn layer_calls(config: &Config, ctx: &Ctx) -> Vec<String> {
 fn load_line(config: &Config) -> Option<String> {
     match config.load_mode {
         LoadMode::None => None,
-        LoadMode::Hyprpm => Some("hl.exec_cmd(\"hyprpm reload -n\")".to_string()),
+        LoadMode::Hyprpm => Some("hl.exec_cmd(\"hyprpm reload\")".to_string()),
         LoadMode::Manual => {
             let p = config.plugin_so_path.trim();
             if p.is_empty() {
@@ -601,7 +601,7 @@ mod tests {
         let mut c = cfg();
         c.load_mode = LoadMode::Hyprpm;
         let out = emit(&c).unwrap();
-        assert!(out.contains(r#"hl.exec_cmd("hyprpm reload -n")"#));
+        assert!(out.contains(r#"hl.exec_cmd("hyprpm reload")"#));
     }
 
     #[test]

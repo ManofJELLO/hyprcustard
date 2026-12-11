@@ -638,7 +638,7 @@ window and its voice. Once installed it is updated with the rest of your system,
 | Shader folder | Where your shaders are. Default `~/.config/hypr/shaders`. |
 | Backups to keep | How many backups of each file. Default 10. |
 | Shader paths | Write the shader folder once and build paths from it, or write each path in full. |
-| Load the plugin | Leave it to you, `hyprpm reload -n`, or `hyprctl plugin load` with a path. |
+| Load the plugin | Leave it to you, `hyprpm reload`, or `hyprctl plugin load` with a path. |
 | Startup delay | Leave at zero, unless the plugin loads too late at login for your startup calls (you'll get a notification saying so). |
 | Reload Hyprland after saving | So new rules apply without logging out. |
 | Reload shaders after editing one | Usually unneeded: the plugin notices a saved shader by itself. |

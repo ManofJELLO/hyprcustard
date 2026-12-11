@@ -72,17 +72,69 @@ LookPage {
                             + "everything here first; it is saved behind a check that the plugin "
                             + "is loaded."
                 }
+            }
+
+            // --- loading it at login ------------------------------------------
+            Card {
+                Layout.fillWidth: true
+                visible: (barsPage.bars.built === true && barsPage.bars.hyprpmAtLogin !== true)
+                         || barsPage.bars.loadAtLogin === true
+                title: "Loading it at login"
 
                 Text {
                     width: parent.width
-                    visible: barsPage.bars.built === true && barsPage.bars.hyprpmAtLogin !== true
                     wrapMode: Text.WordWrap
-                    color: Theme.warn
+                    color: barsPage.bars.loadAtLogin ? Theme.fgDim : Theme.warn
+                    font.pixelSize: Theme.fontSize
+                    text: !barsPage.bars.loadAtLogin
+                          ? "Nothing in hyprland.lua runs hyprpm reload, which is what loads the "
+                            + "plugins hyprpm has enabled, so hyprbars would not load at login by "
+                            + "itself. If you load plugins some other way, leave this be."
+                          : barsPage.bars.loadAtLoginSaved
+                          ? "The look block runs hyprpm reload at login, loading every plugin "
+                            + "hyprpm has enabled."
+                          : "Save adds hyprpm reload at login to the look block:"
+                }
+
+                Text {
+                    width: parent.width
+                    visible: barsPage.bars.loadAtLogin === true && barsPage.bars.loadAtLoginSaved !== true
+                    text: "hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"hyprpm reload\")\nend)"
+                    color: Theme.fgDim
+                    font.family: Theme.monoFamily
                     font.pixelSize: Theme.fontSizeSmall
-                    text: "Nothing in hyprland.lua runs hyprpm reload, which is what loads the "
-                          + "plugins hyprpm has enabled, so hyprbars would not load at login by "
-                          + "itself. Load it the way you load your other plugins, or add "
-                          + "hl.exec_cmd(\"hyprpm reload -n\") to a hyprland.start handler."
+                }
+
+                ButtonRow {
+                    spacing: Theme.gap
+                    PillButton {
+                        visible: !barsPage.bars.loadAtLogin
+                        primary: true
+                        text: "Load it at login"
+                        tooltip: "Run hyprpm reload when Hyprland starts, from the look block"
+                        onClicked: App.run("bars.loadAtLogin", { on: true })
+                    }
+                    PillButton {
+                        visible: barsPage.bars.loadAtLogin === true
+                        text: barsPage.bars.loadAtLoginSaved ? "Take it out" : "Don't"
+                        onClicked: App.run("bars.loadAtLogin", { on: false })
+                    }
+                }
+            }
+
+            // --- the color scheme sets their colors --------------------------
+            Card {
+                Layout.fillWidth: true
+                visible: barsPage.bars.schemeColors === true
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSize
+                    text: "Your color scheme colors the bar and its title, through the Colors "
+                          + "page's Hyprland file, and the preview shows it. Set a bar or title "
+                          + "color here as well and whichever comes later in hyprland.lua wins: "
+                          + "the look block, or the line that loads the colors file."
                 }
             }
 

@@ -38,9 +38,28 @@ const ALPHA_ROLES: &[&str] = &[
     "surface_container_high",
 ];
 
-/// The Hyprland options the colors file sets.
-pub const HYPRLAND_KEYS: [&str; 3] =
-    ["general.col.active_border", "general.col.inactive_border", "decoration.shadow.color"];
+/// The Hyprland options the colors file sets. The title bars' are set behind
+/// a check that hyprbars is loaded, so the file stays quiet without it.
+pub const HYPRLAND_KEYS: [&str; 5] = [
+    "general.col.active_border",
+    "general.col.inactive_border",
+    "decoration.shadow.color",
+    "plugin.hyprbars.bar_color",
+    "plugin.hyprbars.col.text",
+];
+
+/// The title bars' colors from a scheme: the bar in a container's color,
+/// nearly opaque, and the title in the text color that goes on it.
+pub fn title_bar_colors(scheme: &Scheme) -> [(&'static str, LookValue); 2] {
+    let argb = |hex: &str, a: &str| format!("#{a}{}", hex.trim_start_matches('#'));
+    [
+        (
+            "plugin.hyprbars.bar_color",
+            LookValue::Color(argb(scheme.role("surface_container_high"), "ee")),
+        ),
+        ("plugin.hyprbars.col.text", LookValue::Color(argb(scheme.role("on_surface"), "ff"))),
+    ]
+}
 
 /// What marks a line of the user's that the colors file took over.
 pub const HYPRLAND_TAKEN_NOTE: &str = "Set by hyprcustard's colors file now:";
@@ -112,8 +131,9 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
             file: hypr_file,
             place: "at the end of",
             wired: false,
-            usage: "Sets the window borders and shadow. Every color is also in the \
-                    hyprcustard_colors table, for your own settings below that line."
+            usage: "Sets the window borders and shadow, and the title bars when hyprbars \
+                    is loaded. Every color is also in the hyprcustard_colors table, for your \
+                    own settings below that line."
                 .into(),
             warning: String::new(),
             fix: String::new(),
@@ -626,6 +646,9 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
                 ),
                 ("decoration.shadow.color", &LookValue::Color(argb(&r("shadow"), "ee"))),
             ]));
+            let bars = title_bar_colors(scheme);
+            out.push('\n');
+            out.push_str(&config_call(&bars.iter().map(|(k, v)| (*k, v)).collect::<Vec<_>>()));
             out
         }
         "waybar" => {
@@ -1153,6 +1176,10 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("inactive_border = \"rgba(504945ff)\""));
+        // The title bars too, only once hyprbars is loaded.
+        let bars = &text[text.find("if hl.plugin and hl.plugin.hyprbars then").expect(&text)..];
+        assert!(bars.contains("bar_color = \"rgba("), "{bars}");
+        assert!(bars.contains("col = {"), "{bars}");
     }
 
     #[test]

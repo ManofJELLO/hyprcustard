@@ -30,6 +30,13 @@ pub const REPO_URL: &str = "https://github.com/hyprwm/hyprland-plugins";
 /// which would take hyprwm's other plugins with it.
 pub const REPO_NAME: &str = "hyprland-plugins";
 
+/// Loads the plugins hyprpm has enabled at login, for a config with nothing
+/// else doing it. Written to the file only: run live, it would reload every
+/// plugin.
+pub const LOADER: &str = "-- Load the plugins hyprpm has enabled, hyprbars among them, at login.\n\
+                          hl.on(\"hyprland.start\", function()\n    \
+                          hl.exec_cmd(\"hyprpm reload\")\nend)\n";
+
 /// What the page hands the preview in place of a shader's path, to ask for
 /// title bars instead.
 pub const PREVIEW: &str = "hyprbars:titlebars";
@@ -317,7 +324,7 @@ mod tests {
     #[test]
     fn hyprpm_at_login_is_found_only_in_live_code() {
         assert!(runs_hyprpm(
-            "hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"hyprpm reload -n\")\nend)\n"
+            "hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"hyprpm reload\")\nend)\n"
         ));
         assert!(!runs_hyprpm("-- hl.exec_cmd(\"hyprpm reload\")\n"));
         assert!(!runs_hyprpm("hl.config({})\n"));

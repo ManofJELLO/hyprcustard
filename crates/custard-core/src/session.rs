@@ -3661,6 +3661,15 @@ mod tests {
         assert!(s.look.values.contains_key("plugin.hyprbars.bar_height"));
         assert!(!s.look.values.contains_key("decoration.rounding"));
 
+        // Loading plugins at login, when nothing else does.
+        assert_eq!(s.state()["titlebars"]["hyprpmAtLogin"], false);
+        s.command("bars.loadAtLogin", &json!({ "on": true })).unwrap();
+        s.save().unwrap();
+        let written = std::fs::read_to_string(&cfg_path).unwrap();
+        assert!(written.contains("    hl.exec_cmd(\"hyprpm reload\")\nend)"), "{written}");
+        assert_eq!(s.state()["titlebars"]["hyprpmAtLogin"], true);
+        s.command("bars.loadAtLogin", &json!({ "on": false })).unwrap();
+
         // Leaving the buttons and the bar settings: the block goes.
         s.command("bars.leaveButtons", &json!({})).unwrap();
         s.command("look.resetAll", &json!({ "pages": ["titlebars"] })).unwrap();

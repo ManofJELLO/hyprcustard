@@ -911,9 +911,9 @@ Item {
                                 visible: row.t.on && row.t.id === "hyprland"
                                          && (page.colors.hyprlandConflicts || []).length > 0
                                 width: parent.width
-                                text: "The Look page also sets " + (page.colors.hyprlandConflicts || []).join(", ")
+                                text: "The Look or Title bars page also sets " + (page.colors.hyprlandConflicts || []).join(", ")
                                       .toLowerCase() + ". Whichever comes later in your config wins — "
-                                      + "reset them on the Look page to let the scheme decide."
+                                      + "reset them there to let the scheme decide."
                                 wrapMode: Text.WordWrap
                                 color: Theme.warn
                                 font.pixelSize: Theme.fontSizeSmall
