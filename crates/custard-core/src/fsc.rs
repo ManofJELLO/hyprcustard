@@ -978,6 +978,8 @@ pub enum Kind {
     Float(f64, f64),
     /// Any text.
     Text,
+    /// A font family, picked from the ones installed.
+    Font,
     /// One of a few words.
     Choice(&'static [&'static str]),
     /// A list of words, edited as one line split at commas. With words
@@ -1067,7 +1069,7 @@ pub const FIELDS: &[Field] = &[
     f("ui", "gradient", "Fade", "Layer only: most see-through behind the visualizer, solid behind text", Kind::Bool, "false"),
     f("ui", "width", "Width", "In pixels", Kind::Int(200, 4000), "680"),
     f("ui", "max_height", "Conversation height", "Pixels before it scrolls", Kind::Int(80, 4000), "360"),
-    f("ui", "font", "Font", "A font family", Kind::Text, "\"0xProto Nerd Font\""),
+    f("ui", "font", "Font", "The font FSC's window is drawn in", Kind::Font, "\"0xProto Nerd Font\""),
     f("ui", "accent", "Accent", "system follows the desktop, or a hex color such as #D71921", Kind::Text, "\"system\""),
     f("ui", "theme", "Tray icon light or dark", "auto follows the desktop. With the popup's own colors, the popup's too", Kind::Choice(&["auto", "dark", "light"]), "\"auto\""),
     f("ui", "style", "Popup style", "original: FSC's own hairline pills. neumorphic, neubrutalism, acrylic: as this app's styles, in the popup's colors. Acrylic's frost is the opacity above. FSC's tray switches it too", Kind::Choice(&["original", "neumorphic", "neubrutalism", "acrylic"]), "\"original\""),
@@ -1206,6 +1208,7 @@ pub fn fields_view(values: &Map<String, Value>) -> Value {
                     Kind::Int(lo, hi) => ("int", json!({ "min": lo, "max": hi })),
                     Kind::Float(lo, hi) => ("float", json!({ "min": lo, "max": hi })),
                     Kind::Text => ("text", json!({})),
+                    Kind::Font => ("font", json!({})),
                     Kind::Choice(c) => ("choice", json!({ "choices": c })),
                     Kind::List(words) => ("list", json!({ "words": words })),
                 };
@@ -1250,7 +1253,7 @@ fn checked(f: &Field, v: &Value) -> Result<toml_edit::Value> {
             // slider's rounding error.
             toml_edit::Value::from((n * 100.0).round() / 100.0)
         }
-        Kind::Text => {
+        Kind::Text | Kind::Font => {
             let s = v.as_str().ok_or_else(bad)?;
             if s.contains(['\n', '\r']) {
                 return Err(bad());

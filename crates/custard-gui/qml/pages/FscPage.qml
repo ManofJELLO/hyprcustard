@@ -15,6 +15,8 @@ Item {
 
     readonly property var fsc: App.fsc
     readonly property var facts: page.fsc.facts || null
+    // The installed font families, for FSC's font: picked, not typed.
+    readonly property var families: Qt.fontFamilies()
     // The agent the saved config chooses; the page's choice takes effect on Save.
     readonly property var agent: page.facts ? page.facts.agent : null
     readonly property var settings: page.fsc.settings || ({ keys: [] })
@@ -600,6 +602,43 @@ Item {
                                     currentIndex: (row.modelData.choices || []).indexOf(row.current)
                                     onActivated: function (index) {
                                         page.stage(row.modelData.name, row.modelData.choices[index])
+                                    }
+                                }
+
+                                // A font, picked from the installed ones. The
+                                // first entry leaves FSC on its default; a font
+                                // set but not installed stays listed, so the
+                                // box says what is set.
+                                Dropdown {
+                                    id: fontPick
+                                    readonly property bool forFont: row.modelData.kind === "font"
+                                    readonly property string fallback: String(row.modelData["default"] || "")
+                                    readonly property string chosen: !fontPick.forFont || row.current === null
+                                                                     || row.current === undefined
+                                                                     || row.current === fontPick.fallback
+                                                                     ? "" : String(row.current)
+                                    readonly property bool missing: fontPick.chosen !== ""
+                                                                    && page.families.indexOf(fontPick.chosen) < 0
+                                    readonly property var values: !fontPick.forFont ? []
+                                        : [""].concat(fontPick.missing ? [fontPick.chosen] : [])
+                                              .concat(page.families)
+                                    visible: fontPick.forFont
+                                    width: Math.min(parent.width, 360)
+                                    model: fontPick.values.map(function (f) {
+                                        if (f === "")
+                                            return "FSC's default, " + fontPick.fallback
+                                                   + (page.families.indexOf(fontPick.fallback) < 0
+                                                      ? " (not installed)" : "")
+                                        return f === fontPick.chosen && fontPick.missing
+                                               ? f + " (not installed)" : f
+                                    })
+                                    currentIndex: fontPick.values.indexOf(fontPick.chosen)
+                                    onActivated: function (index) {
+                                        var v = fontPick.values[index]
+                                        if (v === "" ? (row.modelData.value === null && !row.changed)
+                                                     : v === row.current)
+                                            return
+                                        page.stage(row.modelData.name, v === "" ? null : v)
                                     }
                                 }
 

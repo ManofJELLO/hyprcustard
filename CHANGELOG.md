@@ -23,6 +23,8 @@ workflow puts each version's section on its GitHub release.
   could comment out its border colors there.
 - The Colors page no longer mistakes hyprcustard's bar for another Quickshell
   setup.
+- Fishsticks & Custard's font is picked from the fonts you have installed,
+  rather than typed. A font set but not installed stays listed, marked.
 
 ## 0.19.1
 

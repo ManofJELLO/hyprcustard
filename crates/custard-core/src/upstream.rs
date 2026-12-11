@@ -361,7 +361,7 @@ fn fsc_config(root: &Path, r: &mut Report) {
             Kind::Int(..) => matches!(ty, "u8" | "u16" | "u32" | "u64" | "i32" | "i64" | "usize"),
             Kind::Float(..) => matches!(ty, "f32" | "f64"),
             // A path is typed in as text.
-            Kind::Text => matches!(ty, "String" | "PathBuf"),
+            Kind::Text | Kind::Font => matches!(ty, "String" | "PathBuf"),
             Kind::List(_) => ty == "Vec<String>",
             Kind::Choice(mine) => match enums.get(ty) {
                 Some(theirs) => {
