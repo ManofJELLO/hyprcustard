@@ -3,6 +3,19 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.21.1
+
+- **Bar: the window's title and what is playing no longer run into each
+  other.** Each has a fixed limit from the bar's layout, not from the text:
+  the title keeps to the middle, the song to its half of the right side,
+  and both end in "…" when they are longer. With nothing playing, the title
+  may use the whole right side.
+- **Bar: separators in the neumorphic style.** The lines between groups of
+  modules are back, as small grooves pressed into the bar, faintly tinted
+  with their group's color.
+- The **Use** button on the GTK and Qt page no longer has its shadow cut
+  off on the left.
+
 ## 0.21.0
 
 - **A newer Hyprland is said once.** When the Hyprland running is newer than
