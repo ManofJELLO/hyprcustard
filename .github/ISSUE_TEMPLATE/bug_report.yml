@@ -1,0 +1,44 @@
+name: Something went wrong
+description: hyprcustard did something it should not have, or did not do what it said
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. In the app, **Settings → Reporting a problem →
+        Show the details** gives the versions and config details asked for below.
+        Paths in your home folder are written from `~` there.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. Open the Look page
+        2. ...
+  - type: textarea
+    id: details
+    attributes:
+      label: Details from the app
+      description: >-
+        Paste them from Settings → Reporting a problem. If the app does not
+        open, give your hyprcustard version (`hyprcustard --version`), your
+        Hyprland version (`hyprctl version`) and your distribution.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: The part of your config involved
+      description: >-
+        Optional. Only if it matters, and only what you are happy to share.
+        Before a save, the app backs each file up in
+        ~/.config/hyprcustard/backups, so the file from before can help too.
+      render: lua

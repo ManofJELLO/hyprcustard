@@ -59,7 +59,7 @@ The app itself comes in three styles, and so do its bar and its Qt style:
 - Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar)
 - HyprWindowShade: [Rules and Layers](#rules-and-layers) · [Shaders](#shaders) · [Keybinds](#keybinds) · [Preview and import](#preview-and-import) · [Plugin](#plugin)
 - [Fishsticks & Custard](#fishsticks--custard) · [Settings](#settings) · [Command line](#command-line)
-- [Undoing things](#undoing-things) · [Good to know](#good-to-know)
+- [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
 
 ---
 
@@ -744,6 +744,19 @@ the package, and delete that folder if you don't want the themes.
   movement to the plugin. The Layers page warns you when you pick one.
 * **If the plugin loads slowly at login**, your startup calls may run before it's ready, and
   you'll see a notification. Raise **Startup delay** in Settings.
+
+## Reporting a problem
+
+Open an [issue](https://github.com/ManofJELLO/hyprcustard/issues/new/choose). On the Settings
+page, **Reporting a problem → Show the details** gives what helps most:
+
+* the app's and Hyprland's versions, and your distribution;
+* which config files the app reads;
+* Hyprland's config errors and the plugins it has loaded;
+* the problems the app is showing.
+
+You see it before you copy it, and paths in your home folder are written from `~`. Each
+release's changes are in [CHANGELOG.md](CHANGELOG.md) and on its release page.
 
 ---
 

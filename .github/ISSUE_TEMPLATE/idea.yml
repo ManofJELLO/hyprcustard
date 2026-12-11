@@ -1,0 +1,11 @@
+name: An idea
+description: Something hyprcustard could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: What you want to do, and how you do it now, if you do.
+    validations:
+      required: true

@@ -35,6 +35,7 @@ mod guard;
 mod icons_page;
 mod input_page;
 mod removal;
+mod report;
 mod titlebars_page;
 mod toolkits_page;
 mod walls_page;
@@ -214,6 +215,8 @@ pub struct Session {
     unfollowed: Vec<config_tree::Unfollowed>,
     /// What taking the app out would change, once asked.
     removal: Option<Value>,
+    /// The details for a bug report, once asked.
+    report: Option<String>,
     /// Hand-written rules moved into the look block: their text, and the id
     /// of the rule they became. Each is commented out in the file on the
     /// next save — if that rule is still there to replace it.
@@ -352,6 +355,7 @@ impl Session {
             config_files: Vec::new(),
             unfollowed: Vec::new(),
             removal: None,
+            report: None,
             moves: Vec::new(),
             presets: Vec::new(),
             shaders: Vec::new(),
@@ -1180,6 +1184,7 @@ impl Session {
             })).collect::<Vec<_>>(),
         });
         state["removal"] = self.removal.clone().unwrap_or(Value::Null);
+        state["report"] = self.report.clone().map_or(Value::Null, Value::String);
         state
     }
 
@@ -1543,6 +1548,10 @@ impl Session {
 
             // --- app settings ---
             "app.removePlan" | "app.removeAll" => self.removal_command(name, payload),
+            "app.report" => {
+                self.report = Some(self.bug_report());
+                Ok(None)
+            }
             "app.autostart" => {
                 let on = payload.get("on").and_then(Value::as_bool).unwrap_or(false);
                 let path = self.settings.resolved_config_path();
@@ -3602,6 +3611,7 @@ mod tests {
             config_files: Vec::new(),
             unfollowed: Vec::new(),
             removal: None,
+            report: None,
             moves: Vec::new(),
             presets: preset::builtin()
                 .into_iter()
@@ -4007,7 +4017,7 @@ mod tests {
         assert!(written.contains("rounding = 12"));
     }
 
-    fn rule_session(config: &str) -> (tempfile::TempDir, PathBuf, Session) {
+    pub(super) fn rule_session(config: &str) -> (tempfile::TempDir, PathBuf, Session) {
         let dir = tempfile::tempdir().unwrap();
         let cfg_path = dir.path().join("hyprland.lua");
         std::fs::write(&cfg_path, config).unwrap();

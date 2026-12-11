@@ -567,6 +567,57 @@ Item {
                 }
             }
 
+            // ---------------------------------------------------------------
+            // What someone helping would ask first, shown before it is copied.
+            Card {
+                id: report
+                Layout.fillWidth: true
+                title: "Reporting a problem"
+                // Says so once copied, until the details are looked at again.
+                property bool copied: false
+                subtitle: "Open an issue at github.com/ManofJELLO/hyprcustard/issues and paste these "
+                          + "details into it. They are shown here first: paths in your home folder "
+                          + "are written from ~, and nothing else about you is in them."
+
+                Row {
+                    spacing: Theme.gap
+
+                    PillButton {
+                        text: App.state.report ? "Look again" : "Show the details"
+                        onClicked: {
+                            report.copied = false
+                            App.run("app.report")
+                        }
+                    }
+                    PillButton {
+                        visible: !!App.state.report
+                        text: report.copied ? "Copied" : "Copy"
+                        labels: ["Copy", "Copied"]
+                        primary: true
+                        onClicked: {
+                            reportText.selectAll()
+                            reportText.copy()
+                            reportText.deselect()
+                            report.copied = true
+                        }
+                    }
+                }
+
+                TextEdit {
+                    id: reportText
+                    width: parent.width
+                    visible: !!App.state.report
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.Wrap
+                    text: App.state.report || ""
+                    color: Theme.fgDim
+                    selectionColor: Theme.accent
+                    font.family: Theme.monoFamily
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+            }
+
             Card {
                 Layout.fillWidth: true
                 title: "About"

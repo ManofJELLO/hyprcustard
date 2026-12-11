@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# The notes for one release, as the release workflow attaches them: the
+# version's section of CHANGELOG.md, or, when it has none, the commits since
+# the tag before it. Run as `scripts/release-notes v0.20.0`.
+set -euo pipefail
+
+tag=${1:?usage: scripts/release-notes <tag>}
+version=${tag#v}
+
+section=""
+if [[ -f CHANGELOG.md ]]; then
+  # From "## <version>" up to the next "## ".
+  section=$(awk -v v="$version" '
+    /^## / { if (found) exit; found = ($2 == v); next }
+    found { print }
+  ' CHANGELOG.md)
+fi
+
+if [[ -n "${section//[[:space:]]/}" ]]; then
+  printf '%s\n' "$section" | sed -e '/./,$!d'
+else
+  previous=$(git describe --tags --abbrev=0 "$tag^" 2>/dev/null || true)
+  echo "Changes since ${previous:-the start}:"
+  echo
+  git log --no-merges --format='- %s' "${previous:+$previous..}$tag" |
+    grep -v -e '^- release: ' -e '^- Format ' || true
+fi
+
+cat <<'NOTE'
+
+Install or update: see the README's Install section. On Arch with the
+hyprcustard repository set up, `sudo pacman -Syu` brings it in.
+NOTE

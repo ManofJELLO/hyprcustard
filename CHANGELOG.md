@@ -1,0 +1,44 @@
+# Changes
+
+What each release changes, for people using hyprcustard. The release
+workflow puts each version's section on its GitHub release.
+
+## 0.20.0
+
+- **Take hyprcustard out.** A new card on the Settings page undoes everything
+  the app wrote into your Hyprland config, in every file it loads, and puts
+  back each line of yours it commented out, exactly as it was. It also takes
+  out the lines that load its colors in other apps. It shows what it would
+  change first, and backs every file up.
+- **Reporting a problem.** Settings shows the details someone helping would
+  ask for: versions, distribution, which config files are read, Hyprland's
+  config errors. You can read it before you copy it. Paths in your home
+  folder are written from `~`.
+- **Starting from Hyprland's example config** is now tested end to end in a
+  real Hyprland, page by page.
+- A cursor picked on the Icons page is saved for the next login even when
+  your config sets the cursor size, as Hyprland's example does, with no
+  taking over first.
+- The app no longer reads its own colors file as part of your config, which
+  could comment out its border colors there.
+- The Colors page no longer mistakes hyprcustard's bar for another Quickshell
+  setup.
+
+## 0.19.1
+
+- **Configs split into several files.** Settings, animations, rules, startup
+  lines and cursor lines are read from every file `hyprland.lua` loads with
+  `require` or `dofile`. A line the app takes over is commented out in the
+  file it is in, backed up first. Settings lists the files read, and any it
+  could not follow.
+- **No config yet.** With only a `hyprland.conf`, or no config at all, the app
+  explains, writes nothing, and offers to start from Hyprland's example
+  config.
+
+## 0.19.0
+
+- **Input page.** Keyboard layouts and options, key repeat, mouse, touchpad,
+  touchscreen and tablet settings. A change that could lock you out goes back
+  by itself after a countdown unless you keep it.
+- **Title bars.** hyprbars settings with a live preview, per-app rules, and
+  loading at login.

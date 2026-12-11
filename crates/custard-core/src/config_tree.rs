@@ -102,10 +102,13 @@ fn visit(path: &Path, root: &Path, depth: usize, tree: &mut Tree) {
                     visit(&p, root, depth + 1, tree);
                 }
             }
+            // hyprcustard's own colors file is the app's, not the user's,
+            // wherever it is.
+            Include::File(f, ..)
+                if Path::new(&f)
+                    .file_name()
+                    .is_some_and(|n| n == crate::colors::targets::HYPR_FILE) => {}
             Include::File(f, line, call) => match file_path(&f, root) {
-                // hyprcustard's own colors file is the app's, not the user's.
-                Some(p)
-                    if p.file_name().is_some_and(|n| n == crate::colors::targets::HYPR_FILE) => {}
                 Some(p) => visit(&p, root, depth + 1, tree),
                 None => tree.unfollowed.push(Unfollowed { file: name.clone(), line, call }),
             },
@@ -327,5 +330,14 @@ mod tests {
             tree.others().iter().map(|p| &p.name).collect::<Vec<_>>()
         );
         assert!(tree.unfollowed.is_empty());
+        // Written for another home, it is still the app's.
+        write(
+            dir.path(),
+            "hyprland.lua",
+            "pcall(dofile, \"/elsewhere/.config/hypr/hyprcustard-colors.lua\")  -- hyprcustard colors\n",
+        );
+        let tree = read(&dir.path().join("hyprland.lua"));
+        assert_eq!(tree.parts.len(), 1);
+        assert!(tree.unfollowed.is_empty(), "{:?}", tree.unfollowed);
     }
 }
