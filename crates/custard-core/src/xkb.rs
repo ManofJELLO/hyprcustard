@@ -20,6 +20,9 @@ use serde::{Deserialize, Serialize};
 const LISTS: [&str; 2] =
     ["/usr/share/X11/xkb/rules/evdev.lst", "/usr/share/X11/xkb/rules/base.lst"];
 
+/// Where each layout's keymap is, by its code.
+const SYMBOLS: &str = "/usr/share/X11/xkb/symbols";
+
 /// One entry: what goes in the config, and what it is called.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Entry {
@@ -48,11 +51,18 @@ pub struct Catalog {
 pub fn catalog() -> &'static Catalog {
     static C: std::sync::OnceLock<Catalog> = std::sync::OnceLock::new();
     C.get_or_init(|| {
-        LISTS
+        let mut c = LISTS
             .iter()
             .find_map(|p| std::fs::read_to_string(Path::new(p)).ok())
             .map(|t| parse(&t))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // Only layouts there is a keymap for: the list can name one with no
+        // file behind it, which would fail to load.
+        let symbols = Path::new(SYMBOLS);
+        if symbols.is_dir() {
+            c.layouts.retain(|l| symbols.join(&l.code).is_file());
+        }
+        c
     })
 }
 
@@ -76,6 +86,9 @@ pub fn parse(text: &str) -> Catalog {
         let Some((code, name)) = line.split_once(char::is_whitespace) else { continue };
         let (code, name) = (code.to_string(), name.trim().to_string());
         match section {
+            // `custom`, "A user-defined custom Layout", is a slot for one's
+            // own keymap, usually empty.
+            "layout" if code == "custom" => {}
             "layout" => c.layouts.push(Entry { code, name }),
             "variant" => {
                 if let Some((layout, name)) = name.split_once(": ") {
@@ -178,7 +191,9 @@ impl Keyboard {
         k
     }
 
-    /// Back into the three: `kb_layout`, `kb_variant`, `kb_options`.
+    /// Back into the three: `kb_layout`, `kb_variant`, `kb_options`, the
+    /// options as a fresh list. Changing a config the user wrote, the page
+    /// uses [`Keyboard::options_after`] instead, which keeps theirs.
     pub fn settings(&self) -> (String, String, String) {
         let layout = self.layouts.iter().map(|l| l.layout.as_str()).collect::<Vec<_>>().join(",");
         let variant = if self.layouts.iter().all(|l| l.variant.is_empty()) {
@@ -198,6 +213,36 @@ impl Keyboard {
         }
         options.extend(self.other.iter().map(String::as_str));
         (layout, variant, options.join(","))
+    }
+
+    /// `kb_options` after the page changed `before` into `self`, from the
+    /// text `original` it read `before` from: unchanged, it is `original`
+    /// as written, and otherwise only the switch, Caps Lock or Compose entry
+    /// that changed is replaced, removed or added, the rest kept in place.
+    pub fn options_after(&self, original: &str, before: &Keyboard) -> String {
+        let pairs = [
+            (&before.switch, &self.switch),
+            (&before.caps, &self.caps),
+            (&before.compose, &self.compose),
+        ];
+        if pairs.iter().all(|(a, b)| a == b) {
+            return original.to_string();
+        }
+        let mut list: Vec<String> = list(original).into_iter().filter(|o| !o.is_empty()).collect();
+        for (old, new) in pairs {
+            if old == new {
+                continue;
+            }
+            match list.iter().position(|o| o == old).filter(|_| !old.is_empty()) {
+                Some(i) if new.is_empty() => {
+                    list.remove(i);
+                }
+                Some(i) => list[i] = new.clone(),
+                None if !new.is_empty() => list.push(new.clone()),
+                None => {}
+            }
+        }
+        list.join(",")
     }
 
     /// Whether every part is a name, so nothing odd reaches the config, and
@@ -244,13 +289,14 @@ mod tests {
 
     const LST: &str = "! model\n  pc105  Generic 105-key PC\n\n! layout\n  us  English (US)\n  de  German\n\n\
                        ! variant\n  intl  us: English (US, intl., with dead keys)\n  nodeadkeys  de: German (no dead keys)\n\n\
-                       ! option\n  grp                  Switching to another layout\n  grp:alt_shift_toggle Alt+Shift\n  \
+                       ! layout\n  custom  A user-defined custom Layout\n\n! option\n  grp                  Switching to another layout\n  grp:alt_shift_toggle Alt+Shift\n  \
                        grp:switch           Right Alt (while pressed)\n  caps:escape          Make Caps Lock an additional Esc\n  \
                        ctrl:nocaps          Caps Lock as Ctrl\n  compose:ralt         Right Alt\n  lv3:ralt_switch      Right Alt\n";
 
     #[test]
     fn the_list_is_read_by_section() {
         let c = parse(LST);
+        // Sorted by name, and no `custom`.
         assert_eq!(c.layouts.iter().map(|e| e.code.as_str()).collect::<Vec<_>>(), ["us", "de"]);
         assert_eq!(
             c.variants["de"][0],
@@ -287,6 +333,27 @@ mod tests {
         let one = Keyboard { layouts: vec![k.layouts[0].clone()], ..k.clone() };
         assert_eq!(one.settings(), ("us".into(), "".into(), "caps:escape,lv3:ralt_switch".into()));
         assert_eq!(Keyboard::from_settings("", "", "").layouts, []);
+    }
+
+    #[test]
+    fn options_change_only_where_the_page_changed_them() {
+        let original = "caps:escape, grp:alt_shift_toggle, lv3:ralt_switch";
+        let before = Keyboard::from_settings("us", "", original);
+        // One layout, nothing on the options changed: as written.
+        let mut k = before.clone();
+        k.layouts[0].variant = "intl".into();
+        assert_eq!(k.options_after(original, &before), original);
+        // Caps changed: in its place, the rest as they were.
+        k.caps = "ctrl:nocaps".into();
+        assert_eq!(
+            k.options_after(original, &before),
+            "ctrl:nocaps,grp:alt_shift_toggle,lv3:ralt_switch"
+        );
+        // Compose added at the end; the switch taken away.
+        let mut k = before.clone();
+        k.compose = "compose:ralt".into();
+        k.switch = String::new();
+        assert_eq!(k.options_after(original, &before), "caps:escape,lv3:ralt_switch,compose:ralt");
     }
 
     #[test]

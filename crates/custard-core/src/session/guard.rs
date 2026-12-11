@@ -124,11 +124,22 @@ impl Session {
             };
         }
         let labels = labels(&g);
-        g.stop();
-        if self.live.running {
-            self.resync_look()?;
+        let done = if self.live.running { self.resync_look() } else { Ok(()) };
+        match done {
+            Ok(()) => {
+                g.stop();
+                Ok(Some(format!("Put back {}", labels.join(", "))))
+            }
+            Err(e) => {
+                // The process is the change's last way back: let it run.
+                // Dropping its handle does not stop it.
+                g.watchdog.take();
+                Err(crate::error::Error::other(format!(
+                    "Could not put back {} ({e}); it goes back by itself in a few seconds",
+                    labels.join(", ")
+                )))
+            }
         }
-        Ok(Some(format!("Put back {}", labels.join(", "))))
     }
 
     /// The page's view of it: `null`, or what it is waiting on.
@@ -139,6 +150,9 @@ impl Session {
                 "id": g.id,
                 "seconds": SECONDS,
                 "labels": labels(g),
+                // A keyboard change is tried by typing: the dialog has a
+                // field for it, since it covers the page's.
+                "keyboard": g.live_before.keys().any(|k| k.starts_with("input.kb_") || k.starts_with("input.repeat_")),
             }),
         }
     }

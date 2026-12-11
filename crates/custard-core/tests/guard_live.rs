@@ -65,3 +65,20 @@ fn a_kept_change_stays() {
     s.command("look.guardRevert", &json!({ "id": id })).unwrap();
     assert!(!left_handed());
 }
+
+#[test]
+#[ignore = "changes a running Hyprland for half a minute: run against a nested one"]
+fn with_live_edits_off_a_guarded_change_still_asks() {
+    assert!(!left_handed(), "start from right-handed");
+    let (_home, mut s) = session();
+    s.settings.live_look_edits = false;
+    s.command("look.set", &json!({ "key": "input.left_handed", "value": true })).unwrap();
+    assert!(left_handed(), "on the desktop at once, to be kept or put back");
+    let id = s.state()["guard"]["id"].clone();
+    assert!(!id.is_null());
+    s.command("look.guardRevert", &json!({ "id": id })).unwrap();
+    assert!(!left_handed());
+    // Anything else waits for Save, as before.
+    s.command("look.set", &json!({ "key": "general.border_size", "value": 7 })).unwrap();
+    assert!(s.state()["guard"].is_null());
+}

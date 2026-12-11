@@ -71,7 +71,16 @@ impl Session {
                 let k: Keyboard = serde_json::from_value(payload.clone())
                     .map_err(|e| Error::other(format!("not a keyboard: {e}")))?;
                 k.check(xkb::catalog()).map_err(Error::other)?;
-                let (layout, variant, options) = k.settings();
+                // What is there now, as written, and as the page read it.
+                let written: Vec<String> = KEYS.iter().map(|k| self.keyboard_setting(k)).collect();
+                let before = self.keyboard();
+                let (mut layout, mut variant, _) = k.settings();
+                // Unchanged layouts stay as written, spaces and all.
+                if k.layouts == before.layouts {
+                    layout = written[0].clone();
+                    variant = written[1].clone();
+                }
+                let options = k.options_after(&written[2], &before);
                 // Only what differs from what is there: an unchanged option
                 // stays the user's own, and is not taken over.
                 let new: Vec<(&str, LookValue)> = KEYS
@@ -83,7 +92,8 @@ impl Session {
                 if new.is_empty() {
                     return Ok(None);
                 }
-                if self.look_is_live() {
+                // Guarded: on the desktop at once, live edits or not.
+                if self.live_for(KEYS[0]) {
                     let refs: Vec<(&str, &LookValue)> = new.iter().map(|(k, v)| (*k, v)).collect();
                     look::apply_live(&refs)?;
                     for (k, v) in &new {
@@ -101,7 +111,7 @@ impl Session {
                     any |= self.look.values.remove(k).is_some();
                     self.look.keep_values.remove(k);
                 }
-                if any && self.look_is_live() {
+                if any && self.live_for(KEYS[0]) {
                     self.resync_look()?;
                 }
                 Ok(None)

@@ -28,8 +28,14 @@ Item {
             return
         }
         root.secondsLeft = App.guard.seconds || 15
+        tryField.text = ""
         tick.restart()
-        keepButton.forceActiveFocus()
+        // A keyboard change is tried by typing; anything else, by reaching
+        // for the button.
+        if (App.guard.keyboard === true)
+            tryField.forceActiveFocus()
+        else
+            keepButton.forceActiveFocus()
     }
 
     Timer {
@@ -104,6 +110,13 @@ Item {
                 color: Theme.fgDim
                 font.pixelSize: Theme.fontSize
                 wrapMode: Text.WordWrap
+            }
+
+            LineEdit {
+                id: tryField
+                Layout.fillWidth: true
+                visible: App.guard !== null && App.guard.keyboard === true
+                placeholderText: "Type here to try it"
             }
 
             RowLayout {

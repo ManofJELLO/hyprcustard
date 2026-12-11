@@ -63,14 +63,9 @@ LookPage {
         inputPage.setKeyboard({ layouts: ls })
     }
 
-    // A layout not in use yet, to add: US English when free.
-    function nextLayout() {
-        var used = inputPage.kb.layouts.map(l => l.layout)
-        if (used.indexOf("us") < 0)
-            return "us"
-        var free = inputPage.xkb.layouts.filter(e => used.indexOf(e.code) < 0)
-        return free.length > 0 ? free[0].code : "us"
-    }
+    // "Add a layout" opens a row to choose one in; nothing changes on the
+    // desktop until one is chosen.
+    property bool adding: false
 
     function variantsOf(layout) {
         return (inputPage.xkb.variants || ({}))[layout] || []
@@ -185,13 +180,50 @@ LookPage {
                     }
                 }
 
+                // The row for a layout being added.
+                RowLayout {
+                    visible: inputPage.adding && inputPage.haveList
+                    width: parent.width
+                    spacing: Theme.gap
+
+                    Dropdown {
+                        id: addPick
+                        Layout.fillWidth: true
+                        readonly property var free: inputPage.xkb.layouts.filter(
+                            e => !inputPage.kb.layouts.some(l => l.layout === e.code))
+                        model: ["Choose a layout…"].concat(addPick.free.map(e => e.name))
+                        currentIndex: 0
+                        onActivated: function (i) {
+                            addPick.currentIndex = 0
+                            if (i === 0)
+                                return
+                            var ls = JSON.parse(JSON.stringify(inputPage.kb.layouts))
+                            ls.push({ layout: addPick.free[i - 1].code, variant: "" })
+                            inputPage.adding = false
+                            inputPage.setKeyboard({ layouts: ls })
+                        }
+                    }
+                    PillButton {
+                        compact: true
+                        text: "×"
+                        tooltip: "Don't add one"
+                        onClicked: inputPage.adding = false
+                    }
+                }
+
                 ButtonRow {
                     spacing: Theme.gap
                     PillButton {
                         text: "Add a layout"
+                        enabled: !inputPage.adding
                         onClicked: {
+                            if (inputPage.haveList) {
+                                inputPage.adding = true
+                                return
+                            }
+                            // No list: a row to type a code in, starting as US English.
                             var ls = JSON.parse(JSON.stringify(inputPage.kb.layouts))
-                            ls.push({ layout: inputPage.nextLayout(), variant: "" })
+                            ls.push({ layout: "us", variant: "" })
                             inputPage.setKeyboard({ layouts: ls })
                         }
                     }

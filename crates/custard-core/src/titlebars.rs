@@ -178,11 +178,61 @@ pub fn buttons_lua(buttons: &[Button]) -> String {
     out
 }
 
-/// Whether a config runs `hyprpm reload` anywhere outside a comment, the
-/// app's HyprWindowShade block included: that is what loads the plugins
-/// hyprpm has enabled, hyprbars among them, at login.
+/// Whether a config runs `hyprpm reload` at login, the app's
+/// HyprWindowShade block included: that is what loads the plugins hyprpm has
+/// enabled, hyprbars among them. Only inside an `hl.on("hyprland.start", …)`
+/// counts; one bound to a key, say, does not run by itself.
 pub fn runs_hyprpm(document: &str) -> bool {
-    crate::import::strip_comments(document).contains("hyprpm reload")
+    let code = crate::import::strip_comments(document);
+    let spans = start_handlers(&code);
+    code.match_indices("hyprpm reload")
+        .any(|(at, _)| spans.iter().any(|(a, b)| (*a..*b).contains(&at)))
+}
+
+/// The bodies of `hl.on("hyprland.start", function … end)` in `code`, which
+/// has its comments blanked: from `function` to its `end`, found by counting
+/// the words that open a block (`function`, `if`, `do`) against `end`,
+/// outside strings.
+fn start_handlers(code: &str) -> Vec<(usize, usize)> {
+    let b = code.as_bytes();
+    let word = |at: usize, w: &str| {
+        code[at..].starts_with(w)
+            && (at == 0 || !(b[at - 1].is_ascii_alphanumeric() || b[at - 1] == b'_'))
+            && b.get(at + w.len()).is_none_or(|c| !(c.is_ascii_alphanumeric() || *c == b'_'))
+    };
+    let mut out = Vec::new();
+    for (on, _) in code.match_indices("hl.on") {
+        let rest = code[on + 5..].trim_start();
+        let Some(rest) = rest.strip_prefix('(') else { continue };
+        let rest = rest.trim_start();
+        if !(rest.starts_with("\"hyprland.start\"") || rest.starts_with("'hyprland.start'")) {
+            continue;
+        }
+        let Some(f) = code[on..].find("function").map(|i| on + i) else { continue };
+        let (mut depth, mut i, mut quote) = (0i32, f, None::<u8>);
+        while i < b.len() {
+            let c = b[i];
+            if let Some(q) = quote {
+                if c == b'\\' {
+                    i += 1;
+                } else if c == q {
+                    quote = None;
+                }
+            } else if c == b'"' || c == b'\'' {
+                quote = Some(c);
+            } else if word(i, "function") || word(i, "if") || word(i, "do") {
+                depth += 1;
+            } else if word(i, "end") {
+                depth -= 1;
+                if depth == 0 {
+                    out.push((f, i));
+                    break;
+                }
+            }
+            i += 1;
+        }
+    }
+    out
 }
 
 /// One `add_button` call in the user's own config.
@@ -412,6 +462,14 @@ mod tests {
         ));
         assert!(!runs_hyprpm("-- hl.exec_cmd(\"hyprpm reload\")\n"));
         assert!(!runs_hyprpm("hl.config({})\n"));
+        // Bound to a key, or loose at the top: not at login.
+        assert!(!runs_hyprpm("hl.bind(\"SUPER + R\", hl.dsp.exec_cmd(\"hyprpm reload -n\"))\n"));
+        assert!(!runs_hyprpm(
+            "hl.on('workspace.active', function() hl.exec_cmd('hyprpm reload') end)\n"
+        ));
+        assert!(runs_hyprpm(
+            "hl.on('hyprland.start', function() hl.exec_cmd('hyprpm reload -n') end)\n"
+        ));
     }
 
     #[test]

@@ -317,7 +317,8 @@ Item {
                               ? "Keyboards, mice, touchpads, touchscreens and tablets. A change that "
                                 + "could leave you unable to undo it, such as swapped buttons or a "
                                 + "layout you cannot type in, asks to be kept, and goes back by itself "
-                                + "if you cannot answer. Only what you change is written, into the same "
+                                + "if you cannot answer; those go on the desktop at once even with the "
+                                + "switch below off. Only what you change is written, into the same "
                                 + "block at the end of hyprland.lua."
                               : page.behavior
                               ? "How Hyprland lays out, focuses and moves windows, and answers keys, "

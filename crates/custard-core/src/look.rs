@@ -3281,7 +3281,8 @@ pub static OPTIONS: &[Opt] = &[
         Kind::Text,
         NONE,
         r#""""#,
-        "The monitor the touchscreen is, by name, such as eDP-1. Empty: Hyprland works it out.",
+        "The monitor the touchscreen is, by name, such as eDP-1. Empty: Hyprland works out \
+         which one it is.",
     ),
     opt(
         "input.touchdevice.transform",
@@ -4214,12 +4215,26 @@ pub(crate) fn plain_config_call(values: &[(&str, &LookValue)]) -> String {
     let mut root = Vec::new();
     for (key, value) in values {
         let path: Vec<&str> = key.split('.').collect();
-        insert(&mut root, &path, value.to_lua());
+        insert(&mut root, &path, lua_value(key, value));
     }
     let mut out = String::from("hl.config({\n");
     render(&mut out, &root, 1);
     out.push_str("})\n");
     out
+}
+
+/// The option [`lua_value`] spells out.
+const AUTO_OUTPUT: &str = "input.touchdevice.output";
+
+/// A value as Lua, for `key`. A touchscreen's monitor is the one place an
+/// empty field does not mean empty: the page shows Hyprland's automatic
+/// choice as no monitor, and Hyprland calls that `[[Auto]]`; an empty name
+/// would bind the touchscreen to no monitor at all.
+fn lua_value(key: &str, value: &LookValue) -> String {
+    match (key, value) {
+        (AUTO_OUTPUT, LookValue::Text(t)) if t.trim().is_empty() => lua_quote("[[Auto]]"),
+        _ => value.to_lua(),
+    }
 }
 
 /// The body of the look block: a header, the state line, and the call.
@@ -4468,21 +4483,24 @@ pub fn view(
             let following = !o.follows.is_empty() && own.is_none() && reported.is_none();
             let shown = |key: &str| look.values.get(key).or_else(|| live.get(key)).cloned();
             // Whether its condition holds, on what is shown for that option.
-            let visible = match o.shown_when {
-                ("", _) => true,
-                (OWN_CARD, _) => false,
-                _ if o.group.device().is_some_and(|d| !present.has(d)) => false,
-                (key, values) => {
-                    let current = shown(key).or_else(|| find(key).map(default_of));
-                    match current {
-                        Some(LookValue::Text(t)) => values.contains(&t.as_str()),
-                        Some(LookValue::Bool(b)) => {
-                            values.contains(&if b { "true" } else { "false" })
+            // A touchpad's settings with no touchpad: not shown, whatever
+            // else holds.
+            let device_absent = o.group.device().is_some_and(|d| !present.has(d));
+            let visible = !device_absent
+                && match o.shown_when {
+                    ("", _) => true,
+                    (OWN_CARD, _) => false,
+                    (key, values) => {
+                        let current = shown(key).or_else(|| find(key).map(default_of));
+                        match current {
+                            Some(LookValue::Text(t)) => values.contains(&t.as_str()),
+                            Some(LookValue::Bool(b)) => {
+                                values.contains(&if b { "true" } else { "false" })
+                            }
+                            _ => false,
                         }
-                        _ => false,
                     }
-                }
-            };
+                };
             let value = if following {
                 // Down the chain: a locked tab's title follows the other
                 // titles' color, which may itself be unset and follow the
@@ -4570,6 +4588,40 @@ mod tests {
         assert!(guarded.contains("col = {"), "{lua}");
         assert!(guarded.trim_end().ends_with("end"), "{lua}");
         assert_eq!(lua.matches("if hl.plugin").count(), 1, "one guard per plugin: {lua}");
+    }
+
+    #[test]
+    fn a_devices_settings_show_only_while_one_is_connected() {
+        let look = Look::default();
+        let shown = |present: &crate::devices::Present, key: &str| {
+            let v = view(&look, &look, &BTreeMap::new(), false, &[], present);
+            v["options"].as_array().unwrap().iter().find(|o| o["key"] == key).unwrap()["shown"]
+                .as_bool()
+                .unwrap()
+        };
+        let none = crate::devices::Present::default();
+        let all = crate::devices::Present::all();
+        for key in
+            ["input.touchpad.tap_to_click", "input.touchdevice.enabled", "input.tablet.enabled"]
+        {
+            assert!(!shown(&none, key), "{key} with no device");
+            assert!(shown(&all, key), "{key} with one");
+        }
+        // The eraser's button only while the eraser is a button, as before.
+        assert!(!shown(&all, "input.tablettool.eraser_button_override"));
+        assert!(shown(&none, "input.sensitivity"));
+    }
+
+    #[test]
+    fn an_empty_touchscreen_monitor_is_written_as_hyprlands_auto() {
+        let empty = LookValue::Text(String::new());
+        let lua = config_call(&[("input.touchdevice.output", &empty)]);
+        assert!(lua.contains(r#"output = "[[Auto]]""#), "{lua}");
+        // A tablet's empty monitor is all of them, and stays empty.
+        let lua = config_call(&[("input.tablet.output", &empty)]);
+        assert!(lua.contains(r#"output = """#), "{lua}");
+        let named = LookValue::Text("eDP-1".into());
+        assert!(config_call(&[("input.touchdevice.output", &named)]).contains(r#""eDP-1""#));
     }
 
     #[test]

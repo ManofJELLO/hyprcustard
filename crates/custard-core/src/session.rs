@@ -729,6 +729,16 @@ impl Session {
 
     /// Store the result of a [`probe_live`] run made elsewhere.
     pub fn set_live(&mut self, live: Live) {
+        // While a change waits to be kept, the session's own record of the
+        // guarded options is the one to trust: the probe may have read them
+        // before the change, and an older value would look like the change
+        // undone by hand, dropping it from the guard.
+        let mut live = live;
+        if self.guard.is_some() {
+            for (k, v) in self.live.look.iter().filter(|(k, _)| look::guarded(k)) {
+                live.look.insert(k.clone(), v.clone());
+            }
+        }
         self.live = live;
         // The watcher may have changed the colors since; the app's window
         // follows when it wears the scheme. Read here rather than in the
@@ -1568,7 +1578,7 @@ impl Session {
                 }
                 // Apply before storing, so a value Hyprland refuses is never
                 // saved into the block.
-                if self.look_is_live() {
+                if self.live_for(key) {
                     look::apply_live(&[(key, &value)])?;
                     self.live.look.insert(key.to_string(), value.clone());
                 }
@@ -1587,7 +1597,7 @@ impl Session {
             "look.reset" => {
                 let key = payload.get("key").and_then(Value::as_str).unwrap_or_default();
                 self.look.keep_values.remove(key);
-                if self.look.values.remove(key).is_some() && self.look_is_live() {
+                if self.look.values.remove(key).is_some() && self.live_for(key) {
                     self.resync_look()?;
                 }
                 Ok(None)
@@ -1610,7 +1620,7 @@ impl Session {
                     self.look.values.remove(k);
                     self.look.keep_values.remove(k);
                 }
-                if n > 0 && self.look_is_live() {
+                if n > 0 && gone.iter().any(|k| self.live_for(k)) {
                     self.resync_look()?;
                 }
                 Ok(Some(format!(
@@ -2438,6 +2448,14 @@ impl Session {
         self.live.running && self.settings.live_look_edits
     }
 
+    /// Whether a change to `key` goes on the desktop at once: every one
+    /// with live edits on, and a guarded one even with them off, so it is
+    /// asked to be kept there and then rather than arriving unasked with
+    /// the next save.
+    fn live_for(&self, key: &str) -> bool {
+        self.look_is_live() || (self.live.running && look::guarded(key))
+    }
+
     /// Put one look value on the desktop without storing it — for following
     /// a slider while it is dragged. [`Session::command`] `look.set` stores it
     /// once the slider is let go.
@@ -2466,6 +2484,18 @@ impl Session {
         hyprctl::reload_config_only()?;
         if self.settings.live_look_edits {
             look::apply_all_live(&self.look, &self.theirs_all())?;
+        } else {
+            // The guarded options are on the desktop even so: see `live_for`.
+            let guarded: Vec<(&str, &LookValue)> = self
+                .look
+                .values
+                .iter()
+                .filter(|(k, _)| look::guarded(k))
+                .map(|(k, v)| (k.as_str(), v))
+                .collect();
+            if !guarded.is_empty() {
+                look::apply_live(&guarded)?;
+            }
         }
         self.refresh_live_look();
         Ok(())
@@ -3833,7 +3863,8 @@ mod tests {
         assert_eq!(s.look.values["input.kb_variant"], LookValue::Text(",nodeadkeys".into()));
         assert_eq!(
             s.look.values["input.kb_options"],
-            LookValue::Text("grp:alt_shift_toggle,caps:escape".into())
+            // Their caps:escape where it was, the new switch after it.
+            LookValue::Text("caps:escape,grp:alt_shift_toggle".into())
         );
         s.save().unwrap();
         let text = std::fs::read_to_string(&cfg).unwrap();
@@ -3889,6 +3920,21 @@ mod tests {
         assert!(!s.look.values.contains_key(lh));
         assert!(!s.look.values.contains_key("input.repeat_rate"));
         assert_eq!(s.look.values["general.border_size"], LookValue::Int(5));
+
+        // A probe that read the desktop before a change does not undo it.
+        // (No Hyprland here to put the revert on the desktop: by hand.)
+        s.live.look.insert(lh.into(), LookValue::Bool(false));
+        s.live.look.insert("input.repeat_rate".into(), LookValue::Int(25));
+        change(&mut s, lh, LookValue::Bool(true));
+        let mut stale = s.live.clone();
+        stale.look.insert(lh.into(), LookValue::Bool(false));
+        s.set_live(stale);
+        assert_eq!(s.live.look[lh], LookValue::Bool(true));
+        change(&mut s, "input.repeat_rate", LookValue::Int(40));
+        assert_eq!(s.state()["guard"]["labels"].as_array().unwrap().len(), 2);
+        s.command("look.guardKeep", &json!({})).unwrap();
+        s.look.values.clear();
+        s.live.look.insert(lh.into(), LookValue::Bool(false));
 
         // Kept, it stays; changed back by hand, there is nothing to keep.
         s.live.look.insert(lh.into(), LookValue::Bool(false));
