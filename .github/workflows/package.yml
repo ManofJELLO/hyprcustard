@@ -45,7 +45,7 @@ jobs:
         # them, and check() runs the engine's tests against them.
         run: |
           pacman -Syu --noconfirm --needed git github-cli cargo \
-            qt6-base qt6-declarative ffmpeg adw-gtk-theme
+            qt6-base qt6-declarative ffmpeg adw-gtk-theme ttf-font
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
