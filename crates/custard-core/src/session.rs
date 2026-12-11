@@ -1325,7 +1325,7 @@ impl Session {
             notify_moved: tree.gather(crate::notify::moved_lines, |l, f| l.file = tag(f)),
             bar_keys: crate::bar_keys::user_binds(&text),
             bar_keys_moved: crate::bar_keys::moved_binds(&text),
-            cursor_lines: tree.gather(crate::icons::user_lines, |l, f| l.file = tag(f)),
+            cursor_lines: tree.gather(crate::icons::lines_that_win, |l, f| l.file = tag(f)),
             cursor_moved: tree.gather(crate::icons::moved_lines, |_, _| {}),
             cursor_managed: crate::icons::managed(&text),
             icon_pins: colors::pins::find(&colors::qt_style::hypr_sources(&config))
@@ -4512,14 +4512,16 @@ mod tests {
         let mine = "hl.env(\"XCURSOR_THEME\", \"Old\")\nhl.env(\"XCURSOR_SIZE\", \"24\")\n";
         let (_dir, cfg, mut s) = rule_session(mine);
         s.refresh_desk();
-        assert_eq!(s.state()["icons"]["cursorLines"].as_array().unwrap().len(), 2);
+        // The size line is set again by the block, after it: only the theme
+        // is in the way.
+        assert_eq!(s.state()["icons"]["cursorLines"].as_array().unwrap().len(), 1);
 
         // Set while the user's lines still set it at login: said, not hidden.
         let msg = s
             .command("icons.setCursor", &json!({ "theme": "phinger-cursors-dark", "size": 32 }))
             .unwrap()
             .unwrap();
-        assert!(msg.contains("(lines 1, 2)") && msg.contains("take them over"), "{msg}");
+        assert!(msg.contains("(line 1)") && msg.contains("take it over"), "{msg}");
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), mine);
 
         let msg = s

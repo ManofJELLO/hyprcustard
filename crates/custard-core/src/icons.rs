@@ -606,6 +606,28 @@ pub fn user_lines(text: &str) -> Vec<Line> {
         .collect()
 }
 
+/// The size variables every cursor block sets.
+const SIZES: [&str; 2] = ["XCURSOR_SIZE", "HYPRCURSOR_SIZE"];
+
+/// Whether hyprcustard's cursor block, added after `line`, sets what it sets
+/// again, and so wins at login with the line left where it is: an `hl.env`
+/// of the cursor's size only, such as the two lines in Hyprland's example
+/// config. A theme line of theirs is still theirs to hand over, so that the
+/// file does not keep a cursor it no longer uses.
+///
+/// Only for a block that is not there yet: a new one goes at the end of the
+/// file, after every line of the user's, and after every file it loads.
+pub fn outdone(line: &Line) -> bool {
+    line.movable
+        && line.text.starts_with("hl.env(")
+        && VARS.iter().filter(|v| line.text.contains(*v)).all(|v| SIZES.contains(v))
+}
+
+/// The user's cursor lines that would still win over a new cursor block.
+pub fn lines_that_win(text: &str) -> Vec<Line> {
+    user_lines(text).into_iter().filter(|l| !outdone(l)).collect()
+}
+
 fn one_call(t: &str, opener: &str) -> bool {
     let t = match (t.rfind(')'), t.rfind("--")) {
         (Some(close), Some(dash)) if dash > close => t[..dash].trim_end(),
@@ -636,7 +658,7 @@ pub fn managed(text: &str) -> bool {
 /// Write the block. Refused while the user's own lines set the cursor:
 /// both would, and which wins would depend on where they sit.
 pub fn apply_block(text: &str, body: &str) -> Result<String> {
-    if !managed(text) && !user_lines(text).is_empty() {
+    if !managed(text) && !lines_that_win(text).is_empty() {
         return Err(Error::other(
             "Your config sets the cursor itself; take those lines over first",
         ));
@@ -861,6 +883,17 @@ end)
         let again = apply_block(&taken, &self::body("Adwaita", 24, true)).unwrap();
         assert!(again.contains("hl.env(\"HYPRCURSOR_THEME\", \"Adwaita\")"));
         assert_eq!(give_back(&again).unwrap(), CONFIG);
+        // Their sizes, set before a new block, are set again by it, so the
+        // block goes in after them with nothing taken out.
+        let example = "hl.env(\"XCURSOR_SIZE\", \"24\")\nhl.env(\"HYPRCURSOR_SIZE\", \"24\")\n";
+        assert!(lines_that_win(example).is_empty());
+        let added = apply_block(example, &body).unwrap();
+        assert!(added.starts_with(example) && managed(&added), "{added}");
+        // A theme, or a setcursor run at start, is still theirs to hand over.
+        assert_eq!(lines_that_win(CONFIG).iter().map(|l| l.number).collect::<Vec<_>>(), vec![2, 6]);
+        let hyprcursor = "hl.env(\"HYPRCURSOR_THEME\", \"rose-pine-hyprcursor\")\n";
+        assert_eq!(lines_that_win(hyprcursor).len(), 1);
+        assert!(apply_block(hyprcursor, &body).is_err());
         // A name the shell would split, or run, is quoted.
         assert!(self::body("My Cursors;x", 24, false)
             .contains(r#"hl.exec_cmd("hyprctl setcursor 'My Cursors;x' 24")"#));

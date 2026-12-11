@@ -526,7 +526,11 @@ fn quickshell_dir(config_home: &Path) -> PathBuf {
             let Ok(raw) = std::fs::read(format!("/proc/{pid}/cmdline")) else { continue };
             let args: Vec<String> =
                 raw.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
-            if let Some(dir) = quickshell_arg(&args, &root).filter(|d| *d != bar) {
+            // A hyprcustard bar is never the shell meant, even one set up
+            // under another home, such as a test's.
+            if let Some(dir) = quickshell_arg(&args, &root)
+                .filter(|d| *d != bar && !d.join(crate::bar::STAMP).exists())
+            {
                 return dir;
             }
         }
@@ -538,7 +542,9 @@ fn quickshell_dir(config_home: &Path) -> PathBuf {
         .into_iter()
         .flatten()
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.join("shell.qml").is_file() && *p != bar)
+        .filter(|p| {
+            p.join("shell.qml").is_file() && *p != bar && !p.join(crate::bar::STAMP).exists()
+        })
         .collect();
     match named.as_slice() {
         [only] => only.clone(),

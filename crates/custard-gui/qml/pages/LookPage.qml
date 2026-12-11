@@ -345,7 +345,9 @@ Item {
                         text: {
                             if (!page.running)
                                 return "Hyprland is not running, so these are Hyprland's defaults "
-                                       + "rather than your values. Changes are still saved."
+                                       + "rather than your values."
+                                       + ((App.state.setup || {}).state === "ready"
+                                          ? " Changes are still saved." : "")
                             if (page.pluginAbsent)
                                 return "hyprbars is not loaded in your session, so these are its "
                                        + "defaults, or what your own config sets, and changes show in "

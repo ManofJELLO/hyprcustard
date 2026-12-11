@@ -171,7 +171,7 @@ impl Session {
             .parts
             .iter()
             .flat_map(|p| {
-                icons::user_lines(&p.text).into_iter().map(|l| (p.name.clone(), l.number))
+                icons::lines_that_win(&p.text).into_iter().map(|l| (p.name.clone(), l.number))
             })
             .collect();
         let mut others = Vec::new();

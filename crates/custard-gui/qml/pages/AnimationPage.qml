@@ -653,7 +653,9 @@ Item {
                         text: {
                             if (!page.running)
                                 return "Hyprland is not running, so only what is set here is "
-                                       + "shown. Changes are still saved."
+                                       + "shown."
+                                       + ((App.state.setup || {}).state === "ready"
+                                          ? " Changes are still saved." : "")
                             var n = page.motion.count || 0
                             return (n === 0 ? "Nothing about animation is set here yet."
                                             : App.plural(n, "animation or curve") + " set here.")
