@@ -602,17 +602,70 @@ ApplicationWindow {
             Layout.fillHeight: true
             Layout.rightMargin: Theme.gap
             Layout.bottomMargin: Theme.gap
-            SetupNote {
-                id: setupNote
+            // Above the pages: the setup note, then anything worth saying
+            // once (a newer Hyprland, a pre-built setup). The notices are
+            // taken once, as the window opens, and each goes only when
+            // closed, so nothing here turns up or goes by itself.
+            Column {
+                id: topNotes
                 anchors { left: parent.left; right: parent.right; top: parent.top }
                 z: 1
+                spacing: Theme.gap
+
+                property var notices: []
+                property bool taken: false
+                readonly property var offered: App.state.notices
+                function take() {
+                    if (!topNotes.taken && topNotes.offered !== undefined) {
+                        topNotes.notices = topNotes.offered
+                        topNotes.taken = true
+                    }
+                }
+                onOfferedChanged: topNotes.take()
+                Component.onCompleted: topNotes.take()
+
+                SetupNote {
+                    id: setupNote
+                    width: topNotes.width
+                }
+                Repeater {
+                    model: topNotes.notices
+
+                    Card {
+                        id: noticeCard
+                        required property var modelData
+                        width: topNotes.width
+                        title: noticeCard.modelData.title
+
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            color: Theme.fg
+                            font.pixelSize: Theme.fontSizeSmall
+                            text: noticeCard.modelData.text
+                        }
+                        ButtonRow {
+                            PillButton {
+                                text: "Close"
+                                tooltip: "It is not shown again"
+                                onClicked: {
+                                    const id = noticeCard.modelData.id
+                                    topNotes.notices = topNotes.notices.filter(function (n) {
+                                        return n.id !== id
+                                    })
+                                    App.run("notice.dismiss", { id: id })
+                                }
+                            }
+                        }
+                    }
+                }
             }
             StackLayout {
                 anchors.fill: parent
-                // Under the setup note while it shows; it shows from the
-                // first frame and goes only when closed, so this never moves
-                // by itself.
-                anchors.topMargin: setupNote.visible ? setupNote.height + Theme.gap : 0
+                // Under the notes while any shows; they show from the first
+                // frame and go only when closed, so this never moves by
+                // itself.
+                anchors.topMargin: topNotes.height > 0 ? topNotes.height + Theme.gap : 0
                 // The well's edge is where a scrolled page goes under.
                 clip: true
                 // In acrylic the rim cannot paint the window's color over

@@ -5,6 +5,15 @@ theme, pick a wallpaper, and give your bar, launcher, terminal, notifications an
 apps one color scheme and one set of fonts, all from one window, without hand-editing config
 files.
 
+**Who it's for:** anyone running Hyprland they set up themselves, whether from the example
+config Hyprland ships or from their own Lua, kept in one file or split across several. It
+adds to your config rather than replacing it, and you can take it all back out.
+
+It isn't meant for ready-made setups that manage Hyprland for you, such as Omarchy, HyDE,
+end-4's dots, ML4W or Caelestia. Those have their own tools for the same settings, which
+would set hyprcustard's changes back. If your config comes from one of them, the app says so
+when it opens.
+
 ![The Look page](docs/look.png)
 
 What you can do with it:
@@ -102,6 +111,11 @@ entry. Put both programs somewhere on your `PATH`, and the desktop entry in
 `~/.local/share/applications/` if you want it in your launcher. They need Qt 6 (Qt Quick and
 Qt Quick Controls) and ffmpeg.
 
+The download is built on Arch Linux against the Qt version Arch has at the time (Qt 6.12 for
+0.20). It uses parts of Qt that change between Qt versions, so it may not start on a
+distribution with an older Qt. If it doesn't, [build it yourself](#building-it-yourself)
+against your own Qt.
+
 ### Building it yourself
 
 You need Rust 1.82 or newer, a C++ compiler and Qt 6.4 or newer.
@@ -129,6 +143,10 @@ same time.
   only a `hyprland.conf`, or no config at all, it saves nothing into your Hyprland config (a file
   holding only its settings would leave Hyprland without your keybinds) and says so at the top
   of the window. With no config at all, it can start one from Hyprland's own example.
+
+  Each release is tested against the Hyprland of its day (0.57 for hyprcustard 0.20).
+  Hyprland often renames settings between versions, so on a newer Hyprland the app says, once,
+  that it hasn't been tested there.
 * **ffmpeg**, to read wallpapers for colors and make wallpaper previews.
 * **adw-gtk3** (`adw-gtk-theme` on Arch), so GTK 3 apps can take on your color scheme. The app
   only switches to it when you ask.

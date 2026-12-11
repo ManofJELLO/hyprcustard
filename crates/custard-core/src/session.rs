@@ -217,6 +217,8 @@ pub struct Session {
     removal: Option<Value>,
     /// The details for a bug report, once asked.
     report: Option<String>,
+    /// What is worth saying once, from when the app opened.
+    notices: Vec<crate::notices::Notice>,
     /// Hand-written rules moved into the look block: their text, and the id
     /// of the rule they became. Each is commented out in the file on the
     /// next save — if that rule is still there to replace it.
@@ -356,6 +358,7 @@ impl Session {
             unfollowed: Vec::new(),
             removal: None,
             report: None,
+            notices: Vec::new(),
             moves: Vec::new(),
             presets: Vec::new(),
             shaders: Vec::new(),
@@ -387,7 +390,21 @@ impl Session {
         session.refresh_live();
         session.rescan_presets();
         session.refresh_desk();
+        session.notices = session.find_notices();
         session
+    }
+
+    /// What is worth saying once, worked out as the app opens: shown from
+    /// the first frame, so a card never turns up under the pointer later.
+    fn find_notices(&self) -> Vec<crate::notices::Notice> {
+        let config = self.settings.resolved_config_path();
+        let text: String = crate::config_tree::read(&config)
+            .parts
+            .iter()
+            .map(|p| p.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        crate::notices::find(self.live.version, &text)
     }
 
     /// Re-read the themes folder.
@@ -1185,6 +1202,11 @@ impl Session {
         });
         state["removal"] = self.removal.clone().unwrap_or(Value::Null);
         state["report"] = self.report.clone().map_or(Value::Null, Value::String);
+        state["notices"] = json!(self
+            .notices
+            .iter()
+            .filter(|n| !self.settings.dismissed_notices.contains(&n.id))
+            .collect::<Vec<_>>());
         state
     }
 
@@ -1548,6 +1570,14 @@ impl Session {
 
             // --- app settings ---
             "app.removePlan" | "app.removeAll" => self.removal_command(name, payload),
+            "notice.dismiss" => {
+                let id = id_of(payload)?.to_string();
+                if !self.settings.dismissed_notices.contains(&id) {
+                    self.settings.dismissed_notices.push(id);
+                    self.settings.save()?;
+                }
+                Ok(None)
+            }
             "app.report" => {
                 self.report = Some(self.bug_report());
                 Ok(None)
@@ -3612,6 +3642,7 @@ mod tests {
             unfollowed: Vec::new(),
             removal: None,
             report: None,
+            notices: Vec::new(),
             moves: Vec::new(),
             presets: preset::builtin()
                 .into_iter()
@@ -4522,6 +4553,26 @@ mod tests {
         assert!(msg.contains("recolored with Nord"), "{msg}");
         let qt = &s.state()["toolkits"]["qt"];
         assert_eq!((qt["recolored"].as_bool(), qt["base"].as_str()), (Some(true), Some("Mine")));
+    }
+
+    #[test]
+    fn a_closed_notice_stays_closed() {
+        let (_dir, cfg, mut s) = rule_session("local omarchy = 1\n-- omarchy\n");
+        s.live.version = Some((crate::notices::TESTED.0, crate::notices::TESTED.1 + 1));
+        s.notices = s.find_notices();
+        let ids = |s: &Session| -> Vec<String> {
+            s.state()["notices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| n["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(ids(&s).len(), 2, "{:?} for {}", ids(&s), cfg.display());
+        assert!(ids(&s).contains(&"prebuilt-omarchy".to_string()));
+        s.command("notice.dismiss", &json!({ "id": "prebuilt-omarchy" })).unwrap();
+        assert_eq!(ids(&s).len(), 1);
+        assert!(s.settings.dismissed_notices.contains(&"prebuilt-omarchy".to_string()));
     }
 
     #[test]

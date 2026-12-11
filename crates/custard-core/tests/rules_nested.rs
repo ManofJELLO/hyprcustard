@@ -120,11 +120,19 @@ fn every_rule_field_loads_and_edits_live() {
         assert_eq!(ws["gapsOut"], json!([0, 0, 0, 0]));
         assert_eq!(ws["borderSize"], json!(0));
 
-        // A rule Hyprland will not take is refused, not half applied.
+        // A rule Hyprland will not take is refused, not half applied. Without
+        // its hyprbars effects: with them the app only sends it where
+        // hyprbars is loaded, which it is not here.
         let mut bad = l.rules[0].clone();
+        bad.effects.retain(|k, _| !k.starts_with("hyprbars_"));
         bad.matches.insert("bogus".into(), look::LookValue::Text("x".into()));
-        let out = hyprctl::on_instance(&sig, &["eval", &rules::live_one("lr1", Some(&bad), &[])]);
-        assert!(out.is_err() || out.unwrap().starts_with("error"));
+        let code = rules::live_one("lr1", Some(&bad), &[]);
+        assert!(!code.contains("hl.plugin"), "{code}");
+        let out = hyprctl::on_instance(&sig, &["eval", &code]);
+        assert!(
+            out.as_ref().map_or(true, |o| o.starts_with("error")),
+            "a rule matching on `bogus` was taken: {out:?}\n{code}"
+        );
     });
     let _ = child.kill();
     let _ = child.wait();

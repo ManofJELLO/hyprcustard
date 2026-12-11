@@ -3,6 +3,18 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **A newer Hyprland is said once.** When the Hyprland running is newer than
+  the one this hyprcustard was tested with (0.57), a note at the top of the
+  window says so, and where to look if something is off. Closed, it stays
+  closed until the next Hyprland version.
+- **Ready-made setups are named.** A config from Omarchy, HyDE, end-4's dots,
+  ML4W, Caelestia or JaKooLit's dots gets a note when the app opens: those
+  have their own tools for the same settings, which may set hyprcustard's
+  changes back.
+- Bug report details now say which Hyprland this hyprcustard was tested with.
+
 ## 0.20.0
 
 - **Take hyprcustard out.** A new card on the Settings page undoes everything

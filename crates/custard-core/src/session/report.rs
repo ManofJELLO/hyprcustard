@@ -16,7 +16,10 @@ impl Session {
         out.push(format!("hyprcustard {} ({})", env!("CARGO_PKG_VERSION"), installed_how()));
         out.push(format!("Distribution: {}", distribution()));
         out.push(match hyprland() {
-            Some(v) => format!("Hyprland: {v}"),
+            Some(v) => {
+                let (a, b) = crate::notices::TESTED;
+                format!("Hyprland: {v} (this hyprcustard was tested with {a}.{b})")
+            }
             None => "Hyprland: not running where the app is".into(),
         });
 

@@ -9,7 +9,7 @@ WATCH := custard-watch
 QMLLINT ?= qmllint
 QML_FILES := $(shell find crates/custard-gui/qml -name '*.qml')
 
-.PHONY: all build release test check install uninstall clean shots aur-bin icons shaders local-pkg \
+.PHONY: all build release test check install uninstall clean shots aur-bin icons shaders local-pkg live \
 	upstream-check bump style style-gallery style-test style-spec
 
 all: release
@@ -124,6 +124,15 @@ ICONS := crates/custard-gui/icons
 icons:
 	rsvg-convert -w 64 -h 64 $(ICONS)/hyprcustard-tray.svg -o $(ICONS)/hyprcustard-tray.png
 	rsvg-convert -w 128 -h 128 $(ICONS)/hyprcustard.svg -o $(ICONS)/hyprcustard.png
+
+# After each Hyprland update: the tests that start a nested, headless
+# Hyprland of their own and check what the app writes loads in it. When they
+# pass on a newer Hyprland, raise TESTED in crates/custard-core/src/notices.rs,
+# which is what the app tells users it was tested with.
+live:
+	$(CARGO) test -p custard-core --test first_run_nested --test rules_nested \
+	  --test themes_nested --test colors_nested --test bar_nested \
+	  -- --ignored --test-threads=1
 
 # Before every release: the HyprWindowShade and Fishsticks & Custard people
 # actually get, against what hyprcustard writes for them and mirrors of them.

@@ -13,6 +13,8 @@ pub struct Settings {
     pub config_path: String,
     /// How many timestamped backups to keep per edited file.
     pub backups_to_keep: usize,
+    /// The notices closed, which are not shown again.
+    pub dismissed_notices: Vec<String>,
     /// Run `hyprctl reload` after saving the config.
     pub reload_after_save: bool,
     /// Ask the plugin to drop its shader cache after editing a `.glsl`.
@@ -83,6 +85,7 @@ impl Default for Settings {
         Self {
             config_path: paths::default_lua_config().to_string_lossy().into_owned(),
             backups_to_keep: 10,
+            dismissed_notices: Vec::new(),
             reload_after_save: false,
             reload_shaders_after_edit: false,
             live_shader_edits: true,
