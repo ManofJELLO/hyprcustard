@@ -13,5 +13,6 @@ Module {
     visible: shown && text !== ""
     padLeft: 0
     padRight: 0
+    // Bar.qml sets the limit, from the room the modules beside it leave.
     maxTextWidth: 800
 }

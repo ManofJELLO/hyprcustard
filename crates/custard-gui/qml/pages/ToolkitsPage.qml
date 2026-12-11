@@ -658,13 +658,24 @@ Item {
         }
 
         // A fixed height, so a theme with more to say does not push the
-        // tiles below down under the pointer.
-        Column {
+        // tiles below down under the pointer. Cut off there, but the cut
+        // reaches a shadow's width past the text's left edge and below, so
+        // the Use button's raised shadow is not cut with it.
+        Item {
+            id: about
+            readonly property int room: Theme.shadowReach(Theme.depthSmall + 1)
             Layout.fillWidth: true
-            Layout.preferredHeight: row.columns === 1 ? 180 : 300
+            Layout.preferredHeight: (row.columns === 1 ? 180 : 300) + about.room
+            Layout.leftMargin: -about.room
+            Layout.bottomMargin: -about.room
             Layout.alignment: Qt.AlignTop
-            spacing: Theme.gap
             clip: true
+
+        Column {
+            x: about.room
+            width: about.width - about.room
+            height: about.height - about.room
+            spacing: Theme.gap
 
             Text {
                 width: parent.width
@@ -697,6 +708,7 @@ Item {
                 text: row.inUse ? "In use" : "Use " + (row.theme ? (row.theme.name || row.theme.id) : "")
                 onClicked: row.use()
             }
+        }
         }
     }
 

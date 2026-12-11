@@ -17,10 +17,16 @@ Item {
     property real padTop: 0
     property int edgeLeft: 0
     property int edgeRight: 0
-    // The colored edges are the flat style's and neubrutalism's; a
-    // neumorphic bar has none.
-    readonly property int _edgeLeft: Config.neumorphic ? 0 : edgeLeft
-    readonly property int _edgeRight: Config.neumorphic ? 0 : edgeRight
+    // The colored edges: flat bars in the style and neubrutalism; a
+    // neumorphic bar has a groove pressed into it instead, a little wider,
+    // its floor tinted with the edge's color.
+    readonly property int grooveWidth: 6
+    readonly property color grooveFill: Qt.tint(Theme.well,
+        Qt.rgba(edgeColor.r, edgeColor.g, edgeColor.b, 0.3))
+    readonly property int _edgeLeft: edgeLeft > 0 && Config.neumorphic ? grooveWidth : edgeLeft
+    readonly property int _edgeRight: edgeRight > 0 && Config.neumorphic ? grooveWidth : edgeRight
+    // The width the right edge takes, for a module working out its room.
+    readonly property int edgeRightSpace: _edgeRight
     property color edgeColor: "transparent"
     property real maxTextWidth: 0
     property bool rich: false
@@ -51,16 +57,40 @@ Item {
     }
 
     Rectangle {
-        visible: m._edgeLeft > 0
+        visible: m._edgeLeft > 0 && !Config.neumorphic
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         width: m._edgeLeft
         color: m.edgeColor
     }
     Rectangle {
-        visible: m._edgeRight > 0
+        visible: m._edgeRight > 0 && !Config.neumorphic
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
         width: m._edgeRight
         color: m.edgeColor
+    }
+    // The grooves. Written out twice rather than as an inline component,
+    // which Quickshell's reload (a running bar taking an update) refuses.
+    Neu {
+        visible: m._edgeLeft > 0 && Config.neumorphic
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: m.grooveWidth
+        height: Math.round(m.height * 0.6)
+        sunk: true
+        radius: m.grooveWidth / 2
+        depth: 2
+        fill: m.grooveFill
+    }
+    Neu {
+        visible: m._edgeRight > 0 && Config.neumorphic
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: m.grooveWidth
+        height: Math.round(m.height * 0.6)
+        sunk: true
+        radius: m.grooveWidth / 2
+        depth: 2
+        fill: m.grooveFill
     }
 
     Item {

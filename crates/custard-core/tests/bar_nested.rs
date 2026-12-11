@@ -75,9 +75,15 @@ fn start_hyprland(config: &Path) -> Nested {
 /// A session bus of the test's own, so a bar serving notifications never
 /// takes the name from the desktop's notification daemon, and the desktop's
 /// players never show in it. Stopped when dropped.
+///
+/// It starts no services: a bus of the standard session config would start
+/// any service asked for from the desktop's own service files (portals,
+/// darkman, a notification daemon), and those outlive the bus. darkman, so
+/// started, took over the real one's control socket.
 struct Bus {
     daemon: Child,
     address: String,
+    _config: tempfile::TempDir,
 }
 
 impl Drop for Bus {
@@ -88,8 +94,27 @@ impl Drop for Bus {
 }
 
 fn private_bus() -> Bus {
+    let config = tempfile::tempdir().unwrap();
+    let file = config.path().join("bus.conf");
+    std::fs::write(
+        &file,
+        "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\" \
+         \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n\
+         <busconfig>\n\
+           <type>session</type>\n\
+           <listen>unix:tmpdir=/tmp</listen>\n\
+           <auth>EXTERNAL</auth>\n\
+           <policy context=\"default\">\n\
+             <allow send_destination=\"*\" eavesdrop=\"true\"/>\n\
+             <allow eavesdrop=\"true\"/>\n\
+             <allow own=\"*\"/>\n\
+           </policy>\n\
+         </busconfig>\n",
+    )
+    .unwrap();
     let mut daemon = Command::new("dbus-daemon")
-        .args(["--session", "--nofork", "--print-address=1"])
+        .arg(format!("--config-file={}", file.display()))
+        .args(["--nofork", "--print-address=1"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -97,7 +122,7 @@ fn private_bus() -> Bus {
         .expect("start dbus-daemon");
     let mut address = String::new();
     std::io::BufReader::new(daemon.stdout.take().unwrap()).read_line(&mut address).unwrap();
-    Bus { daemon, address: address.trim().to_string() }
+    Bus { daemon, address: address.trim().to_string(), _config: config }
 }
 
 fn bar_layers(sig: &str) -> Vec<(i64, i64, i64, i64)> {

@@ -86,7 +86,30 @@ PanelWindow {
             radius: 8
         }
 
+        // Fixed limits for the two titles, so neither runs into the other.
+        // The window's title stays centered, and may take the room up to
+        // the left group, and on the right half the room up to the modules
+        // that stay; what is playing gets the other half. They come from the
+        // layout, never from the text shown, so a new title or song cannot
+        // shift either limit. With nothing playing, the window's title may
+        // use the right side's whole room.
+        readonly property real titleGap: 16
+        readonly property real fixedRight: {
+            let w = 0;
+            for (const c of rightRow.children)
+                if (c !== mediaMod && c.visible) w += c.implicitWidth;
+            return w + (Config.brutal ? Theme.inkWidth : 0);
+        }
+        readonly property real leftRoom: box.width / 2 - leftRow.implicitWidth
+            - (Config.brutal ? Theme.inkWidth : 0) - box.titleGap
+        readonly property real rightRoom: box.width / 2 - box.fixedRight - box.titleGap
+        readonly property bool playing: mediaMod.shown && mediaMod.info !== ""
+        readonly property real titleHalf: Math.max(0, Math.min(400, box.leftRoom,
+            box.playing ? box.rightRoom / 2 : box.rightRoom))
+        readonly property real mediaRoom: box.rightRoom - box.titleHalf - box.titleGap
+
         RowLayout {
+            id: leftRow
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
             // Inside neubrutalism's outline.
             anchors.margins: Config.brutal ? Theme.inkWidth : 0
@@ -100,6 +123,7 @@ PanelWindow {
             anchors.centerIn: parent
             height: parent.height
             shown: Config.has("window")
+            maxTextWidth: Math.max(1, Math.floor(box.titleHalf * 2))
         }
 
         // Anchored on the right, so a module changing width moves only the
@@ -107,10 +131,16 @@ PanelWindow {
         // tray icons) are therefore at the far left; the rest keep their
         // place and reserve the width of their widest text.
         RowLayout {
+            id: rightRow
             anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
             anchors.margins: Config.brutal ? Theme.inkWidth : 0
             spacing: 0
-            MediaModule { shown: Config.has("media") }
+            MediaModule {
+                id: mediaMod
+                shown: Config.has("media")
+                maxTextWidth: Math.max(1, Math.floor(Math.min(450,
+                    box.mediaRoom - padLeft - padRight - edgeRightSpace)))
+            }
             TrayModule { bar: bar; shown: Config.has("tray") }
             VolumeModule { shown: Config.has("volume") }
             BrightnessModule { shown: Config.has("brightness") }

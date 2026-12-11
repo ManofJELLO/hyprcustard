@@ -31,6 +31,7 @@ Module {
     text: (Config.glyphs ? (player?.isPlaying ? "  " : "  ")
                          : (player?.isPlaying ? "⏸  " : "▶  ")) + info + "  "
     tooltip: (player?.identity ?? "") + (player?.identity ? ": " : "") + info
+    // At most 450; Bar.qml lowers it to the room the window's title leaves.
     maxTextWidth: 450
     padLeft: 11
     padRight: 16.5
