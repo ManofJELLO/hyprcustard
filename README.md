@@ -14,6 +14,9 @@ What you can do with it:
   desktop as you drag.
 * **Hyprland's behavior**: layouts, focus, moving and snapping windows, groups, swallowing,
   workspaces, the cursor and touch gestures.
+* **Input**: keyboard layouts and key repeat, mouse speed and acceleration, and touchpad,
+  touchscreen and drawing tablet settings when you have one. A change that could lock you out
+  goes back by itself unless you keep it.
 * **Look rules**: change the look for some windows, layers or workspaces only, such as a
   see-through terminal, blur behind the bar, or no gaps when a workspace has one window.
 * **Animations**: every Hyprland animation, its speed, style and curve, with a curve editor and
@@ -231,6 +234,8 @@ show at once, and only what you change is written, into the same look block.
 
 * **Layout and focus**: dwindle, master or scrolling, each with its own settings below while it
   is the one in use; which windows may take focus; what happens under a fullscreen window.
+* **Mouse focus**: whether focus follows the pointer, how far it has to move first, and where
+  focus goes when a window closes.
 * **Moving and resizing**, and **snapping** floating windows to each other and the screen's edges.
 * **Window groups**: how windows join and leave groups, and what the tab bar does with a scroll
   or a middle click.
@@ -238,6 +243,21 @@ show at once, and only what you change is written, into the same look block.
 * **Keys and workspaces**, the **cursor** (when it warps, when it hides) and **touch gestures**.
 
 Behavior settings are not part of a theme, so switching themes never changes your layout.
+
+## Input
+
+Keyboards, mice, touchpads, touchscreens and drawing tablets, again written into the look block.
+
+* **Keyboard layouts**: pick layouts and variants from the ones your system has, the key that
+  switches between them, what Caps Lock does, and a Compose key. Key repeat and Num Lock too.
+* **Mouse**: speed, acceleration, left-handed buttons, scrolling, and rotation for a trackball.
+* **Touchpad**, **touchscreen** and **drawing tablet**: shown only while one is connected.
+* **Cursor problems**: the switches that fix an invisible or flickering cursor, mostly on NVIDIA.
+
+A change that could leave you unable to undo it (a layout you cannot type in, swapped mouse
+buttons, a cursor you cannot see) asks **Keep these settings?** and puts itself back after 15
+seconds if you do not answer. A separate process does the same a few seconds later, so the
+change still goes back if hyprcustard has hung or closed.
 
 ## Look rules
 

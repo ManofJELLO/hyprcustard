@@ -87,6 +87,9 @@ QtObject {
     // hyprbars: its buttons, whether it is built and loaded, and its preview.
     readonly property var titlebars: state.titlebars || ({ hand: [], actions: [], buttons: null })
     readonly property bool barsLoaded: titlebars.loaded === true
+    readonly property var input: state.input || ({ keyboard: null, devices: ({}) })
+    // A change waiting for "Keep these settings?", or null.
+    readonly property var guard: state.guard || null
 
     // Live-only: puts a value on the desktop mid-drag without storing it.
     function lookTry(key, value) {

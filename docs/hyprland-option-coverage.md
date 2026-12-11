@@ -111,6 +111,11 @@ Save from taking), the deprecated `misc.layers_hog_keyboard_focus` (the
 
 ## P4 — input and hardware
 
+*Done 2026-12-10: the Input page, a Mouse focus card on the Behavior page, and the VRR cursor
+switches beside adaptive sync. Changes that could lock someone out ask to be kept. Left out:
+`kb_model`, `kb_rules`, `kb_file`, custom acceleration points, `input.virtualkeyboard` and
+`input-capture`. Per-device settings (`hl.device`) are not done.*
+
 1. **input** (31): keyboard layout, repeat, mouse acceleration and so on.
 2. **input.touchpad** (12).
 3. **input.tablet** (10), **input.tablettool** (4), **input.touchdevice** (3)

@@ -26,6 +26,7 @@ pub mod bar;
 pub mod bar_keys;
 pub mod block;
 pub mod colors;
+pub mod devices;
 pub mod emit;
 pub mod error;
 pub mod fonts;
@@ -51,6 +52,7 @@ pub mod theme;
 pub mod titlebars;
 pub mod toolkit_themes;
 pub mod walls;
+pub mod xkb;
 
 // Holds the styles' numbers the same in the window, the bar and Qt; written
 // by `make style-spec`.

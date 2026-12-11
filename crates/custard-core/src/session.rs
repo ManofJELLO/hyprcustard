@@ -30,7 +30,9 @@ use crate::{block, colors, emit, hyprctl, hyprpm, import, paths, shader, theme, 
 
 mod bar_page;
 mod fsc_page;
+mod guard;
 mod icons_page;
+mod input_page;
 mod titlebars_page;
 mod toolkits_page;
 mod walls_page;
@@ -54,6 +56,8 @@ pub struct Live {
     pub look: BTreeMap<String, LookValue>,
     /// The animation leaves and curves the compositor is running with.
     pub motion: motion::LiveMotion,
+    /// The kinds of input device connected, for the Input page's cards.
+    pub devices: crate::devices::Present,
     /// Whether custard-watch is running.
     pub watch_running: bool,
     /// What custard-watch last reported.
@@ -194,6 +198,10 @@ pub struct Session {
     /// Whether the config runs `hyprpm reload` at all, so a plugin enabled
     /// in hyprpm loads at login.
     hyprpm_at_login: bool,
+    /// A change waiting for "Keep these settings?"; see `guard`.
+    guard: Option<guard::Guard>,
+    /// The last guard's id, so each new one counts on from it.
+    guard_ids: u64,
     /// The rule calls the user wrote themselves, read from the file.
     hand_rules: Vec<HandRule>,
     /// Hand-written rules moved into the look block: their text, and the id
@@ -328,6 +336,8 @@ impl Session {
             config_values,
             config_buttons,
             hyprpm_at_login,
+            guard: None,
+            guard_ids: 0,
             hand_rules,
             moves: Vec::new(),
             presets: Vec::new(),
@@ -838,6 +848,8 @@ impl Session {
         let look_changed = self.look != self.saved_look;
         let backup = paths::backup(&path, self.settings.backups_to_keep)?;
         paths::write_atomic(&path, &updated)?;
+        // Saving is keeping: whoever pressed Save could reach it.
+        self.guard_keep();
         self.saved = self.config.clone();
         self.saved_look = self.look.clone();
         self.config_curves = motion::curves_in_config(&updated);
@@ -1017,7 +1029,7 @@ impl Session {
         let shader_dir = paths::expand(&self.config.shader_dir);
         let referenced = self.config.referenced_shaders();
 
-        json!({
+        let mut state = json!({
             "dirty": self.dirty(),
             "configPath": config_path.to_string_lossy(),
             "configPathDisplay": paths::contract(&config_path),
@@ -1076,6 +1088,7 @@ impl Session {
                 &self.live.look,
                 self.live.running,
                 &self.config_values,
+                &self.live.devices,
             ),
             "presets": self.presets_view(),
             "lookRules": self.rules_view(),
@@ -1104,7 +1117,11 @@ impl Session {
             "uniformCatalog": uniform_catalog(),
             "problems": self.messages(),
             "appVersion": env!("CARGO_PKG_VERSION"),
-        })
+        });
+        // Past what one `json!` can nest.
+        state["guard"] = self.guard_view();
+        state["input"] = self.input_view();
+        state
     }
 
     /// One shader as the UI sees it: what its file says, with any staged edits
@@ -1191,7 +1208,21 @@ impl Session {
     /// Returns a message for the status bar, or `None` when the change speaks
     /// for itself.
     pub fn command(&mut self, name: &str, payload: &Value) -> Result<Option<String>> {
-        let result = self.run_command(name, payload);
+        let result = match name {
+            "look.guardKeep" => {
+                self.guard_keep();
+                Ok(None)
+            }
+            "look.guardRevert" => self.guard_revert(payload.get("id").and_then(Value::as_u64)),
+            _ => {
+                // Anything may change a guarded option on the desktop: a
+                // setting, a reset, a theme, a resync.
+                let before = self.guard_snapshot();
+                let result = self.run_command(name, payload);
+                self.guard_after(before);
+                result
+            }
+        };
         // Whatever it did may have changed what the desktop pages show.
         self.refresh_desk();
         result
@@ -1529,6 +1560,12 @@ impl Session {
                 let key = payload.get("key").and_then(Value::as_str).unwrap_or_default();
                 let opt = look::require(key)?;
                 let value = look::parse(opt, payload.get("value").unwrap_or(&Value::Null))?;
+                // "Default" on a choice such as the acceleration profile:
+                // Hyprland takes no empty name, so it is left unset instead,
+                // to the user's own config or the device's default.
+                if opt.kind == look::Kind::Choice && value == LookValue::Text(String::new()) {
+                    return self.run_command("look.reset", &json!({ "key": key }));
+                }
                 // Apply before storing, so a value Hyprland refuses is never
                 // saved into the block.
                 if self.look_is_live() {
@@ -1760,6 +1797,7 @@ impl Session {
             c if c.starts_with("toolkits.") => self.toolkits_command(c, payload),
             c if c.starts_with("bar.") => self.bar_command(c, payload),
             c if c.starts_with("bars.") => self.titlebars_command(c, payload),
+            c if c.starts_with("input.") => self.input_command(c, payload),
 
             other => Err(Error::other(format!("unknown command `{other}`"))),
         }
@@ -3103,6 +3141,7 @@ pub fn probe_live() -> Live {
         },
         look: if running { look::read_live().unwrap_or_default() } else { BTreeMap::new() },
         motion: if running { motion::read_live().unwrap_or_default() } else { Default::default() },
+        devices: crate::devices::detect(),
         watch_running: !colors::follow::running_pids().is_empty(),
         watch_status: colors::follow::read_status(),
     }
@@ -3350,6 +3389,8 @@ mod tests {
             config_values: Vec::new(),
             config_buttons: Vec::new(),
             hyprpm_at_login: false,
+            guard: None,
+            guard_ids: 0,
             hand_rules: Vec::new(),
             moves: Vec::new(),
             presets: preset::builtin()
@@ -3768,6 +3809,97 @@ mod tests {
         s.config_values = read_config_values(&cfg_path);
         s.config_buttons = read_config_buttons(&cfg_path);
         (dir, cfg_path, s)
+    }
+
+    #[test]
+    fn the_keyboard_card_sets_its_three_settings_together() {
+        let (_dir, cfg, mut s) = rule_session(
+            "hl.config({ input = { kb_layout = \"us\", kb_options = \"caps:escape\" } })\n",
+        );
+        let k = &s.state()["input"]["keyboard"];
+        assert_eq!(k["layouts"], json!([{ "layout": "us", "variant": "" }]));
+        assert_eq!(k["caps"], "caps:escape");
+        assert_eq!(s.state()["input"]["keyboardSetHere"], false);
+
+        // A second layout with a key to switch: the layout changes, the
+        // options do too; nothing else is taken.
+        s.command(
+            "input.setKeyboard",
+            &json!({ "layouts": [{ "layout": "us" }, { "layout": "de", "variant": "nodeadkeys" }],
+                     "switch": "grp:alt_shift_toggle", "caps": "caps:escape" }),
+        )
+        .unwrap();
+        assert_eq!(s.look.values["input.kb_layout"], LookValue::Text("us,de".into()));
+        assert_eq!(s.look.values["input.kb_variant"], LookValue::Text(",nodeadkeys".into()));
+        assert_eq!(
+            s.look.values["input.kb_options"],
+            LookValue::Text("grp:alt_shift_toggle,caps:escape".into())
+        );
+        s.save().unwrap();
+        let text = std::fs::read_to_string(&cfg).unwrap();
+        assert!(text.contains("kb_layout = \"us,de\""), "{text}");
+
+        // A layout the system does not have is refused, if it has a list.
+        if !crate::xkb::catalog().layouts.is_empty() {
+            assert!(s
+                .command("input.setKeyboard", &json!({ "layouts": [{ "layout": "zz" }] }))
+                .is_err());
+        }
+        assert!(s.command("input.setKeyboard", &json!({ "layouts": [] })).is_err());
+        s.command("input.resetKeyboard", &json!({})).unwrap();
+        assert!(!s.look.values.contains_key("input.kb_layout"));
+    }
+
+    #[test]
+    fn a_change_that_could_lock_someone_out_waits_to_be_kept() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        let lh = "input.left_handed";
+        s.live.look.insert(lh.into(), LookValue::Bool(false));
+        s.live.look.insert("input.repeat_rate".into(), LookValue::Int(25));
+        s.live.look.insert("general.border_size".into(), LookValue::Int(2));
+
+        // What a live `look.set` does, done by hand: no Hyprland in a test.
+        let change = |s: &mut Session, key: &str, v: LookValue| {
+            let before = s.guard_snapshot();
+            s.live.look.insert(key.into(), v.clone());
+            s.look.values.insert(key.into(), v);
+            s.guard_after(before);
+        };
+        // Not a guarded option: nothing to keep.
+        change(&mut s, "general.border_size", LookValue::Int(5));
+        assert!(s.state()["guard"].is_null());
+
+        change(&mut s, lh, LookValue::Bool(true));
+        let g = s.state()["guard"].clone();
+        assert_eq!(g["labels"], json!(["left-handed"]));
+        assert_eq!(g["seconds"], guard::SECONDS);
+        // A second change restarts the count and goes back to the first value.
+        change(&mut s, "input.repeat_rate", LookValue::Int(90));
+        let g2 = s.state()["guard"].clone();
+        assert_ne!(g2["id"], g["id"]);
+        assert_eq!(g2["labels"].as_array().unwrap().len(), 2);
+
+        // A countdown that is no longer the latest does nothing.
+        s.command("look.guardRevert", &json!({ "id": g["id"] })).unwrap();
+        assert!(!s.state()["guard"].is_null());
+        // The latest puts both back in the block.
+        let msg = s.command("look.guardRevert", &json!({ "id": g2["id"] })).unwrap().unwrap();
+        assert!(msg.starts_with("Put back"), "{msg}");
+        assert!(s.state()["guard"].is_null());
+        assert!(!s.look.values.contains_key(lh));
+        assert!(!s.look.values.contains_key("input.repeat_rate"));
+        assert_eq!(s.look.values["general.border_size"], LookValue::Int(5));
+
+        // Kept, it stays; changed back by hand, there is nothing to keep.
+        s.live.look.insert(lh.into(), LookValue::Bool(false));
+        change(&mut s, lh, LookValue::Bool(true));
+        s.command("look.guardKeep", &json!({})).unwrap();
+        assert!(s.state()["guard"].is_null());
+        assert_eq!(s.look.values[lh], LookValue::Bool(true));
+        change(&mut s, lh, LookValue::Bool(false));
+        assert!(!s.state()["guard"].is_null());
+        change(&mut s, lh, LookValue::Bool(true));
+        assert!(s.state()["guard"].is_null());
     }
 
     #[test]

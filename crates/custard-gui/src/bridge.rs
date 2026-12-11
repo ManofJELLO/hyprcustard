@@ -489,6 +489,9 @@ impl qobject::Backend {
                 session.import_preview().map(|v| v.to_string()).map_err(|e| e.to_string())
             }
             "wallpaperLibrary" => Ok(session.wall_library().to_string()),
+            // The system's keyboard layouts: large and fixed, so asked for
+            // once by the Input page rather than sent with every state.
+            "xkb" => Ok(json!(custard_core::xkb::catalog()).to_string()),
             "shaderSource" => payload
                 .get("path")
                 .and_then(Value::as_str)

@@ -1,0 +1,331 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import dev.hyprcustard.gui
+
+// Keyboards, mice, touchpads, touchscreens and tablets.
+//
+// The settings are look options, shown and saved the way the Look page's
+// are. Above them, the keyboard's layouts, which are a list rather than
+// three comma strings. A touchpad's, touchscreen's or tablet's settings show
+// only while one is connected.
+//
+// A change that could leave someone unable to undo it — swapped buttons, a
+// layout they cannot type in — asks to be kept, and goes back by itself if
+// no one answers: see Main.qml's "Keep these settings?".
+LookPage {
+    id: inputPage
+
+    section: "input"
+
+    readonly property var inputState: App.input
+    readonly property var kb: inputPage.inputState.keyboard
+                              || ({ layouts: [{ layout: "us", variant: "" }], switch: "", caps: "", compose: "", other: [] })
+    readonly property var devices: inputPage.inputState.devices || ({})
+
+    // The system's layouts and options, asked for once: they never change
+    // while the app runs, and are too large to send with every state.
+    property var xkb: ({ layouts: [], variants: ({}), switch: [], caps: [], compose: [] })
+    Component.onCompleted: {
+        var x = App.queryJson("xkb", {})
+        if (x && x.layouts)
+            inputPage.xkb = x
+    }
+    readonly property bool haveList: inputPage.xkb.layouts.length > 0
+
+    function setKeyboard(changes) {
+        var k = JSON.parse(JSON.stringify(inputPage.kb))
+        for (var c in changes)
+            k[c] = changes[c]
+        App.run("input.setKeyboard", k)
+    }
+
+    function setLayout(index, changes) {
+        var ls = JSON.parse(JSON.stringify(inputPage.kb.layouts))
+        for (var c in changes)
+            ls[index][c] = changes[c]
+        inputPage.setKeyboard({ layouts: ls })
+    }
+
+    function moveLayout(index, delta) {
+        var ls = JSON.parse(JSON.stringify(inputPage.kb.layouts))
+        var to = index + delta
+        if (to < 0 || to >= ls.length)
+            return
+        var item = ls.splice(index, 1)[0]
+        ls.splice(to, 0, item)
+        inputPage.setKeyboard({ layouts: ls })
+    }
+
+    function removeLayout(index) {
+        var ls = JSON.parse(JSON.stringify(inputPage.kb.layouts))
+        ls.splice(index, 1)
+        inputPage.setKeyboard({ layouts: ls })
+    }
+
+    // A layout not in use yet, to add: US English when free.
+    function nextLayout() {
+        var used = inputPage.kb.layouts.map(l => l.layout)
+        if (used.indexOf("us") < 0)
+            return "us"
+        var free = inputPage.xkb.layouts.filter(e => used.indexOf(e.code) < 0)
+        return free.length > 0 ? free[0].code : "us"
+    }
+
+    function variantsOf(layout) {
+        return (inputPage.xkb.variants || ({}))[layout] || []
+    }
+
+    // "" is the first entry of each option list: none.
+    function optionIndex(list, code) {
+        var i = list.findIndex(e => e.code === code)
+        return i >= 0 ? i + 1 : 0
+    }
+
+    topExtras: Component {
+        ColumnLayout {
+            spacing: Theme.pad
+
+            // --- keyboard layouts ------------------------------------------
+            Card {
+                Layout.fillWidth: true
+                title: "Keyboard layouts"
+                subtitle: inputPage.kb.layouts.length > 1
+                          ? "The first is the one you start with."
+                          : "Add another to switch between them."
+
+                Repeater {
+                    model: inputPage.kb.layouts.length
+
+                    RowLayout {
+                        id: layoutRow
+                        required property int index
+                        readonly property var layout: inputPage.kb.layouts[layoutRow.index] || ({ layout: "", variant: "" })
+                        readonly property var variants: inputPage.variantsOf(layoutRow.layout.layout)
+                        width: parent ? parent.width : 0
+                        spacing: Theme.gap
+
+                        Dropdown {
+                            id: layoutPick
+                            visible: inputPage.haveList
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 3
+                            model: inputPage.xkb.layouts.map(e => e.name)
+                            currentIndex: inputPage.xkb.layouts.findIndex(e => e.code === layoutRow.layout.layout)
+                            onActivated: function (i) {
+                                layoutPick.currentIndex = Qt.binding(function () {
+                                    return inputPage.xkb.layouts.findIndex(e => e.code === layoutRow.layout.layout)
+                                })
+                                var code = inputPage.xkb.layouts[i].code
+                                if (code !== layoutRow.layout.layout)
+                                    inputPage.setLayout(layoutRow.index, { layout: code, variant: "" })
+                            }
+                        }
+                        Dropdown {
+                            id: variantPick
+                            visible: inputPage.haveList
+                            enabled: layoutRow.variants.length > 0
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 3
+                            model: ["Standard"].concat(layoutRow.variants.map(e => e.name))
+                            currentIndex: inputPage.optionIndex(layoutRow.variants, layoutRow.layout.variant)
+                            onActivated: function (i) {
+                                variantPick.currentIndex = Qt.binding(function () {
+                                    return inputPage.optionIndex(layoutRow.variants, layoutRow.layout.variant)
+                                })
+                                var code = i === 0 ? "" : layoutRow.variants[i - 1].code
+                                if (code !== layoutRow.layout.variant)
+                                    inputPage.setLayout(layoutRow.index, { variant: code })
+                            }
+                        }
+                        // No list on this system: the codes themselves.
+                        LineEdit {
+                            visible: !inputPage.haveList
+                            Layout.fillWidth: true
+                            mono: true
+                            placeholderText: "layout, such as us"
+                            text: layoutRow.layout.layout
+                            onCommit: function (value) {
+                                if (value.trim() !== layoutRow.layout.layout)
+                                    inputPage.setLayout(layoutRow.index, { layout: value.trim() })
+                            }
+                        }
+                        LineEdit {
+                            visible: !inputPage.haveList
+                            Layout.fillWidth: true
+                            mono: true
+                            placeholderText: "variant, or empty"
+                            text: layoutRow.layout.variant
+                            onCommit: function (value) {
+                                if (value.trim() !== layoutRow.layout.variant)
+                                    inputPage.setLayout(layoutRow.index, { variant: value.trim() })
+                            }
+                        }
+                        PillButton {
+                            compact: true
+                            text: "↑"
+                            enabled: layoutRow.index > 0
+                            tooltip: "Move up: the first is the one you start with"
+                            onClicked: inputPage.moveLayout(layoutRow.index, -1)
+                        }
+                        PillButton {
+                            compact: true
+                            text: "↓"
+                            enabled: layoutRow.index < inputPage.kb.layouts.length - 1
+                            tooltip: "Move down"
+                            onClicked: inputPage.moveLayout(layoutRow.index, 1)
+                        }
+                        PillButton {
+                            compact: true
+                            text: "×"
+                            enabled: inputPage.kb.layouts.length > 1
+                            tooltip: "Remove this layout"
+                            onClicked: inputPage.removeLayout(layoutRow.index)
+                        }
+                    }
+                }
+
+                ButtonRow {
+                    spacing: Theme.gap
+                    PillButton {
+                        text: "Add a layout"
+                        onClicked: {
+                            var ls = JSON.parse(JSON.stringify(inputPage.kb.layouts))
+                            ls.push({ layout: inputPage.nextLayout(), variant: "" })
+                            inputPage.setKeyboard({ layouts: ls })
+                        }
+                    }
+                    PillButton {
+                        visible: inputPage.inputState.keyboardSetHere === true
+                        text: "Reset"
+                        tooltip: "Stop setting the layouts here. Once you save, your own config's "
+                                 + "layouts apply again, or US English if it sets none."
+                        onClicked: App.run("input.resetKeyboard", {})
+                    }
+                }
+
+                GridLayout {
+                    width: parent.width
+                    columns: 2
+                    columnSpacing: Theme.pad
+                    rowSpacing: Theme.gap
+                    visible: inputPage.haveList
+
+                    Text {
+                        visible: inputPage.kb.layouts.length > 1
+                        text: "Switch layouts with"
+                        color: Theme.fgDim
+                        font.pixelSize: Theme.fontSize
+                    }
+                    Dropdown {
+                        id: switchPick
+                        visible: inputPage.kb.layouts.length > 1
+                        Layout.fillWidth: true
+                        model: ["Nothing"].concat(inputPage.xkb.switch.map(e => e.name))
+                        currentIndex: inputPage.optionIndex(inputPage.xkb.switch, inputPage.kb.switch)
+                        onActivated: function (i) {
+                            switchPick.currentIndex = Qt.binding(function () {
+                                return inputPage.optionIndex(inputPage.xkb.switch, inputPage.kb.switch)
+                            })
+                            var code = i === 0 ? "" : inputPage.xkb.switch[i - 1].code
+                            if (code !== inputPage.kb.switch)
+                                inputPage.setKeyboard({ switch: code })
+                        }
+                    }
+
+                    Text {
+                        text: "Caps Lock"
+                        color: Theme.fgDim
+                        font.pixelSize: Theme.fontSize
+                    }
+                    Dropdown {
+                        id: capsPick
+                        Layout.fillWidth: true
+                        model: ["Caps Lock, as usual"].concat(inputPage.xkb.caps.map(e => e.name))
+                        currentIndex: inputPage.optionIndex(inputPage.xkb.caps, inputPage.kb.caps)
+                        onActivated: function (i) {
+                            capsPick.currentIndex = Qt.binding(function () {
+                                return inputPage.optionIndex(inputPage.xkb.caps, inputPage.kb.caps)
+                            })
+                            var code = i === 0 ? "" : inputPage.xkb.caps[i - 1].code
+                            if (code !== inputPage.kb.caps)
+                                inputPage.setKeyboard({ caps: code })
+                        }
+                    }
+
+                    Text {
+                        text: "Compose key"
+                        color: Theme.fgDim
+                        font.pixelSize: Theme.fontSize
+                    }
+                    Dropdown {
+                        id: composePick
+                        Layout.fillWidth: true
+                        model: ["None"].concat(inputPage.xkb.compose.map(e => e.name))
+                        currentIndex: inputPage.optionIndex(inputPage.xkb.compose, inputPage.kb.compose)
+                        onActivated: function (i) {
+                            composePick.currentIndex = Qt.binding(function () {
+                                return inputPage.optionIndex(inputPage.xkb.compose, inputPage.kb.compose)
+                            })
+                            var code = i === 0 ? "" : inputPage.xkb.compose[i - 1].code
+                            if (code !== inputPage.kb.compose)
+                                inputPage.setKeyboard({ compose: code })
+                        }
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    visible: inputPage.haveList && inputPage.kb.layouts.length > 1 && inputPage.kb.switch === ""
+                    wrapMode: Text.WordWrap
+                    color: Theme.warn
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: "Nothing switches between the layouts yet: pick a key above, or bind one "
+                          + "on the Keybinds page."
+                }
+                Text {
+                    width: parent.width
+                    visible: (inputPage.kb.other || []).length > 0
+                    wrapMode: Text.WordWrap
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: "Also kept as they are: " + (inputPage.kb.other || []).join(", ") + "."
+                }
+                Text {
+                    width: parent.width
+                    visible: !inputPage.haveList
+                    wrapMode: Text.WordWrap
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: "This system has no list of keyboard layouts (xkeyboard-config), so "
+                          + "they are typed as codes: us, de, fr. An unknown one leaves the "
+                          + "keyboard as it was."
+                }
+
+                LineEdit {
+                    width: parent.width
+                    placeholderText: "Type here to try the layout and the key repeat"
+                }
+            }
+
+            // --- devices not connected -------------------------------------
+            Text {
+                Layout.fillWidth: true
+                readonly property var missing: [
+                    inputPage.devices.touchpad ? "" : "touchpad",
+                    inputPage.devices.touch ? "" : "touchscreen",
+                    inputPage.devices.tablet ? "" : "drawing tablet"
+                ].filter(n => n !== "")
+                visible: missing.length > 0
+                wrapMode: Text.WordWrap
+                color: Theme.muted
+                font.pixelSize: Theme.fontSizeSmall
+                text: "No " + (missing.length > 1
+                               ? missing.slice(0, -1).join(", ") + " or " + missing[missing.length - 1]
+                               : missing[0])
+                      + " is connected, so " + (missing.length > 1 ? "their" : "its")
+                      + " settings are not shown. They appear when one is."
+            }
+        }
+    }
+}

@@ -19,6 +19,7 @@ Item {
     property string section: "look"
     readonly property bool behavior: page.section === "behavior"
     readonly property bool titlebars: page.section === "titlebars"
+    readonly property bool input: page.section === "input"
 
     // Cards a page adds under the first one, and a pane that stays in view
     // beside the settings (below them when the window is narrow) instead of
@@ -129,6 +130,18 @@ Item {
 
     // The settings set on this page, of the block's.
     readonly property int setHere: (page.look.options || []).filter(o => o.overridden && page.inSection(o)).length
+    // And on the Look and Behavior pages together, which clear together.
+    readonly property int setOnLookPages: {
+        var pageOf = ({})
+        var gs = page.look.groups || []
+        for (var g = 0; g < gs.length; ++g)
+            pageOf[gs[g].id] = gs[g].page || "look"
+        var opts = page.look.options || []
+        // A value for a key this version does not offer clears with them too.
+        var unknown = (page.look.count || 0) - opts.filter(o => o.overridden).length
+        return unknown + opts.filter(o => o.overridden
+                                     && (pageOf[o.group] === "look" || pageOf[o.group] === "behavior")).length
+    }
 
     // --- changing things ---------------------------------------------------
 
@@ -165,7 +178,9 @@ Item {
                                              "scrolling.follow_min_visible"]
 
     function tryLive(key, value) {
-        if (!page.live || page.notWhileDragging.indexOf(key) >= 0)
+        // One that could lock someone out, such as the mouse's speed, goes
+        // on the desktop only once let go, where it asks to be kept.
+        if (!page.live || page.notWhileDragging.indexOf(key) >= 0 || (page.byKey[key] || {}).guarded === true)
             return
         page.pending = { key: key, value: value }
         if (!tryTimer.running)
@@ -290,15 +305,24 @@ Item {
 
                 Card {
                     Layout.fillWidth: true
-                    title: page.titlebars ? "Title bars" : (page.behavior ? "Behavior" : "Look")
+                    title: page.titlebars ? "Title bars"
+                           : page.input ? "Input"
+                           : (page.behavior ? "Behavior" : "Look")
                     subtitle: page.titlebars
                               ? "A bar across the top of each window, with its title and buttons, "
                                 + "drawn by the hyprbars plugin. Only what you change is written, into "
                                 + "the look block at the end of hyprland.lua, behind a check that the "
                                 + "plugin is loaded, so your config stays quiet without it."
+                              : page.input
+                              ? "Keyboards, mice, touchpads, touchscreens and tablets. A change that "
+                                + "could leave you unable to undo it, such as swapped buttons or a "
+                                + "layout you cannot type in, asks to be kept, and goes back by itself "
+                                + "if you cannot answer. Only what you change is written, into the same "
+                                + "block at the end of hyprland.lua."
                               : page.behavior
                               ? "How Hyprland lays out, focuses and moves windows, and answers keys, "
-                                + "the cursor and gestures. As on the Look page, only what you change is "
+                                + "the cursor and gestures; keyboards and mice are on the Input page. "
+                                + "As on the Look page, only what you change is "
                                 + "written, into the same block at the end of hyprland.lua."
                               : "What Hyprland draws around your windows. Only what you change "
                                 + "here is written, into its own block at the end of hyprland.lua; "
@@ -369,10 +393,17 @@ Item {
                         PillButton {
                             text: "Clear all"
                             danger: true
-                            enabled: page.titlebars ? page.setHere > 0 : (page.look.count || 0) > 0
+                            enabled: page.titlebars || page.input ? page.setHere > 0 : page.setOnLookPages > 0
                             tooltip: "Stop setting anything here. Once saved, the look block "
                                      + "is taken out of hyprland.lua."
-                            onClicked: page.titlebars
+                            onClicked: page.input
+                                ? App.confirm(
+                                    "Clear every input setting?",
+                                    "This page's settings, the keyboard layouts included. Your own "
+                                    + "config's values take over again once you save.",
+                                    "Clear", true,
+                                    function () { App.run("look.resetAll", { pages: ["input"] }) })
+                                : page.titlebars
                                 ? App.confirm(
                                     "Clear every title bar setting?",
                                     "The bar's settings on this page; the buttons stay. Your own "

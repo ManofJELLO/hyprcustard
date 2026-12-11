@@ -108,6 +108,20 @@ pub enum Group {
     Gestures,
     /// Behavior: screens and apps.
     Screens,
+    /// Behavior: how the mouse moves the focus.
+    MouseFocus,
+    /// Input: the keyboard. Its layouts are on the page's own card.
+    Keyboard,
+    /// Input: mice, and pointers in general.
+    Mouse,
+    /// Input: touchpads, shown while one is connected.
+    Touchpad,
+    /// Input: touchscreens, shown while one is connected.
+    Touchscreen,
+    /// Input: drawing tablets, shown while one is connected.
+    Tablet,
+    /// Input: how the cursor is drawn, for when it misbehaves.
+    CursorDrawing,
     /// Title bars (hyprbars): the bar itself.
     Bars,
     /// Title bars: the window's title on the bar.
@@ -118,7 +132,7 @@ pub enum Group {
 
 impl Group {
     /// Every group, in page order.
-    pub const ALL: [Group; 25] = [
+    pub const ALL: [Group; 32] = [
         Group::Borders,
         Group::Windows,
         Group::Shadow,
@@ -130,6 +144,7 @@ impl Group {
         Group::Desktop,
         Group::Motion,
         Group::Focus,
+        Group::MouseFocus,
         Group::Dwindle,
         Group::Master,
         Group::Scrolling,
@@ -141,6 +156,12 @@ impl Group {
         Group::Warps,
         Group::Gestures,
         Group::Screens,
+        Group::Keyboard,
+        Group::Mouse,
+        Group::Touchpad,
+        Group::Touchscreen,
+        Group::Tablet,
+        Group::CursorDrawing,
         Group::Bars,
         Group::BarTitle,
         Group::BarButtons,
@@ -171,6 +192,13 @@ impl Group {
             Group::Warps => "Cursor",
             Group::Gestures => "Touch gestures",
             Group::Screens => "Screens and apps",
+            Group::MouseFocus => "Mouse focus",
+            Group::Keyboard => "Keyboard",
+            Group::Mouse => "Mouse",
+            Group::Touchpad => "Touchpad",
+            Group::Touchscreen => "Touchscreen",
+            Group::Tablet => "Drawing tablet",
+            Group::CursorDrawing => "Cursor problems",
             Group::Bars => "The bar",
             Group::BarTitle => "Title",
             Group::BarButtons => "Button placement",
@@ -178,10 +206,17 @@ impl Group {
     }
 
     /// The page it is on: `look`, what Hyprland draws, `behavior`, how
-    /// windows and input act, or `titlebars`, the hyprbars plugin's.
+    /// windows act, `input`, keyboards, mice and the rest, or `titlebars`,
+    /// the hyprbars plugin's.
     pub fn page(self) -> &'static str {
         match self {
             Group::Bars | Group::BarTitle | Group::BarButtons => "titlebars",
+            Group::Keyboard
+            | Group::Mouse
+            | Group::Touchpad
+            | Group::Touchscreen
+            | Group::Tablet
+            | Group::CursorDrawing => "input",
             Group::Focus
             | Group::Dwindle
             | Group::Master
@@ -193,8 +228,23 @@ impl Group {
             | Group::Keys
             | Group::Warps
             | Group::Gestures
-            | Group::Screens => "behavior",
+            | Group::Screens
+            | Group::MouseFocus => "behavior",
             _ => "look",
+        }
+    }
+}
+
+impl Group {
+    /// The kind of device its settings are for, when they mean nothing
+    /// without one: the page shows it only while one is connected. The
+    /// names are [`crate::devices::Present`]'s.
+    pub fn device(self) -> Option<&'static str> {
+        match self {
+            Group::Touchpad => Some("touchpad"),
+            Group::Touchscreen => Some("touch"),
+            Group::Tablet => Some("tablet"),
+            _ => None,
         }
     }
 }
@@ -293,6 +343,22 @@ pub const BLUR_VARIANTS: &[&str] = &[
 
 /// The variants whose shaders read the `glass` settings.
 const GLASS: &[&str] = &["frost", "drops", "prism", "heat_shimmer", "aurora"];
+
+/// `o`, shown only while `key` is one of `values`.
+const fn when(mut o: Opt, key: &'static str, values: &'static [&'static str]) -> Opt {
+    o.shown_when = (key, values);
+    o
+}
+
+/// What `shown_when` holds for an option the page edits on a card of its
+/// own rather than as a row: the keyboard's layouts.
+pub const OWN_CARD: &str = "-";
+
+/// `o`, set on its page's own card, not drawn as a row.
+const fn on_own_card(mut o: Opt) -> Opt {
+    o.shown_when = (OWN_CARD, &[]);
+    o
+}
 
 /// `o`, taking `key`'s value while it is not set itself.
 const fn following(mut o: Opt, key: &'static str) -> Opt {
@@ -2803,6 +2869,594 @@ pub static OPTIONS: &[Opt] = &[
         "true",
         "A launcher or menu that takes the keyboard.",
     ),
+    // --- behavior: screens, the cursor and VRR ---
+    when(
+        choice(
+            opt(
+                "cursor.no_break_fs_vrr",
+                Group::Screens,
+                "Cursor keeps VRR going",
+                Kind::Choice,
+                NONE,
+                r#""auto""#,
+                "With adaptive sync on a fullscreen window, moving the cursor does not force \
+                 extra frames, which would undo it. Auto: only for games.",
+            ),
+            &["disable", "enable", "auto"],
+        ),
+        "misc.vrr",
+        &["on", "fullscreen", "fullscreen_game"],
+    ),
+    when(
+        opt(
+            "cursor.min_refresh_rate",
+            Group::Screens,
+            "Cursor updates at least",
+            Kind::Int,
+            (10.0, 500.0, 1.0),
+            "24",
+            "Times a second, while the setting above holds back frames.",
+        ),
+        "misc.vrr",
+        &["on", "fullscreen", "fullscreen_game"],
+    ),
+    opt(
+        "cursor.default_monitor",
+        Group::Screens,
+        "Cursor starts on",
+        Kind::Text,
+        NONE,
+        r#""""#,
+        "A monitor's name, such as DP-1, for the cursor at login. Empty: Hyprland picks.",
+    ),
+    // --- behavior: mouse focus ---
+    choice(
+        opt(
+            "input.follow_mouse",
+            Group::MouseFocus,
+            "Focus follows the mouse",
+            Kind::Choice,
+            NONE,
+            r#""follow""#,
+            "Follow: the window under the pointer is focused. Detached: it takes the keyboard \
+             only on a click, but scrolls and hovers reach any window. Separate: as detached, \
+             but the keyboard stays where it was even after a click elsewhere. Disabled: only \
+             a click focuses.",
+        ),
+        &["disabled", "follow", "detached", "separate"],
+    ),
+    when(
+        opt(
+            "input.follow_mouse_threshold",
+            Group::MouseFocus,
+            "Only after moving",
+            Kind::Float,
+            (0.0, 100.0, 1.0),
+            "0",
+            "Pixels the pointer has to travel before the window under it is focused, so a \
+             nudge of the mouse does not take the focus away.",
+        ),
+        "input.follow_mouse",
+        &["follow"],
+    ),
+    when(
+        opt(
+            "input.follow_mouse_shrink",
+            Group::MouseFocus,
+            "Dead zone at window edges",
+            Kind::Int,
+            (0.0, 100.0, 1.0),
+            "0",
+            "Pixels around each window where the pointer does not change the focus, so \
+             crossing a gap is not a focus change.",
+        ),
+        "input.follow_mouse",
+        &["follow"],
+    ),
+    when(
+        opt(
+            "input.mouse_refocus",
+            Group::MouseFocus,
+            "Refocus within a window",
+            Kind::Bool,
+            NONE,
+            "true",
+            "Off: the focus moves only when the pointer crosses into another window, not \
+             when the window under a resting pointer changes.",
+        ),
+        "input.follow_mouse",
+        &["follow"],
+    ),
+    choice(
+        opt(
+            "input.focus_on_close",
+            Group::MouseFocus,
+            "Closing a window focuses",
+            Kind::Choice,
+            NONE,
+            r#""next""#,
+            "Next: the next window over. Cursor: the window under the pointer. Mru: the one \
+             used most recently.",
+        ),
+        &["next", "cursor", "mru"],
+    ),
+    opt(
+        "input.float_switch_override_focus",
+        Group::MouseFocus,
+        "Focus on tiled–floating switch",
+        Kind::Int,
+        (0.0, 2.0, 1.0),
+        "1",
+        "0: off. 1: moving the pointer between a tiled and a floating window focuses the \
+         one under it. 2: between two floating windows too.",
+    ),
+    opt(
+        "input.special_fallthrough",
+        Group::MouseFocus,
+        "Reach past a floating special workspace",
+        Kind::Bool,
+        NONE,
+        "false",
+        "A special workspace with only floating windows does not block the pointer from \
+         the windows under it.",
+    ),
+    opt(
+        "input.swallow_focus_click",
+        Group::MouseFocus,
+        "Keep the focusing click",
+        Kind::Bool,
+        NONE,
+        "false",
+        "The click that focuses a window is not passed on to it, so it cannot press \
+         something by accident.",
+    ),
+    choice(
+        opt(
+            "input.off_window_axis_events",
+            Group::MouseFocus,
+            "Scrolling beside a window",
+            Kind::Choice,
+            NONE,
+            r#""send""#,
+            "Scrolling with the pointer just outside the focused window, over its border or a \
+             gap. Ignore: nothing. Send: to the window anyway. Clamp: to the window, as if at \
+             its edge. Warp: the pointer moves onto the window.",
+        ),
+        &["ignore", "send", "clamp", "warp"],
+    ),
+    // --- input: keyboard ---
+    on_own_card(opt(
+        "input.kb_layout",
+        Group::Keyboard,
+        "Layouts",
+        Kind::Text,
+        NONE,
+        r#""us""#,
+        "",
+    )),
+    on_own_card(opt(
+        "input.kb_variant",
+        Group::Keyboard,
+        "Variants",
+        Kind::Text,
+        NONE,
+        r#""""#,
+        "",
+    )),
+    on_own_card(opt(
+        "input.kb_options",
+        Group::Keyboard,
+        "Options",
+        Kind::Text,
+        NONE,
+        r#""""#,
+        "",
+    )),
+    opt(
+        "input.repeat_delay",
+        Group::Keyboard,
+        "Repeat after",
+        Kind::Int,
+        (150.0, 2000.0, 10.0),
+        "600",
+        "Milliseconds a key is held before it starts repeating.",
+    ),
+    opt(
+        "input.repeat_rate",
+        Group::Keyboard,
+        "Repeat rate",
+        Kind::Int,
+        (1.0, 100.0, 1.0),
+        "25",
+        "Repeats a second while it is held.",
+    ),
+    opt(
+        "input.numlock_by_default",
+        Group::Keyboard,
+        "Num Lock on at login",
+        Kind::Bool,
+        NONE,
+        "false",
+        "",
+    ),
+    opt(
+        "input.resolve_binds_by_sym",
+        Group::Keyboard,
+        "Shortcuts follow the layout in use",
+        Kind::Bool,
+        NONE,
+        "false",
+        "With more than one layout. Off: shortcuts always act as in the first layout. On: a \
+         shortcut set by a letter fires on the key that types that letter now.",
+    ),
+    // --- input: mouse ---
+    opt(
+        "input.sensitivity",
+        Group::Mouse,
+        "Speed",
+        Kind::Float,
+        (-1.0, 1.0, 0.05),
+        "0",
+        "On top of the mouse's own: -1 is slowest, 1 fastest.",
+    ),
+    choice(
+        opt(
+            "input.accel_profile",
+            Group::Mouse,
+            "Acceleration",
+            Kind::Choice,
+            NONE,
+            r#""""#,
+            "Adaptive: a faster move goes further. Flat: the pointer moves as far as the mouse \
+             does, at any speed, as many gamers like. Default: the device's own.",
+        ),
+        &["", "adaptive", "flat"],
+    ),
+    opt(
+        "input.force_no_accel",
+        Group::Mouse,
+        "No acceleration at all",
+        Kind::Bool,
+        NONE,
+        "false",
+        "Bypasses the profile, and can make the pointer feel off. Flat is usually what you want.",
+    ),
+    opt(
+        "input.left_handed",
+        Group::Mouse,
+        "Left-handed",
+        Kind::Bool,
+        NONE,
+        "false",
+        "Swaps the left and right buttons.",
+    ),
+    opt("input.natural_scroll", Group::Mouse, "Natural scrolling", Kind::Bool, NONE, "false", "Content moves the way the wheel turns, as on a phone."),
+    opt(
+        "input.scroll_factor",
+        Group::Mouse,
+        "Scroll distance",
+        Kind::Float,
+        (0.1, 5.0, 0.1),
+        "1",
+        "A multiplier for how far each turn of the wheel scrolls.",
+    ),
+    choice(
+        opt(
+            "input.emulate_discrete_scroll",
+            Group::Mouse,
+            "Wheel steps",
+            Kind::Choice,
+            NONE,
+            r#""non_standard""#,
+            "For smooth-scrolling wheels: whether apps are also told of whole steps. Non \
+             standard: for wheels that do not send them. Force all: for every wheel.",
+        ),
+        &["disable", "non_standard", "force_all"],
+    ),
+    choice(
+        opt(
+            "input.scroll_method",
+            Group::Mouse,
+            "Scrolling by",
+            Kind::Choice,
+            NONE,
+            r#""""#,
+            "On button down: holding a button and moving the pointer scrolls, for trackballs. \
+             Two fingers and edge are for touchpads. Default: the device's own.",
+        ),
+        &["", "2fg", "edge", "on_button_down", "no_scroll"],
+    ),
+    when(
+        opt(
+            "input.scroll_button",
+            Group::Mouse,
+            "Scroll button",
+            Kind::Int,
+            (0.0, 300.0, 1.0),
+            "0",
+            "The button held to scroll, as a Linux button code: 274 is the middle button, \
+             275 and 276 the side buttons. 0: the device's own choice.",
+        ),
+        "input.scroll_method",
+        &["on_button_down"],
+    ),
+    when(
+        opt(
+            "input.scroll_button_lock",
+            Group::Mouse,
+            "Click to start and stop",
+            Kind::Bool,
+            NONE,
+            "false",
+            "The scroll button is clicked once to start scrolling and again to stop, rather \
+             than held.",
+        ),
+        "input.scroll_method",
+        &["on_button_down"],
+    ),
+    opt(
+        "input.rotation",
+        Group::Mouse,
+        "Rotation",
+        Kind::Int,
+        (0.0, 359.0, 1.0),
+        "0",
+        "Degrees clockwise, for a mouse or trackball held at an angle.",
+    ),
+    // --- input: touchpad ---
+    opt("input.touchpad.tap_to_click", Group::Touchpad, "Tap to click", Kind::Bool, NONE, "true", "One, two or three fingers: a left, right or middle click."),
+    opt("input.touchpad.disable_while_typing", Group::Touchpad, "Off while typing", Kind::Bool, NONE, "true", ""),
+    opt("input.touchpad.natural_scroll", Group::Touchpad, "Natural scrolling", Kind::Bool, NONE, "false", "Content moves the way the fingers do, as on a phone."),
+    opt(
+        "input.touchpad.scroll_factor",
+        Group::Touchpad,
+        "Scroll distance",
+        Kind::Float,
+        (0.1, 5.0, 0.1),
+        "1",
+        "A multiplier for how far a swipe scrolls.",
+    ),
+    opt(
+        "input.touchpad.clickfinger_behavior",
+        Group::Touchpad,
+        "Click by fingers",
+        Kind::Bool,
+        NONE,
+        "false",
+        "Pressing the pad with one, two or three fingers is a left, right or middle click, \
+         rather than which part of it you press.",
+    ),
+    choice(
+        opt(
+            "input.touchpad.tap_button_map",
+            Group::Touchpad,
+            "Taps with 2 and 3 fingers",
+            Kind::Choice,
+            NONE,
+            r#""""#,
+            "Lrm: two fingers right-click, three middle-click. Lmr: the other way round.",
+        ),
+        &["", "lrm", "lmr"],
+    ),
+    opt("input.touchpad.tap_and_drag", Group::Touchpad, "Tap and drag", Kind::Bool, NONE, "true", "A tap then a touch that moves drags."),
+    opt(
+        "input.touchpad.drag_lock",
+        Group::Touchpad,
+        "Drag lock",
+        Kind::Int,
+        (0.0, 2.0, 1.0),
+        "0",
+        "0: lifting the finger drops what it drags. 1: it waits a moment for the finger to \
+         come back. 2: it holds on until the next tap.",
+    ),
+    choice(
+        opt(
+            "input.touchpad.drag_3fg",
+            Group::Touchpad,
+            "Drag with several fingers",
+            Kind::Choice,
+            NONE,
+            r#""disable""#,
+            "Moving three or four fingers together drags, with no click.",
+        ),
+        &["disable", "3_finger", "4_finger"],
+    ),
+    opt(
+        "input.touchpad.middle_button_emulation",
+        Group::Touchpad,
+        "Both buttons for a middle click",
+        Kind::Bool,
+        NONE,
+        "false",
+        "",
+    ),
+    opt("input.touchpad.flip_x", Group::Touchpad, "Flip left and right", Kind::Bool, NONE, "false", ""),
+    opt("input.touchpad.flip_y", Group::Touchpad, "Flip up and down", Kind::Bool, NONE, "false", ""),
+    // --- input: touchscreen ---
+    opt("input.touchdevice.enabled", Group::Touchscreen, "Touch input", Kind::Bool, NONE, "true", ""),
+    opt(
+        "input.touchdevice.output",
+        Group::Touchscreen,
+        "On monitor",
+        Kind::Text,
+        NONE,
+        r#""""#,
+        "The monitor the touchscreen is, by name, such as eDP-1. Empty: Hyprland works it out.",
+    ),
+    opt(
+        "input.touchdevice.transform",
+        Group::Touchscreen,
+        "Rotation",
+        Kind::Int,
+        (0.0, 6.0, 1.0),
+        "0",
+        "As for a monitor: 1, 2 and 3 turn it by 90°, 180° and 270°; 4 to 6 flip it as well. \
+         For a touchscreen that does not match its picture.",
+    ),
+    // --- input: drawing tablet ---
+    opt("input.tablet.enabled", Group::Tablet, "Tablet input", Kind::Bool, NONE, "true", ""),
+    opt(
+        "input.tablet.output",
+        Group::Tablet,
+        "On monitor",
+        Kind::Text,
+        NONE,
+        r#""""#,
+        "A monitor's name, such as DP-1, or current for whichever has the focus. Empty: \
+         across all of them.",
+    ),
+    opt(
+        "input.tablet.transform",
+        Group::Tablet,
+        "Rotation",
+        Kind::Int,
+        (0.0, 6.0, 1.0),
+        "0",
+        "As for a monitor: 1, 2 and 3 turn it by 90°, 180° and 270°; 4 to 6 flip it as well.",
+    ),
+    opt("input.tablet.left_handed", Group::Tablet, "Left-handed", Kind::Bool, NONE, "false", "Turns the tablet half round."),
+    opt(
+        "input.tablet.relative_input",
+        Group::Tablet,
+        "Move like a mouse",
+        Kind::Bool,
+        NONE,
+        "false",
+        "The pen moves the pointer from where it is, rather than to the spot it points at.",
+    ),
+    opt(
+        "input.tablet.region_size",
+        Group::Tablet,
+        "Mapped area size",
+        Kind::Vec2,
+        (1.0, 8000.0, 1.0),
+        "[0,0]",
+        "The part of the screen the tablet covers, in pixels. Unset, it is the whole \
+         monitor: Reset to go back to that.",
+    ),
+    opt(
+        "input.tablet.region_position",
+        Group::Tablet,
+        "Mapped area position",
+        Kind::Vec2,
+        (0.0, 8000.0, 1.0),
+        "[0,0]",
+        "Where that area starts, from the monitor's corner.",
+    ),
+    opt(
+        "input.tablet.absolute_region_position",
+        Group::Tablet,
+        "Position across all monitors",
+        Kind::Bool,
+        NONE,
+        "false",
+        "The position above counts from the corner of the whole layout, not the monitor's.",
+    ),
+    opt(
+        "input.tablet.active_area_size",
+        Group::Tablet,
+        "Active area size",
+        Kind::Vec2,
+        (0.0, 500.0, 1.0),
+        "[0,0]",
+        "The part of the tablet that is used, in millimeters. 0 × 0: all of it.",
+    ),
+    opt(
+        "input.tablet.active_area_position",
+        Group::Tablet,
+        "Active area position",
+        Kind::Vec2,
+        (0.0, 500.0, 1.0),
+        "[0,0]",
+        "Where that part starts, from the tablet's top left, in millimeters.",
+    ),
+    opt(
+        "input.tablettool.pressure_range_min",
+        Group::Tablet,
+        "Lightest pressure",
+        Kind::Float,
+        (-1.0, 1.0, 0.01),
+        "-1",
+        "Pressure below this counts as none, from 0 to 1. Below 0: the pen's own.",
+    ),
+    opt(
+        "input.tablettool.pressure_range_max",
+        Group::Tablet,
+        "Full pressure",
+        Kind::Float,
+        (-1.0, 1.0, 0.01),
+        "-1",
+        "Pressure above this counts as full. Below 0: the pen's own.",
+    ),
+    opt(
+        "input.tablettool.eraser_button_mode",
+        Group::Tablet,
+        "Eraser button as a button",
+        Kind::Bool,
+        NONE,
+        "false",
+        "The pen's eraser button sends a button press rather than switching to the eraser.",
+    ),
+    when(
+        opt(
+            "input.tablettool.eraser_button_override",
+            Group::Tablet,
+            "Which button",
+            Kind::Int,
+            (0.0, 1000.0, 1.0),
+            "0",
+            "As a Linux button code, such as 331 for BTN_STYLUS (wev shows them). 0: the \
+             usual one.",
+        ),
+        "input.tablettool.eraser_button_mode",
+        &["true"],
+    ),
+    // --- input: cursor problems ---
+    choice(
+        opt(
+            "cursor.no_hardware_cursors",
+            Group::CursorDrawing,
+            "Software cursor",
+            Kind::Choice,
+            NONE,
+            r#""Auto""#,
+            "Enabled: the cursor is drawn with the rest of the screen, not on a plane of its \
+             own, the usual fix for a cursor that is invisible, flickers or lags, mostly on \
+             NVIDIA. Auto: Hyprland decides by the GPU.",
+        ),
+        &["Disabled", "Enabled", "Auto"],
+    ),
+    choice(
+        opt(
+            "cursor.use_cpu_buffer",
+            Group::CursorDrawing,
+            "CPU cursor buffer",
+            Kind::Choice,
+            NONE,
+            r#""auto""#,
+            "Another fix for a broken hardware cursor on some NVIDIA setups, keeping the \
+             hardware cursor.",
+        ),
+        &["disable", "enable", "auto"],
+    ),
+    opt(
+        "cursor.enable_hyprcursor",
+        Group::CursorDrawing,
+        "Hyprcursor themes",
+        Kind::Bool,
+        NONE,
+        "true",
+        "Reads a cursor theme in hyprcursor's format when it has one. Off: XCursor themes only.",
+    ),
+    opt(
+        "cursor.sync_gsettings_theme",
+        Group::CursorDrawing,
+        "Tell GTK the cursor theme",
+        Kind::Bool,
+        NONE,
+        "true",
+        "Copies the cursor theme and size into GTK's settings, so GTK apps show the same one.",
+    ),
     // --- title bars (the hyprbars plugin) ---
     //
     // Hyprland knows these keys only while the plugin is loaded, so the look
@@ -2986,6 +3640,50 @@ pub static OPTIONS: &[Opt] = &[
     ),
 ];
 
+/// Whether a change to `key` could leave someone unable to undo it
+/// themselves: a keyboard they cannot type on, a mouse or pen that goes
+/// the wrong way or clicks the wrong button, a cursor they cannot see. The
+/// app asks to keep each such change, and puts it back if no one answers.
+pub fn guarded(key: &str) -> bool {
+    const KEYS: &[&str] = &[
+        "input.kb_layout",
+        "input.kb_variant",
+        "input.kb_options",
+        "input.repeat_delay",
+        "input.repeat_rate",
+        "input.sensitivity",
+        "input.accel_profile",
+        "input.force_no_accel",
+        "input.left_handed",
+        "input.rotation",
+        "input.scroll_method",
+        "input.touchpad.tap_to_click",
+        "input.touchpad.clickfinger_behavior",
+        "input.touchpad.tap_button_map",
+        "input.touchpad.flip_x",
+        "input.touchpad.flip_y",
+        "cursor.no_hardware_cursors",
+        "cursor.use_cpu_buffer",
+        "cursor.enable_hyprcursor",
+    ];
+    KEYS.contains(&key)
+        || key.starts_with("input.touchdevice.")
+        || key.starts_with("input.tablet.")
+        || key.starts_with("input.tablettool.")
+}
+
+/// Whether Hyprland takes `value` for `key` back. It reports some values it
+/// refuses to be given: a choice left to the device, `""`, and a tablet's
+/// mapped area of 0 × 0, the whole monitor. Only reloading the config puts
+/// one of those back.
+pub fn writable(key: &str, value: &LookValue) -> bool {
+    match (key, value) {
+        ("input.tablet.region_size", LookValue::Vec2([x, y])) => *x >= 1.0 && *y >= 1.0,
+        (_, LookValue::Text(t)) if t.is_empty() => find(key).is_none_or(|o| o.kind != Kind::Choice),
+        _ => true,
+    }
+}
+
 /// The page an option is on. A key this version does not offer — written
 /// by an older or newer one — goes by its prefix: a plugin's own page, else
 /// the Look page, so "Clear all" there still clears it.
@@ -2995,6 +3693,8 @@ pub fn page_of(key: &str) -> &'static str {
     }
     if key.starts_with("plugin.hyprbars.") {
         "titlebars"
+    } else if key.starts_with("input.") {
+        "input"
     } else {
         "look"
     }
@@ -3195,9 +3895,14 @@ pub fn parse_color(text: &str) -> Result<String> {
 /// checking it fits and clamping numbers into the option's range.
 pub fn parse(opt: &Opt, value: &Value) -> Result<LookValue> {
     // Empty text only where that is the option's own default, such as a
-    // pattern that matches nothing until one is given.
-    if opt.kind == Kind::Text && opt.default == r#""""# && value.as_str().map(str::trim) == Some("")
-    {
+    // pattern that matches nothing until one is given. And a choice with ""
+    // among its names, which leaves it to the device's own default.
+    let empty_ok = match opt.kind {
+        Kind::Text => opt.default == r#""""#,
+        Kind::Choice => opt.choices.contains(&""),
+        _ => false,
+    };
+    if empty_ok && value.as_str().map(str::trim) == Some("") {
         return Ok(LookValue::Text(String::new()));
     }
     let v = parse_as(opt.key, opt.kind, (opt.min, opt.max), value)?;
@@ -3675,7 +4380,8 @@ fn parse_live(text: &str) -> BTreeMap<String, LookValue> {
             // `[[EMPTY]]` is how Hyprland reports a text it was never given.
             ("t", Kind::Text) => {
                 let t = rest.join(" ");
-                if !t.is_empty() && t != "[[EMPTY]]" {
+                // `[[Auto]]`: a touchscreen's monitor, worked out.
+                if !t.is_empty() && t != "[[EMPTY]]" && t != "[[Auto]]" {
                     Some(LookValue::Text(t))
                 } else if opt.default == r#""""# {
                     // Unset, and nothing is what it is by default.
@@ -3687,7 +4393,9 @@ fn parse_live(text: &str) -> BTreeMap<String, LookValue> {
             // A font weight, set as a name or a number, is reported as its
             // number.
             ("i", Kind::Text) => rest.first().map(|n| LookValue::Text(n.to_string())),
+            // A name, or nothing given: the device's own default.
             ("t", Kind::Choice) => Some(rest.join(" "))
+                .map(|t| if t == "[[EMPTY]]" { String::new() } else { t })
                 .filter(|t| opt.choices.contains(&t.as_str()))
                 .map(LookValue::Text),
             ("i" | "f", Kind::Choice) => num(0)
@@ -3743,6 +4451,7 @@ pub fn view(
     live: &BTreeMap<String, LookValue>,
     running: bool,
     theirs: &[crate::theirs::HandValue],
+    present: &crate::devices::Present,
 ) -> Value {
     let options: Vec<Value> = OPTIONS
         .iter()
@@ -3761,6 +4470,8 @@ pub fn view(
             // Whether its condition holds, on what is shown for that option.
             let visible = match o.shown_when {
                 ("", _) => true,
+                (OWN_CARD, _) => false,
+                _ if o.group.device().is_some_and(|d| !present.has(d)) => false,
                 (key, values) => {
                     let current = shown(key).or_else(|| find(key).map(default_of));
                     match current {
@@ -3820,6 +4531,8 @@ pub fn view(
                 // The user's own entries for it, and what Save does to them.
                 "theirs": mine,
                 "keepMine": look.keep_values.contains(o.key),
+                // Asks to be kept once changed; tried only when let go.
+                "guarded": guarded(o.key),
             })
         })
         .collect();
@@ -3865,6 +4578,8 @@ mod tests {
         assert_eq!(page_of("plugin.hyprbars.bar_height"), "titlebars");
         assert_eq!(page_of("decoration.some_future_option"), "look");
         assert_eq!(page_of("plugin.hyprbars.some_future_option"), "titlebars");
+        assert_eq!(page_of("input.touchpad.some_future_option"), "input");
+        assert_eq!(page_of("input.follow_mouse"), "behavior");
     }
 
     #[test]
@@ -3923,7 +4638,8 @@ mod tests {
     #[test]
     fn a_variants_settings_show_only_while_it_is_chosen() {
         let shown = |look: &Look, key: &str| {
-            view(look, look, &BTreeMap::new(), false, &[])["options"]
+            view(look, look, &BTreeMap::new(), false, &[], &crate::devices::Present::all())
+                ["options"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -3948,7 +4664,10 @@ mod tests {
         let mut look = Look::default();
         let red = LookValue::Color("#ffff0000".into());
         look.values.insert("group.groupbar.text_color".into(), red.clone());
-        let options = view(&look, &look, &BTreeMap::new(), false, &[])["options"].clone();
+        let options =
+            view(&look, &look, &BTreeMap::new(), false, &[], &crate::devices::Present::all())
+                ["options"]
+                .clone();
         let value = |key: &str| {
             options.as_array().unwrap().iter().find(|o| o["key"] == key).unwrap()["value"].clone()
         };

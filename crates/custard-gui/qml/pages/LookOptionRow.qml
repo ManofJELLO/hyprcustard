@@ -503,8 +503,23 @@ Item {
             spacing: Theme.gap
             enabled: row.switchedOn
 
-            // "heat_shimmer" as "Heat shimmer".
+            // "heat_shimmer" as "Heat shimmer"; a few names that read
+            // nothing like what they do, spelled out.
+            readonly property var named: ({
+                "": "Default",
+                "2fg": "Two fingers",
+                "edge": "The touchpad's edge",
+                "on_button_down": "Holding a button",
+                "no_scroll": "Nothing",
+                "lrm": "Lrm: right, then middle",
+                "lmr": "Lmr: middle, then right",
+                "3_finger": "Three fingers",
+                "4_finger": "Four fingers",
+                "mru": "Mru: the last used"
+            })
             function nice(name) {
+                if (named[name] !== undefined)
+                    return named[name]
                 var t = String(name).replace(/_/g, " ")
                 return t.charAt(0).toUpperCase() + t.slice(1)
             }

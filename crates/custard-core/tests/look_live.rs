@@ -11,16 +11,34 @@
 
 use custard_core::look;
 
+/// Whether `key` can answer here: a plugin's options exist only while that
+/// plugin is loaded, which a nested test instance need not have.
+fn answers(key: &str) -> bool {
+    match key.strip_prefix("plugin.").and_then(|k| k.split('.').next()) {
+        Some(plugin) => {
+            custard_core::hyprctl::loaded_plugins().unwrap_or_default().iter().any(|n| n == plugin)
+        }
+        None => true,
+    }
+}
+
+/// A value Hyprland is given back: not one it reports but refuses, such as
+/// a choice left at its device's own default.
+fn writable((key, v): (&String, &look::LookValue)) -> bool {
+    look::writable(key, v)
+}
+
 #[test]
 #[ignore = "needs a running Hyprland"]
 fn every_option_survives_a_write_and_read_back() {
     let before = look::read_live().expect("read the look from Hyprland");
     // Every option answers, except one that follows another and is unset.
-    for o in look::OPTIONS {
+    for o in look::OPTIONS.iter().filter(|o| answers(o.key)) {
         assert!(before.contains_key(o.key) || !o.follows.is_empty(), "no answer for {}", o.key);
     }
 
-    let all: Vec<(&str, &look::LookValue)> = before.iter().map(|(k, v)| (k.as_str(), v)).collect();
+    let all: Vec<(&str, &look::LookValue)> =
+        before.iter().filter(|kv| writable(*kv)).map(|(k, v)| (k.as_str(), v)).collect();
     look::apply_live(&all).expect("Hyprland accepted the emitted Lua");
 
     let after = look::read_live().expect("read the look again");
@@ -107,8 +125,9 @@ fn texts_and_new_kinds_take_values_other_than_their_defaults() {
 fn every_choice_takes_each_of_its_names() {
     let before = look::read_live().expect("read the look from Hyprland");
     let mut wrong = Vec::new();
-    for o in look::OPTIONS.iter().filter(|o| o.kind == look::Kind::Choice) {
-        for name in o.choices {
+    for o in look::OPTIONS.iter().filter(|o| o.kind == look::Kind::Choice && answers(o.key)) {
+        // "" is "not set", never written; see the session's `look.set`.
+        for name in o.choices.iter().filter(|n| !n.is_empty()) {
             let v = look::LookValue::Text(name.to_string());
             if let Err(e) = look::apply_live(&[(o.key, &v)]) {
                 wrong.push(format!("{}: {name} refused: {e}", o.key));
@@ -119,7 +138,7 @@ fn every_choice_takes_each_of_its_names() {
                 wrong.push(format!("{}: wrote {name}, read {:?}", o.key, now.get(o.key)));
             }
         }
-        if let Some(v) = before.get(o.key) {
+        if let Some(v) = before.get(o.key).filter(|v| writable((&o.key.to_string(), v))) {
             look::apply_live(&[(o.key, v)]).expect("put it back");
         }
     }

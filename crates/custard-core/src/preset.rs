@@ -414,9 +414,13 @@ fn format() -> u32 {
 
 /// Whether an option belongs in a theme. The cursor options are behavior,
 /// not looks: a theme should not decide when someone's cursor hides. Nor
-/// should it decide anything on the Behavior page, such as the layout.
+/// should it decide anything on the Behavior page, such as the layout, or
+/// on the Input page: a shared theme must never change someone's keyboard
+/// or mouse, even with a key this version does not know.
 pub fn themed(key: &str) -> bool {
-    !key.starts_with("cursor.") && look::find(key).is_none_or(|o| o.group.page() == "look")
+    !key.starts_with("cursor.")
+        && !key.starts_with("input.")
+        && look::find(key).is_none_or(|o| o.group.page() == "look")
 }
 
 /// Where themes are kept.
@@ -795,6 +799,15 @@ pub fn builtin() -> Vec<Preset> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_theme_never_carries_input() {
+        assert!(themed("decoration.rounding"));
+        assert!(!themed("input.left_handed"));
+        assert!(!themed("input.kb_layout"));
+        assert!(!themed("input.some_future_option"));
+        assert!(!themed("input.follow_mouse"));
+    }
+
     #[test]
     fn a_theme_leaves_the_title_bars_alone() {
         let mut current = Look::default();

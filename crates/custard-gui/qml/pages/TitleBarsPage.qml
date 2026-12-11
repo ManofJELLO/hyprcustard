@@ -31,10 +31,10 @@ LookPage {
         App.run("bars.setButton", { index: index, button: b })
     }
 
-    // Line numbers of their own add_button calls: "lines 40, 46".
     // Their buttons Save cannot comment out, by line.
     readonly property string stuckLines: barsPage.hand.filter(function (h) { return !h.movable })
                                                       .map(function (h) { return h.line }).join(", ")
+    // Line numbers of their own add_button calls: "lines 40, 46".
     readonly property string handLines: {
         var out = barsPage.hand.map(h => String(h.line))
         return (out.length === 1 ? "line " : "lines ") + out.join(", ")
