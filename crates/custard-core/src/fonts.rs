@@ -203,6 +203,11 @@ fn set_desktop(config_home: &Path, families: Option<(&str, &str)>, keep: usize) 
     Ok(true)
 }
 
+/// `text`, a fontconfig file, without hyprcustard's block.
+pub fn without_block(text: &str) -> String {
+    with_block(text, None)
+}
+
 /// `text` with the block set to `families` (sans-serif, monospace), or
 /// without it.
 fn with_block(text: &str, families: Option<(&str, &str)>) -> String {

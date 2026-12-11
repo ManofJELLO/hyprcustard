@@ -28,6 +28,9 @@ const QS_FILE: &str = "HyprcustardColors.qml";
 
 /// The GTK colors file's name, beside each `gtk.css`.
 const GTK_FILE: &str = "hyprcustard-colors.css";
+/// The colors file beside the Hyprland config, loaded from it by one line.
+/// The app's own: never read as part of the user's config.
+pub const HYPR_FILE: &str = "hyprcustard-colors.lua";
 
 /// The names given an alpha copy, for translucent bars and popups.
 const ALPHA_ROLES: &[&str] = &[
@@ -107,7 +110,7 @@ pub fn all(config_home: &Path, hypr_config: &Path) -> Vec<Target> {
 /// [`all`], with the session's GTK and Qt settings given.
 pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Target> {
     let installed = |p: &str| crate::paths::which(p).is_some();
-    let hypr_file = hypr_config.with_file_name("hyprcustard-colors.lua");
+    let hypr_file = hypr_config.with_file_name(HYPR_FILE);
     let ghostty_dir = config_home.join("ghostty");
     let ghostty_config = ["config.ghostty", "config"]
         .iter()

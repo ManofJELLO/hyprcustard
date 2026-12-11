@@ -53,6 +53,7 @@ pub mod theirs;
 pub mod theme;
 pub mod titlebars;
 pub mod toolkit_themes;
+pub mod uninstall;
 pub mod walls;
 pub mod xkb;
 

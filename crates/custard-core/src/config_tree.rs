@@ -103,6 +103,9 @@ fn visit(path: &Path, root: &Path, depth: usize, tree: &mut Tree) {
                 }
             }
             Include::File(f, line, call) => match file_path(&f, root) {
+                // hyprcustard's own colors file is the app's, not the user's.
+                Some(p)
+                    if p.file_name().is_some_and(|n| n == crate::colors::targets::HYPR_FILE) => {}
                 Some(p) => visit(&p, root, depth + 1, tree),
                 None => tree.unfollowed.push(Unfollowed { file: name.clone(), line, call }),
             },
@@ -299,6 +302,30 @@ mod tests {
         write(dir.path(), "hyprland.lua", "local json = require(\"dkjson\")\n");
         let tree = read(&dir.path().join("hyprland.lua"));
         assert_eq!(tree.parts.len(), 1);
+        assert!(tree.unfollowed.is_empty());
+    }
+
+    #[test]
+    fn the_apps_own_colors_file_is_not_part_of_the_users_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let colors = dir.path().join("hyprcustard-colors.lua");
+        write(
+            dir.path(),
+            "hyprland.lua",
+            &format!("pcall(dofile, {:?})  -- hyprcustard colors\n", colors.to_string_lossy()),
+        );
+        write(
+            dir.path(),
+            "hyprcustard-colors.lua",
+            "hl.config({ general = { border_size = 2 } })\n",
+        );
+        let tree = read(&dir.path().join("hyprland.lua"));
+        assert_eq!(
+            tree.parts.len(),
+            1,
+            "{:?}",
+            tree.others().iter().map(|p| &p.name).collect::<Vec<_>>()
+        );
         assert!(tree.unfollowed.is_empty());
     }
 }

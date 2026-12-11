@@ -480,6 +480,93 @@ Item {
                 }
             }
 
+            // ---------------------------------------------------------------
+            // Leaving: everything the app wrote into the config, out again.
+            Card {
+                id: removal
+                Layout.fillWidth: true
+                title: "Take hyprcustard out of your config"
+                subtitle: "Removes everything it wrote into your Hyprland config, in every file "
+                          + "it loads, and puts back each line of yours it commented out, exactly "
+                          + "as it was. The lines that load its colors in other apps come out too. "
+                          + "Each file is backed up first."
+
+                readonly property var plan: App.state.removal || null
+
+                Row {
+                    spacing: Theme.gap
+
+                    PillButton {
+                        text: removal.plan ? "Look again" : "See what it would change"
+                        onClicked: App.run("app.removePlan")
+                    }
+                    PillButton {
+                        visible: removal.plan !== null && removal.plan.files.length > 0
+                        text: "Take hyprcustard out"
+                        danger: true
+                        onClicked: App.confirm(
+                            "Take hyprcustard out of your config?",
+                            "The files listed are changed, each backed up first in "
+                            + "~/.config/hyprcustard/backups. Your Hyprland settings are your "
+                            + "own again once Hyprland reloads.",
+                            "Take it out", true,
+                            function () { App.run("app.removeAll") })
+                    }
+                }
+
+                Repeater {
+                    model: removal.plan ? removal.plan.files : []
+
+                    Column {
+                        id: fileRow
+                        required property var modelData
+                        width: parent.width
+                        spacing: 2
+
+                        Text {
+                            width: parent.width
+                            text: fileRow.modelData.path
+                            color: Theme.fg
+                            font.family: Theme.monoFamily
+                            font.pixelSize: Theme.fontSizeSmall
+                            elide: Text.ElideMiddle
+                        }
+                        Text {
+                            width: parent.width
+                            leftPadding: Theme.gap
+                            text: fileRow.modelData.what.join("; ")
+                            color: Theme.fgDim
+                            font.pixelSize: Theme.fontSizeSmall
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    visible: removal.plan !== null
+                    text: removal.plan && removal.plan.files.length === 0
+                          ? "There is nothing of hyprcustard's in your config to take out."
+                          : "Left as they are:"
+                    color: Theme.fg
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    model: removal.plan ? removal.plan.kept : []
+
+                    Text {
+                        required property string modelData
+                        width: parent.width
+                        leftPadding: Theme.gap
+                        text: "•  " + modelData
+                        color: Theme.muted
+                        font.pixelSize: Theme.fontSizeSmall
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
             Card {
                 Layout.fillWidth: true
                 title: "About"
@@ -504,8 +591,9 @@ Item {
                         color: Theme.muted
                         font.pixelSize: Theme.fontSizeSmall
                         text: "hyprcustard " + App.appVersion + " — a theming GUI for Hyprland, "
-                              + "including the HyprWindowShade shader plugin. It only ever edits the "
-                              + "block between its own markers, and backs the file up first."
+                              + "including the HyprWindowShade shader plugin. It writes into blocks "
+                              + "of its own, comments out any line of yours it takes over, and backs "
+                              + "each file up first."
                     }
                 }
             }

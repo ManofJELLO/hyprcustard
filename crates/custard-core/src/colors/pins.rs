@@ -122,6 +122,11 @@ pub fn take_out(kind: Kind, text: &str, keys: &[&str]) -> String {
     })
 }
 
+/// Put back every line [`take_out`] took out.
+pub fn put_back(kind: Kind, text: &str) -> String {
+    map_lines(text, |line| taken_text(kind, line))
+}
+
 /// Where the lines are, as `file:line` with `~` for home.
 pub fn places(pins: &[&Pin]) -> String {
     let all: Vec<String> =

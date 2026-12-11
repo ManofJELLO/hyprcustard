@@ -34,6 +34,7 @@ mod fsc_page;
 mod guard;
 mod icons_page;
 mod input_page;
+mod removal;
 mod titlebars_page;
 mod toolkits_page;
 mod walls_page;
@@ -211,6 +212,8 @@ pub struct Session {
     config_files: Vec<String>,
     /// Its `require`s and `dofile`s the app could not follow.
     unfollowed: Vec<config_tree::Unfollowed>,
+    /// What taking the app out would change, once asked.
+    removal: Option<Value>,
     /// Hand-written rules moved into the look block: their text, and the id
     /// of the rule they became. Each is commented out in the file on the
     /// next save — if that rule is still there to replace it.
@@ -348,6 +351,7 @@ impl Session {
             hand_rules,
             config_files: Vec::new(),
             unfollowed: Vec::new(),
+            removal: None,
             moves: Vec::new(),
             presets: Vec::new(),
             shaders: Vec::new(),
@@ -1175,6 +1179,7 @@ impl Session {
                 "file": u.file, "line": u.line, "call": u.call,
             })).collect::<Vec<_>>(),
         });
+        state["removal"] = self.removal.clone().unwrap_or(Value::Null);
         state
     }
 
@@ -1537,6 +1542,7 @@ impl Session {
             "config.removeBlock" => self.remove_block().map(Some),
 
             // --- app settings ---
+            "app.removePlan" | "app.removeAll" => self.removal_command(name, payload),
             "app.autostart" => {
                 let on = payload.get("on").and_then(Value::as_bool).unwrap_or(false);
                 let path = self.settings.resolved_config_path();
@@ -3595,6 +3601,7 @@ mod tests {
             hand_rules: Vec::new(),
             config_files: Vec::new(),
             unfollowed: Vec::new(),
+            removal: None,
             moves: Vec::new(),
             presets: preset::builtin()
                 .into_iter()
@@ -4505,6 +4512,57 @@ mod tests {
         assert!(msg.contains("recolored with Nord"), "{msg}");
         let qt = &s.state()["toolkits"]["qt"];
         assert_eq!((qt["recolored"].as_bool(), qt["base"].as_str()), (Some(true), Some("Mine")));
+    }
+
+    #[test]
+    fn taking_the_app_out_puts_the_config_back_as_it_was() {
+        // Following the wallpaper is read from a snapshot other tests write.
+        let _lock = colors::follow::SNAPSHOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mine = "hl.env(\"XCURSOR_THEME\", \"Old\")\n\
+                    hl.config({\n    general = {\n        gaps_in = 5,\n    },\n})\n\
+                    hl.animation({ leaf = \"fade\", enabled = true, speed = 3, bezier = \"default\" })\n";
+        let (_dir, cfg, mut s) = rule_session(mine);
+        s.settings.live_look_edits = false;
+        s.command("look.set", &json!({ "key": "general.gaps_in", "value": 9 })).unwrap();
+        s.command(
+            "motion.set",
+            &json!({ "leaf": "fade", "setting": { "speed": 2, "bezier": "default" } }),
+        )
+        .unwrap();
+        s.save().unwrap();
+        s.command("icons.takeOver", &json!({ "theme": "phinger-cursors-dark", "size": 32 }))
+            .unwrap();
+        s.command("colors.wire", &json!({ "id": "hyprland" })).unwrap();
+        s.command("app.autostart", &json!({ "on": true })).unwrap();
+        let changed = std::fs::read_to_string(&cfg).unwrap();
+        assert!(changed.contains("-- Moved into the HyprCustard look block:"), "{changed}");
+
+        s.command("app.removePlan", &json!({})).unwrap();
+        let files = s.state()["removal"]["files"].clone();
+        let ours = files
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"].as_str().unwrap().ends_with("hyprland.lua"))
+            .cloned()
+            .unwrap_or_else(|| panic!("{files}"));
+        let what = ours["what"].to_string();
+        assert!(what.contains("its look block") && what.contains("its cursor block"), "{what}");
+        assert!(
+            what.contains("its own start at login") && what.contains("loads its colors"),
+            "{what}"
+        );
+        assert!(what.contains("3 lines of yours"), "{what}");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), changed, "a plan writes nothing");
+
+        let msg = s.command("app.removeAll", &json!({})).unwrap().unwrap();
+        assert!(msg.starts_with("Took hyprcustard out of"), "{msg}");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap().trim_end(), mine.trim_end());
+        assert!(s.state()["removal"].is_null());
+        assert!(s.look.values.is_empty() && s.look.animations.is_empty());
+        // Saving again writes nothing of the app's back.
+        s.save().unwrap();
+        assert!(!std::fs::read_to_string(&cfg).unwrap().contains("HyprCustard look"));
     }
 
     #[test]

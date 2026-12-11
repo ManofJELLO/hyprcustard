@@ -92,6 +92,9 @@ fn real_configs_are_read_whole_and_stay_valid_after_a_save() {
         let dir = home.path().join("hypr");
         copy_dir(&hypr, &dir);
         std::env::set_var("XDG_CONFIG_HOME", home.path());
+        // Taking the app out reads shell profiles in the home folder too.
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("GSETTINGS_BACKEND", "memory");
         let main = dir.join("hyprland.lua");
 
         let tree = config_tree::read(&main);
@@ -175,6 +178,28 @@ fn real_configs_are_read_whole_and_stay_valid_after_a_save() {
         }
         if !still.is_empty() {
             failures.push(format!("{label}: still set by hand after the takeover: {still:?}"));
+        }
+
+        // Taking the app out again gives every file back as it was.
+        match s.command("app.removeAll", &json!({})) {
+            Ok(msg) => {
+                println!("  removed: {}\n", msg.unwrap_or_default());
+                for part in &tree.parts {
+                    let now = std::fs::read_to_string(&part.path).unwrap_or_default();
+                    if now != part.text {
+                        let at = now
+                            .lines()
+                            .zip(part.text.lines())
+                            .position(|(a, b)| a != b)
+                            .map_or("the end".into(), |i| format!("line {}", i + 1));
+                        let name = if part.name.is_empty() { "hyprland.lua" } else { &part.name };
+                        failures.push(format!(
+                            "{label}: {name} is not as it was after taking the app out, from {at}"
+                        ));
+                    }
+                }
+            }
+            Err(e) => failures.push(format!("{label}: taking the app out failed: {e}")),
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");

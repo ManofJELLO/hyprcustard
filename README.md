@@ -706,6 +706,7 @@ the window opens after a minute anyway.
 | A change on the Look, Look rules or Animation page you haven't saved | **Discard changes** |
 | An option the Look page sets | **Reset** beside it, or **Clear all**, then Save |
 | A rule you moved into the app | Delete it in the app, and uncomment your original line |
+| Everything the app wrote into your config | **Take hyprcustard out** on the Settings page |
 | A wallpaper taking over your login line | **Give it back** on the Wallpaper page |
 | Colors taking over your Waybar or Rofi colors | **Give them back** under that app on the Colors page |
 | The cursor taking over your config's lines | **Give them back** on the Icons page |
@@ -717,9 +718,18 @@ the window opens after a minute anyway.
 | The shader block | **Remove managed block** on the Preview page |
 | Anything else | Copy a file back from `~/.config/hyprcustard/backups/` |
 
-To remove hyprcustard completely, uninstall it, then delete its blocks from `hyprland.lua`
-(each starts and ends with a `managed by hyprcustard` marker, or `managed by
-hyprwindowshade-gui` for the shader block) and the folder `~/.config/hyprcustard/`.
+To remove hyprcustard completely, first use **Take hyprcustard out** on the Settings page.
+**See what it would change** lists each file and what changes in it, before anything is
+written:
+
+* It removes every block the app wrote, in `hyprland.lua` and every file it loads.
+* It puts back each line of yours the app commented out, exactly as it was.
+* It removes the lines that load its colors in other apps, and its fonts block.
+
+Each file is backed up first. Reload Hyprland afterwards. What it leaves is listed too:
+themes, icons, cursors and fonts you picked, which are ordinary settings; the bar's files;
+and `~/.config/hyprcustard/`, which holds your saved themes and the backups. Then uninstall
+the package, and delete that folder if you don't want the themes.
 
 ## Good to know
 
