@@ -195,6 +195,9 @@ pub struct HandButton {
     /// The button, when everything in the call is a literal the app can
     /// read; `None` for one built from variables, say.
     pub button: Option<Button>,
+    /// Whether Save can comment it out: it has its lines to itself, or a
+    /// line of its own inside a plugin check.
+    pub movable: bool,
 }
 
 impl HandButton {
@@ -204,6 +207,7 @@ impl HandButton {
             "line": self.line,
             "text": self.text,
             "button": self.button.as_ref().map(Button::to_json),
+            "movable": self.movable,
         })
     }
 }
@@ -226,9 +230,67 @@ pub fn hand_buttons(document: &str) -> Vec<HandButton> {
                     crate::rules::literal_table_json(&body[1..close])
                 })
                 .and_then(|v| hand_button(&v));
-            HandButton { text, line, button }
+            let movable = take_button(document, &text).is_some();
+            HandButton { text, line, button, movable }
         })
         .collect()
+}
+
+/// `document` with the user's button call `text` commented out, marked, the
+/// way [`crate::rules::comment_out`] does a call with its lines to itself.
+/// A call on one line inside its own plugin check, `if … then <calls> end`,
+/// takes the whole line with it. `None` when it is not found as live code,
+/// or shares its line with something else.
+pub fn take_button(document: &str, text: &str) -> Option<String> {
+    if let Some(next) = crate::rules::comment_out(document, text) {
+        return Some(next);
+    }
+    let outside = crate::rules::outside_blocks(document);
+    let code = crate::import::strip_comments(&outside);
+    let mut from = 0;
+    while let Some(rel) = document[from..].find(text) {
+        let at = from + rel;
+        from = at + text.len();
+        if code.get(at..at + 3) != Some("hl.") {
+            continue;
+        }
+        let start = document[..at].rfind('\n').map_or(0, |i| i + 1);
+        let end = document[at..].find('\n').map_or(document.len(), |i| at + i);
+        // The line's code with its button calls taken out has to be a bare
+        // `if … then end`.
+        let line = &code[start..end];
+        let mut rest = String::new();
+        let mut last = 0;
+        for (a, b) in crate::import::call_spans(line, "hl.plugin.hyprbars.add_button") {
+            rest.push_str(&line[last..a]);
+            last = b;
+        }
+        rest.push_str(&line[last..]);
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let guarded = words.first() == Some(&"if")
+            && words.last() == Some(&"end")
+            && words.get(words.len().saturating_sub(2)) == Some(&"then");
+        if !guarded {
+            continue;
+        }
+        let indent: String = document[start..].chars().take_while(|c| c.is_whitespace()).collect();
+        let mut out = String::with_capacity(document.len() + 80);
+        out.push_str(&document[..start]);
+        out.push_str(&format!("{indent}-- Moved into the HyprCustard look block:\n"));
+        out.push_str(&format!("-- {}\n", &document[start..end]));
+        if end < document.len() {
+            out.push_str(&document[end + 1..]);
+        }
+        return Some(out);
+    }
+    None
+}
+
+/// Whether the call `text` is still live code in `document`.
+pub fn still_live(document: &str, text: &str) -> bool {
+    let outside = crate::rules::outside_blocks(document);
+    let code = crate::import::strip_comments(&outside);
+    document.match_indices(text).any(|(at, _)| code.get(at..at + 3) == Some("hl."))
 }
 
 /// A button from the literal table of the user's own call.
@@ -274,6 +336,28 @@ pub fn preview_lua(values: &[(&str, &crate::look::LookValue)], buttons: &[Button
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_guarded_button_line_is_taken_whole() {
+        let doc = "x = 1\nif hl.plugin and hl.plugin.hyprbars then hl.plugin.hyprbars.add_button({ bg_color = \"rgb(ff4040)\", size = 10, icon = \"X\", action = \"x\" }) hl.plugin.hyprbars.add_button({ bg_color = \"rgb(40ff40)\", size = 10, icon = \"Y\", action = \"y\" }) end\ny = 2\n";
+        let hand = hand_buttons(doc);
+        assert_eq!(hand.len(), 2);
+        let next = take_button(doc, &hand[0].text).expect("taken");
+        assert!(
+            next.contains("-- Moved into the HyprCustard look block:\n-- if hl.plugin"),
+            "{next}"
+        );
+        assert!(next.ends_with("y = 2\n"), "{next}");
+        // The second went with the line.
+        assert!(!still_live(&next, &hand[1].text));
+        assert!(hand_buttons(&next).is_empty());
+        // Sharing its line with other code, it is left alone.
+        let shared =
+            "if hl.plugin then hl.plugin.hyprbars.add_button({ icon = \"X\" }) foo() end\n";
+        let h = hand_buttons(shared);
+        assert!(take_button(shared, &h[0].text).is_none());
+        assert!(still_live(shared, &h[0].text));
+    }
 
     #[test]
     fn a_button_is_written_as_the_plugin_takes_it() {

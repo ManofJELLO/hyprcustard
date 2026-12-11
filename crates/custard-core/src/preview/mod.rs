@@ -549,25 +549,33 @@ fn spawn_still_windows(
     std::thread::spawn(move || {
         let mut windows: Vec<Child> = Vec::new();
         let mut named = false;
+        // A round that could not open two, or came soon after the last one
+        // because a window died within moments, is a miss; each miss waits
+        // longer first, so a terminal that fails to start or dies at once
+        // is not restarted over and over.
+        let mut misses: u32 = 0;
+        let mut last_round: Option<std::time::Instant> = None;
         while !stop.load(Ordering::SeqCst) {
             windows.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
             if windows.len() < 2 {
-                // Both again, in order, so the focused one is still the second.
-                for w in windows.drain(..) {
-                    reap(Some(w));
+                if misses > 0 {
+                    sleep_unless_stopped(Duration::from_secs(2 * u64::from(misses.min(15))), &stop);
                 }
-                for _ in 0..2 {
-                    if let Some(c) = spawn_demo_client(&socket, &card, lifetime) {
-                        windows.push(c);
-                    }
+                // Only the missing ones: one still up stays as it is. Names
+                // go by focus, not by order, so either can be the new one.
+                while windows.len() < 2 && !stop.load(Ordering::SeqCst) {
+                    let Some(c) = spawn_demo_client(&socket, &card, lifetime) else { break };
+                    windows.push(c);
                     sleep_unless_stopped(Duration::from_millis(400), &stop);
                 }
-                if windows.is_empty() {
-                    // No terminal to show; sleep rather than spin.
-                    sleep_unless_stopped(Duration::from_secs(5), &stop);
+                windows.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+                named = false;
+                let soon = last_round.is_some_and(|t| t.elapsed() < Duration::from_secs(10));
+                misses = if windows.len() < 2 || soon { misses + 1 } else { 0 };
+                last_round = Some(std::time::Instant::now());
+                if windows.len() < 2 {
                     continue;
                 }
-                named = false;
             }
             // Tried until it takes: the plugin is loaded by the instance's
             // own start-up, which can finish after the windows open.

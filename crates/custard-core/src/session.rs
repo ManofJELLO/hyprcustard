@@ -799,11 +799,17 @@ impl Session {
         // And their own title bar buttons, once the app sets the buttons:
         // the plugin would draw both sets.
         let mut buttons_taken = 0;
+        let mut buttons_left = Vec::new();
         if self.look.bar_buttons.is_some() {
             for hand in &self.config_buttons {
-                if let Some(next) = rules::comment_out(&updated, &hand.text) {
+                if let Some(next) = titlebars::take_button(&updated, &hand.text) {
                     updated = next;
                     buttons_taken += 1;
+                } else if !titlebars::still_live(&updated, &hand.text) {
+                    // It shared a guarded line with one just taken.
+                    buttons_taken += 1;
+                } else {
+                    buttons_left.push(hand.line);
                 }
             }
         }
@@ -811,6 +817,17 @@ impl Session {
         let shade_exists = block::split(&existing)?.is_some();
         if shade_changed && (shade_exists || self.config != Config::default()) {
             updated = block::splice(&updated, &emit::emit(&self.config)?)?;
+        }
+        // The look block's `hyprpm reload` only stands in for one nothing
+        // else runs: two at once can both load a plugin, and the second
+        // pops an error at login. The HyprWindowShade block's, or the
+        // user's own, may have come since it was turned on.
+        let mut loader_dropped = false;
+        if self.look.hyprpm_reload
+            && titlebars::runs_hyprpm(&block::remove_with(&updated, &look::MARKERS)?)
+        {
+            self.look.hyprpm_reload = false;
+            loader_dropped = true;
         }
         updated = if self.look.is_empty() {
             block::remove_with(&updated, &look::MARKERS)?
@@ -869,6 +886,25 @@ impl Session {
                 ". Commented out {} of your own title bar button{}, which the look block now sets",
                 if buttons_taken == 1 { "one".to_string() } else { buttons_taken.to_string() },
                 if buttons_taken == 1 { "" } else { "s" },
+            ));
+        }
+        if loader_dropped {
+            msg.push_str(
+                ". Took hyprpm reload out of the look block: something else in hyprland.lua \
+                 runs it now, and once is enough",
+            );
+        }
+        if !buttons_left.is_empty() {
+            let lines: Vec<String> = buttons_left.iter().map(|l| l.to_string()).collect();
+            msg.push_str(&format!(
+                ". Your title bar button{} on line {} share{} the line with other code, so {} \
+                 left alone and the plugin draws {} as well; comment {} out by hand",
+                if lines.len() == 1 { "" } else { "s" },
+                lines.join(", "),
+                if lines.len() == 1 { "s" } else { "" },
+                if lines.len() == 1 { "it is" } else { "they are" },
+                if lines.len() == 1 { "it" } else { "them" },
+                if lines.len() == 1 { "it" } else { "them" },
             ));
         }
         if !lost_taken.is_empty() {
@@ -1526,10 +1562,9 @@ impl Session {
                     .get("pages")
                     .and_then(Value::as_array)
                     .map(|a| a.iter().filter_map(Value::as_str).collect());
-                let on_pages = |key: &str| match (&pages, look::find(key)) {
-                    (None, _) => true,
-                    (Some(p), Some(o)) => p.contains(&o.group.page()),
-                    (Some(_), None) => false,
+                let on_pages = |key: &str| match &pages {
+                    None => true,
+                    Some(p) => p.contains(&look::page_of(key)),
                 };
                 let gone: Vec<String> =
                     self.look.values.keys().filter(|k| on_pages(k)).cloned().collect();
@@ -3669,6 +3704,23 @@ mod tests {
         assert!(written.contains("    hl.exec_cmd(\"hyprpm reload\")\nend)"), "{written}");
         assert_eq!(s.state()["titlebars"]["hyprpmAtLogin"], true);
         s.command("bars.loadAtLogin", &json!({ "on": false })).unwrap();
+
+        // Once something else runs it, the look block's copy goes.
+        s.command("bars.loadAtLogin", &json!({ "on": true })).unwrap();
+        s.save().unwrap();
+        let mut text = std::fs::read_to_string(&cfg_path).unwrap();
+        text.push_str(
+            "\nhl.on(\"hyprland.start\", function() hl.exec_cmd(\"hyprpm reload\") end)\n",
+        );
+        std::fs::write(&cfg_path, &text).unwrap();
+        s.reload_from_disk().unwrap();
+        s.command("look.set", &json!({ "key": "plugin.hyprbars.bar_height", "value": 20 }))
+            .unwrap();
+        let msg = s.save().unwrap();
+        assert!(msg.contains("Took hyprpm reload out"), "{msg}");
+        let written = std::fs::read_to_string(&cfg_path).unwrap();
+        assert_eq!(written.matches("hyprpm reload").count(), 1, "{written}");
+        assert!(!s.state()["titlebars"]["loadAtLogin"].as_bool().unwrap());
 
         // Leaving the buttons and the bar settings: the block goes.
         s.command("bars.leaveButtons", &json!({})).unwrap();

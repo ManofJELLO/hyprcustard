@@ -32,6 +32,9 @@ LookPage {
     }
 
     // Line numbers of their own add_button calls: "lines 40, 46".
+    // Their buttons Save cannot comment out, by line.
+    readonly property string stuckLines: barsPage.hand.filter(function (h) { return !h.movable })
+                                                      .map(function (h) { return h.line }).join(", ")
     readonly property string handLines: {
         var out = barsPage.hand.map(h => String(h.line))
         return (out.length === 1 ? "line " : "lines ") + out.join(", ")
@@ -131,10 +134,16 @@ LookPage {
                     wrapMode: Text.WordWrap
                     color: Theme.fgDim
                     font.pixelSize: Theme.fontSize
-                    text: "Your color scheme colors the bar and its title, through the Colors "
-                          + "page's Hyprland file, and the preview shows it. Set a bar or title "
-                          + "color here as well and whichever comes later in hyprland.lua wins: "
-                          + "the look block, or the line that loads the colors file."
+                    text: barsPage.bars.schemeWins
+                          ? "Your color scheme colors the bar and its title, through the Colors "
+                            + "page's Hyprland file. Its line comes after the look block in "
+                            + "hyprland.lua, so it wins over a bar or title color set here, and "
+                            + "the preview shows the scheme's. Move that line above the look block "
+                            + "to let this page decide."
+                          : "Your color scheme colors the bar and its title, through the Colors "
+                            + "page's Hyprland file, and the preview shows it. The look block "
+                            + "comes after that file's line in hyprland.lua, so a bar or title "
+                            + "color set here wins over the scheme's."
                 }
             }
 
@@ -285,6 +294,11 @@ LookPage {
                                             var j = barsPage.actions.findIndex(a => a.id === buttonRow.modelData.actionName)
                                             return j >= 0 ? j : barsPage.actions.length
                                         })
+                                        // Picking "A command of my own" on a button that
+                                        // already has one keeps its command.
+                                        var custom = barsPage.actions.findIndex(a => a.id === buttonRow.modelData.actionName) < 0
+                                        if (i >= barsPage.actions.length && custom)
+                                            return
                                         var command = i < barsPage.actions.length ? barsPage.actions[i].command : ""
                                         if (command !== buttonRow.modelData.action)
                                             barsPage.setButton(buttonRow.index, { action: command })
@@ -361,6 +375,11 @@ LookPage {
                           + " of its own (" + barsPage.handLines + "). Save comments "
                           + (barsPage.hand.length === 1 ? "it" : "them") + " out, so each "
                           + "button is drawn once."
+                          + (barsPage.stuckLines !== ""
+                             ? " Except line " + barsPage.stuckLines + ", which shares its line "
+                               + "with other code: comment that out by hand, or the plugin draws "
+                               + "it as well."
+                             : "")
                 }
 
                 ButtonRow {

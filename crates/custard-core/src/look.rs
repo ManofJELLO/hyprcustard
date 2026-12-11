@@ -2986,6 +2986,20 @@ pub static OPTIONS: &[Opt] = &[
     ),
 ];
 
+/// The page an option is on. A key this version does not offer — written
+/// by an older or newer one — goes by its prefix: a plugin's own page, else
+/// the Look page, so "Clear all" there still clears it.
+pub fn page_of(key: &str) -> &'static str {
+    if let Some(o) = find(key) {
+        return o.group.page();
+    }
+    if key.starts_with("plugin.hyprbars.") {
+        "titlebars"
+    } else {
+        "look"
+    }
+}
+
 /// The option with this key, if the page offers it.
 pub fn find(key: &str) -> Option<&'static Opt> {
     OPTIONS.iter().find(|o| o.key == key)
@@ -3843,6 +3857,14 @@ mod tests {
         assert!(guarded.contains("col = {"), "{lua}");
         assert!(guarded.trim_end().ends_with("end"), "{lua}");
         assert_eq!(lua.matches("if hl.plugin").count(), 1, "one guard per plugin: {lua}");
+    }
+
+    #[test]
+    fn a_key_this_version_does_not_offer_still_has_a_page() {
+        assert_eq!(page_of("decoration.rounding"), "look");
+        assert_eq!(page_of("plugin.hyprbars.bar_height"), "titlebars");
+        assert_eq!(page_of("decoration.some_future_option"), "look");
+        assert_eq!(page_of("plugin.hyprbars.some_future_option"), "titlebars");
     }
 
     #[test]

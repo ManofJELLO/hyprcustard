@@ -26,6 +26,8 @@ impl Session {
             "loadAtLoginSaved": self.saved_look.hyprpm_reload,
             // The color scheme sets the bar's colors, unless they are set here.
             "schemeColors": self.colors_applied.is_some() && self.scheme_reaches_hyprland(),
+            // And its line comes after the look block, so it wins.
+            "schemeWins": self.colors_applied.is_some() && self.scheme_comes_later(),
             "built": so.is_some(),
             "soPath": so.map(|p| paths::contract(&p)).unwrap_or_default(),
             "buttons": self.look.bar_buttons
@@ -142,17 +144,20 @@ impl Session {
             }
             _ => Vec::new(),
         };
+        let from_scheme =
+            |key: &str| scheme.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone());
+        // On the desktop the later of the two wins; see `scheme_comes_later`.
+        let scheme_first = self.scheme_comes_later();
         let mut values: Vec<(&str, LookValue)> = Vec::new();
         for o in look::OPTIONS.iter().filter(|o| o.group.page() == "titlebars") {
-            let value = self
-                .look
-                .values
-                .get(o.key)
-                .cloned()
+            let value = scheme_first
+                .then(|| from_scheme(o.key))
+                .flatten()
+                .or_else(|| self.look.values.get(o.key).cloned())
                 .or_else(|| {
                     self.live.bars_loaded.then(|| self.live.look.get(o.key).cloned()).flatten()
                 })
-                .or_else(|| scheme.iter().find(|(k, _)| *k == o.key).map(|(_, v)| v.clone()))
+                .or_else(|| from_scheme(o.key))
                 .or_else(|| {
                     self.config_values.iter().rev().find(|h| h.key == o.key).and_then(|h| {
                         let v = crate::rules::literal_table_json(&h.text)?;
@@ -170,6 +175,21 @@ impl Session {
         };
         let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
         titlebars::preview_lua(&refs, &buttons)
+    }
+
+    /// Whether the line loading the colors file comes after the look block
+    /// in hyprland.lua, so the scheme's title bar colors win over the ones
+    /// set here. With no look block yet, Save adds it at the end, after.
+    pub(super) fn scheme_comes_later(&self) -> bool {
+        if !self.scheme_reaches_hyprland() {
+            return false;
+        }
+        let Ok(text) = crate::paths::read_to_string(&self.settings.resolved_config_path()) else {
+            return false;
+        };
+        let Some(block) = text.find(look::MARKERS.begin) else { return false };
+        let code = crate::import::strip_comments(&crate::rules::outside_blocks(&text));
+        code.rfind("hyprcustard-colors.lua").is_some_and(|at| at > block)
     }
 
     /// Whether the applied color scheme reaches Hyprland: its target is on,
