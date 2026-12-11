@@ -92,6 +92,11 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     ),
     // FSC 0.15.
     ("style", "takes a style; the page's Popup style setting and FSC's tray cover it"),
+    // FSC 0.16.
+    (
+        "position",
+        "takes where the popup sits; the page's Pinned to setting and FSC's tray cover it",
+    ),
 ];
 
 /// Plugin uniforms that are not for shaders to declare.
