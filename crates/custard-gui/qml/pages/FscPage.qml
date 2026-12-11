@@ -381,7 +381,7 @@ Item {
                         Text {
                             required property var modelData
                             width: parent.width
-                            text: "line " + modelData.number + ":  " + modelData.text
+                            text: App.lineIn(modelData) + ":  " + modelData.text
                                   + (modelData.movable ? "" : "   (shares its line with other code)")
                             color: modelData.movable ? Theme.fgDim : Theme.error
                             font.family: Theme.monoFamily

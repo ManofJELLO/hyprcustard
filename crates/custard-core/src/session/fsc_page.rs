@@ -60,9 +60,13 @@ impl Session {
                 let path = self.settings.resolved_config_path();
                 let text =
                     if path.exists() { paths::read_to_string(&path)? } else { String::new() };
-                if !fsc::managed(&text)
-                    && fsc::user_lines(&text).iter().any(|l| l.does != fsc::Does::Other)
-                {
+                let theirs = self.count_anywhere(|t| {
+                    fsc::user_lines(t)
+                        .into_iter()
+                        .filter(|l| l.does != fsc::Does::Other)
+                        .collect::<Vec<_>>()
+                });
+                if !fsc::managed(&text) && theirs > 0 {
                     return Err(Error::other(
                         "Your config already starts Fishsticks & Custard or binds its keys. \
                          Take those lines over first, so nothing runs twice",
@@ -84,17 +88,37 @@ impl Session {
             "fsc.handOver" => {
                 let path = self.settings.resolved_config_path();
                 let text = paths::read_to_string(&path)?;
-                let (written, next) = fsc::hand_over(&text, &self.settings.fsc)?;
-                let moved = fsc::moved_lines(&written).len() - fsc::moved_lines(&text).len();
+                // Lines in the files hyprland.lua loads too: commented out
+                // where they are, their keys taken into the block here.
+                let tree = crate::config_tree::read(&path);
+                let elsewhere: Vec<fsc::Line> = tree
+                    .others()
+                    .iter()
+                    .flat_map(|part| {
+                        fsc::user_lines(&part.text).into_iter().map(|mut l| {
+                            l.file = part.name.clone();
+                            l
+                        })
+                    })
+                    .collect();
+                let others = self.edit_others(fsc::take_lines)?;
+                let (written, next) = fsc::hand_over_with(&text, &elsewhere, &self.settings.fsc)?;
+                let before = self.count_anywhere(fsc::moved_lines);
                 self.write_config_text(&path, &text, &written)?;
+                self.write_others(&others)?;
+                let moved = self.count_anywhere(fsc::moved_lines) - before;
                 self.settings.fsc = next;
                 self.settings.save()?;
+                let place = if others.is_empty() {
+                    paths::contract(&path)
+                } else {
+                    "your config".to_string()
+                };
                 Ok(Some(format!(
-                    "{} {} in {} {} commented out, and the Fishsticks & Custard block does \
+                    "{} {} in {place} {} commented out, and the Fishsticks & Custard block does \
                      what {} did. Give them back restores them",
                     moved,
                     if moved == 1 { "line" } else { "lines" },
-                    paths::contract(&path),
                     if moved == 1 { "is" } else { "are" },
                     if moved == 1 { "it" } else { "they" },
                 )))
@@ -103,7 +127,9 @@ impl Session {
                 let path = self.settings.resolved_config_path();
                 let text = paths::read_to_string(&path)?;
                 let written = fsc::give_back(&text)?;
+                let others = self.edit_others(|t, _| fsc::give_back(t))?;
                 self.write_config_text(&path, &text, &written)?;
+                self.write_others(&others)?;
                 Ok(Some("Your own Fishsticks & Custard lines are back as they were".into()))
             }
             "fsc.stage" => {
@@ -172,11 +198,14 @@ impl Session {
     }
 
     /// Read the Hyprland config's lines and FSC's config again.
-    pub(super) fn refresh_fsc(&mut self, hyprland: &str) {
-        self.desk.fsc_lines = fsc::user_lines(hyprland);
-        self.desk.fsc_moved = fsc::moved_lines(hyprland);
+    pub(super) fn refresh_fsc(&mut self, tree: &crate::config_tree::Tree) {
+        let hyprland = tree.parts.first().map(|p| p.text.as_str()).unwrap_or("");
+        self.desk.fsc_lines = tree.gather(fsc::user_lines, |l, f| l.file = f.to_string());
+        self.desk.fsc_moved = tree.gather(fsc::moved_lines, |_, _| {});
         self.desk.fsc_block = fsc::block_text(hyprland);
-        self.desk.fsc_clashes = fsc::clashes(&self.settings.fsc, hyprland);
+        let parts: Vec<(&str, &str)> =
+            tree.parts.iter().map(|p| (p.name.as_str(), p.text.as_str())).collect();
+        self.desk.fsc_clashes = fsc::clashes_in(&self.settings.fsc, &parts);
         let path = fsc::config_path();
         match fsc::read_config(&path).and_then(|t| fsc::config_values(&t)) {
             Ok(values) => {

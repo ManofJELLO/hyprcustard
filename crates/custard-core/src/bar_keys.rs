@@ -101,6 +101,10 @@ pub struct Bind {
     /// own, at the top level of the file (so the names it uses, such as
     /// `mainMod`, are still in scope at the end of the file).
     pub movable: bool,
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself. Each file's handed-over keys are bound in a
+    /// block at the end of that same file, where its names are in scope.
+    pub file: String,
 }
 
 /// The command that opens a menu in a running bar.
@@ -124,7 +128,13 @@ pub fn user_binds(text: &str) -> Vec<Bind> {
                 return None;
             }
             let kind = classify(text, number, t)?;
-            Some(Bind { number, text: t.to_string(), kind, movable: movable(line) })
+            Some(Bind {
+                number,
+                text: t.to_string(),
+                kind,
+                movable: movable(line),
+                file: String::new(),
+            })
         })
         .collect()
 }
@@ -138,7 +148,13 @@ pub fn moved_binds(text: &str) -> Vec<Bind> {
             // One that no longer reads as a menu still counts as a launcher,
             // so it is never stranded behind the marker.
             let kind = classify(text, i + 1, rest).unwrap_or(Kind::Launcher);
-            Some(Bind { number: i + 1, text: rest.to_string(), kind, movable: true })
+            Some(Bind {
+                number: i + 1,
+                text: rest.to_string(),
+                kind,
+                movable: true,
+                file: String::new(),
+            })
         })
         .collect()
 }
@@ -185,6 +201,70 @@ pub fn hand_over(text: &str, kind: Kind, program: &Path, config_home: &Path) -> 
         out.push_str(l);
     }
     rebuild(&out, program, config_home)
+}
+
+/// [`hand_over`] across a config split into files, `(name, text)` each,
+/// `hyprland.lua` first with an empty name: every file's new text, in the
+/// same order. Each file's keys are bound again in a block at the end of
+/// that file, where the names they use are in scope. Refused, with nothing
+/// changed, as [`hand_over`] is; the message names the file.
+pub fn hand_over_files(
+    parts: &[(&str, &str)],
+    kind: Kind,
+    program: &Path,
+    config_home: &Path,
+) -> Result<Vec<String>> {
+    if !parts.iter().any(|(_, t)| has(t, kind)) {
+        // The usual "no key to hand over".
+        let main = parts.first().map(|(_, t)| *t).unwrap_or("");
+        return hand_over(main, kind, program, config_home).map(|t| vec![t]);
+    }
+    parts
+        .iter()
+        .map(|(name, text)| {
+            if !has(text, kind) {
+                return Ok(text.to_string());
+            }
+            hand_over(text, kind, program, config_home).map_err(|e| {
+                if name.is_empty() {
+                    e
+                } else {
+                    Error::other(format!("In {name}: {e}"))
+                }
+            })
+        })
+        .collect()
+}
+
+/// [`give_back`] across a config split into files, as
+/// [`hand_over_files`] takes them.
+pub fn give_back_files(
+    parts: &[(&str, &str)],
+    kind: Kind,
+    program: &Path,
+    config_home: &Path,
+) -> Result<Vec<String>> {
+    parts
+        .iter()
+        .enumerate()
+        .map(|(i, (_, text))| {
+            if i == 0 || has_moved(text, kind) {
+                give_back(text, kind, program, config_home)
+            } else {
+                Ok(text.to_string())
+            }
+        })
+        .collect()
+}
+
+/// Whether `text` has a binding of `kind` to hand over.
+pub fn has(text: &str, kind: Kind) -> bool {
+    user_binds(text).iter().any(|b| b.kind == kind)
+}
+
+/// Whether `text` has a handed-over binding of `kind` to give back.
+pub fn has_moved(text: &str, kind: Kind) -> bool {
+    moved_binds(text).iter().any(|b| b.kind == kind)
 }
 
 /// Put the user's bindings of `kind` back as they were, and take theirs out
@@ -366,6 +446,46 @@ mod tests {
 
     fn qs() -> &'static Path {
         Path::new("/usr/bin/qs")
+    }
+
+    #[test]
+    fn keys_in_a_loaded_file_are_bound_again_in_that_file() {
+        let main = "require(\"keybinds\")\nhl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"kitty\"))\n";
+        let keys = "local mainMod = \"SUPER\"\n\
+                    hl.bind(mainMod .. \" + space\", hl.dsp.exec_cmd(\"fuzzel\"))\n";
+        let parts = [("", main), ("keybinds.lua", keys)];
+
+        let new = hand_over_files(&parts, Kind::Launcher, qs(), home()).unwrap();
+        // Nothing to take in hyprland.lua, so no block there.
+        assert_eq!(new[0], main);
+        // In keybinds.lua: the line marked, and the block at its end, where
+        // mainMod is still in scope.
+        assert!(new[1].contains(&format!("{MOVED}hl.bind(mainMod")), "{}", new[1]);
+        let (_, block) = block_text(&new[1]).expect("a block in keybinds.lua");
+        assert!(block.contains("hl.bind(mainMod .. \" + space\""), "{block}");
+        assert!(block.contains("|| \" .. (\"fuzzel\")"), "{block}");
+        assert_eq!(moved_binds(&new[1]).len(), 1);
+
+        // Given back, both files as they were.
+        let parts = [("", new[0].as_str()), ("keybinds.lua", new[1].as_str())];
+        let back = give_back_files(&parts, Kind::Launcher, qs(), home()).unwrap();
+        assert_eq!(back, vec![main.to_string(), keys.to_string()]);
+
+        // None anywhere: the usual refusal.
+        let none = [("", main), ("keybinds.lua", "local mainMod = \"SUPER\"\n")];
+        let e = hand_over_files(&none, Kind::Power, qs(), home()).unwrap_err();
+        assert!(e.to_string().contains("No key in your config opens a power menu"), "{e}");
+
+        // One that cannot be moved alone is refused, naming its file.
+        let stuck = [
+            ("", main),
+            (
+                "keybinds.lua",
+                "if x then\n    hl.bind(\"SUPER + R\", hl.dsp.exec_cmd(\"fuzzel\"))\nend\n",
+            ),
+        ];
+        let e = hand_over_files(&stuck, Kind::Launcher, qs(), home()).unwrap_err();
+        assert!(e.to_string().starts_with("In keybinds.lua:"), "{e}");
     }
 
     #[test]

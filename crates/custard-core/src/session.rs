@@ -1355,8 +1355,8 @@ impl Session {
             bar_login_block: crate::bar::block_text(&text),
             notify_lines: tree.gather(crate::notify::user_lines, |l, f| l.file = tag(f)),
             notify_moved: tree.gather(crate::notify::moved_lines, |l, f| l.file = tag(f)),
-            bar_keys: crate::bar_keys::user_binds(&text),
-            bar_keys_moved: crate::bar_keys::moved_binds(&text),
+            bar_keys: tree.gather(crate::bar_keys::user_binds, |b, f| b.file = tag(f)),
+            bar_keys_moved: tree.gather(crate::bar_keys::moved_binds, |b, f| b.file = tag(f)),
             cursor_lines: tree.gather(crate::icons::lines_that_win, |l, f| l.file = tag(f)),
             cursor_moved: tree.gather(crate::icons::moved_lines, |_, _| {}),
             cursor_managed: crate::icons::managed(&text),
@@ -1366,7 +1366,7 @@ impl Session {
                 .collect(),
             ..Default::default()
         };
-        self.refresh_fsc(&text);
+        self.refresh_fsc(&tree);
         // Only the two variables are needed, not all of Desktop::read.
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let uses_ct = matches!(env("QT_QPA_PLATFORMTHEME").as_deref(), Some("qt5ct" | "qt6ct"));
@@ -4494,6 +4494,59 @@ mod tests {
 
         s.command("fsc.giveBack", &json!({})).unwrap();
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), mine);
+    }
+
+    #[test]
+    fn fishsticks_lines_in_a_loaded_file_are_taken_over_and_given_back() {
+        let main = "require(\"autostart\")\nrequire(\"keys\")\n";
+        let (dir, cfg, mut s) = rule_session(main);
+        let start = "hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"fscd\")\nend)\n";
+        let keys = "hl.bind(\"SUPER + A\", hl.dsp.exec_cmd(\"fsc type\"))\n\
+                    hl.bind(\"SUPER + period\", hl.dsp.exec_cmd(\"kitty\"))\n";
+        std::fs::write(dir.path().join("autostart.lua"), start).unwrap();
+        std::fs::write(dir.path().join("keys.lua"), keys).unwrap();
+        s.read_theirs();
+        s.refresh_desk();
+        let view = &s.state()["fsc"];
+        let files: Vec<&str> = view["userLines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["file"].as_str().unwrap())
+            .collect();
+        assert_eq!(files, ["autostart.lua", "keys.lua"]);
+
+        // Its block would run it twice beside lines in another file too.
+        let settings = serde_json::to_value(&s.settings.fsc).unwrap();
+        let e = s.command("fsc.set", &json!({ "settings": settings })).unwrap_err();
+        assert!(e.to_string().contains("Take those lines over first"), "{e}");
+
+        let msg = s.command("fsc.handOver", &json!({})).unwrap().unwrap();
+        assert!(msg.starts_with("2 lines in your config"), "{msg}");
+        let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
+        assert!(read("keys.lua").starts_with(crate::fsc::MOVED), "{}", read("keys.lua"));
+        assert!(read("autostart.lua").contains(crate::fsc::MOVED));
+        // The block, in hyprland.lua, does what they did.
+        assert!(s.settings.fsc.autostart);
+        let main_now = std::fs::read_to_string(&cfg).unwrap();
+        assert!(
+            main_now.contains("hl.bind(\"SUPER + A\", hl.dsp.exec_cmd(\"fsc type\"))"),
+            "{main_now}"
+        );
+
+        // A key of FSC's that another file binds is named with its file.
+        let mut next = s.settings.fsc.clone();
+        next.keys[5].key = "SUPER + period".into();
+        next.keys[5].enabled = true;
+        let settings = serde_json::to_value(&next).unwrap();
+        s.command("fsc.set", &json!({ "settings": settings })).unwrap();
+        let clashes = s.state()["fsc"]["clashes"].to_string();
+        assert!(clashes.contains("line 2 of keys.lua"), "{clashes}");
+
+        s.command("fsc.giveBack", &json!({})).unwrap();
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), main);
+        assert_eq!(read("autostart.lua"), start);
+        assert_eq!(read("keys.lua"), keys);
     }
 
     #[test]

@@ -1029,7 +1029,7 @@ Item {
                                     required property var modelData
                                     readonly property bool isMoved: keyRow.moved.indexOf(modelData) >= 0
                                     width: parent ? parent.width : 0
-                                    text: (isMoved ? "handed over, line " : "line ") + modelData.number
+                                    text: (isMoved ? "handed over, " : "") + App.lineIn(modelData)
                                           + ":  " + modelData.text
                                     color: isMoved ? Theme.muted : modelData.movable === false ? Theme.warn : Theme.fg
                                     font.family: Theme.monoFamily

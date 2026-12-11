@@ -305,6 +305,9 @@ pub struct Line {
     pub movable: bool,
     /// What it does.
     pub does: Does,
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself.
+    pub file: String,
 }
 
 /// Lines outside every managed block, not commented out, that start `fscd`
@@ -321,7 +324,7 @@ pub fn user_lines(text: &str) -> Vec<Line> {
                 Does::Start => movable(l),
                 _ => one_bind(t),
             };
-            Some(Line { number, text: t.to_string(), movable, does })
+            Some(Line { number, text: t.to_string(), movable, does, file: String::new() })
         })
         .collect()
 }
@@ -400,18 +403,22 @@ fn one_bind(t: &str) -> bool {
 /// some other way are left alone. Refused, with nothing changed, when a
 /// line to move shares its line with other code.
 pub fn hand_over(text: &str, s: &FscSettings) -> Result<(String, FscSettings)> {
-    let lines: Vec<Line> = user_lines(text).into_iter().filter(|l| l.does != Does::Other).collect();
-    let stuck: Vec<String> =
-        lines.iter().filter(|l| !l.movable).map(|l| l.number.to_string()).collect();
-    if !stuck.is_empty() {
-        return Err(Error::other(format!(
-            "{} {} of hyprland.lua runs Fishsticks & Custard alongside other code, so it \
-             cannot be commented out on its own. Put it on a line of its own, or remove it \
-             yourself, and try again",
-            if stuck.len() == 1 { "Line" } else { "Lines" },
-            stuck.join(", ")
-        )));
-    }
+    hand_over_with(text, &[], s)
+}
+
+/// [`hand_over`] for a config split across files: `elsewhere` are the lines
+/// in the files `hyprland.lua` loads, which [`take_lines`] comments out
+/// there. Their keys go into the block too, which stays in `hyprland.lua`:
+/// it is written from the settings, so it needs none of their names.
+pub fn hand_over_with(
+    text: &str,
+    elsewhere: &[Line],
+    s: &FscSettings,
+) -> Result<(String, FscSettings)> {
+    let here: Vec<Line> = user_lines(text).into_iter().filter(|l| l.does != Does::Other).collect();
+    let out = take_lines(text, "hyprland.lua")?;
+    let lines: Vec<&Line> =
+        here.iter().chain(elsewhere.iter().filter(|l| l.does != Does::Other)).collect();
 
     let mut next = s.clone().sanitized();
     if !lines.is_empty() {
@@ -437,7 +444,26 @@ pub fn hand_over(text: &str, s: &FscSettings) -> Result<(String, FscSettings)> {
             Does::Other => {}
         }
     }
+    let written = if next.any() { block::splice_with(&out, &body(&next), &MARKERS)? } else { out };
+    Ok((written, next))
+}
 
+/// Comment out the lines in `text` that start `fscd` or bind its keys, for
+/// [`hand_over_with`]. Refused, with nothing changed, when one shares its
+/// line with other code; `file` names the file in the message.
+pub fn take_lines(text: &str, file: &str) -> Result<String> {
+    let lines: Vec<Line> = user_lines(text).into_iter().filter(|l| l.does != Does::Other).collect();
+    let stuck: Vec<String> =
+        lines.iter().filter(|l| !l.movable).map(|l| l.number.to_string()).collect();
+    if !stuck.is_empty() {
+        return Err(Error::other(format!(
+            "{} {} of {file} runs Fishsticks & Custard alongside other code, so it \
+             cannot be commented out on its own. Put it on a line of its own, or remove it \
+             yourself, and try again",
+            if stuck.len() == 1 { "Line" } else { "Lines" },
+            stuck.join(", ")
+        )));
+    }
     let numbers: Vec<usize> = lines.iter().map(|l| l.number).collect();
     let mut out = String::new();
     for (i, l) in split_keep(text).into_iter().enumerate() {
@@ -448,8 +474,7 @@ pub fn hand_over(text: &str, s: &FscSettings) -> Result<(String, FscSettings)> {
             out.push_str(l);
         }
     }
-    let written = if next.any() { block::splice_with(&out, &body(&next), &MARKERS)? } else { out };
-    Ok((written, next))
+    Ok(out)
 }
 
 /// Take the block out and put the user's lines back as they were.
@@ -499,24 +524,37 @@ fn modmask(key: &str) -> Option<(u32, String)> {
 /// only `HL.Dispatcher(exec_cmd) 53`, which says nothing about what it runs,
 /// and the file is what the next reload will do anyway.
 pub fn clashes(s: &FscSettings, config: &str) -> Vec<Value> {
-    let mut ours = false;
-    let mut binds: Vec<(usize, (u32, String), &str)> = Vec::new();
-    for (i, l) in config.lines().enumerate() {
-        let t = l.trim();
-        if t == MARKERS.begin {
-            ours = true;
-            continue;
-        }
-        if t == MARKERS.end {
-            ours = false;
-            continue;
-        }
-        let Some(rest) = t.strip_prefix("hl.bind(") else { continue };
-        if ours || classify(t).is_some() {
-            continue;
-        }
-        if let Some(mm) = lua_string(rest.trim_start()).as_deref().and_then(modmask) {
-            binds.push((i + 1, mm, t));
+    clashes_in(s, &[("", config)])
+}
+
+/// [`clashes`] across a config split into files: `(name, text)` each, the
+/// name empty for `hyprland.lua`.
+pub fn clashes_in(s: &FscSettings, parts: &[(&str, &str)]) -> Vec<Value> {
+    let mut binds: Vec<(String, (u32, String), &str)> = Vec::new();
+    for (name, config) in parts {
+        let mut ours = false;
+        for (i, l) in config.lines().enumerate() {
+            let t = l.trim();
+            if t == MARKERS.begin {
+                ours = true;
+                continue;
+            }
+            if t == MARKERS.end {
+                ours = false;
+                continue;
+            }
+            let Some(rest) = t.strip_prefix("hl.bind(") else { continue };
+            if ours || classify(t).is_some() {
+                continue;
+            }
+            if let Some(mm) = lua_string(rest.trim_start()).as_deref().and_then(modmask) {
+                let at = if name.is_empty() {
+                    format!("line {}", i + 1)
+                } else {
+                    format!("line {} of {name}", i + 1)
+                };
+                binds.push((at, mm, t));
+            }
         }
     }
     let mut out = Vec::new();
@@ -525,7 +563,7 @@ pub fn clashes(s: &FscSettings, config: &str) -> Vec<Value> {
         let taken: Vec<String> = binds
             .iter()
             .filter(|(_, (m, bk), _)| *m == mask && bk.eq_ignore_ascii_case(&key))
-            .map(|(n, _, t)| format!("line {n}: {t}"))
+            .map(|(at, _, t)| format!("{at}: {t}"))
             .collect();
         if !taken.is_empty() {
             out.push(json!({ "action": k.action, "key": k.key, "taken": taken }));

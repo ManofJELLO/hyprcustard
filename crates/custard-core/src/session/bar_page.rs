@@ -266,20 +266,39 @@ impl Session {
                 self.bar_ready()?;
                 let path = self.settings.resolved_config_path();
                 let text = paths::read_to_string(&path)?;
-                let next = if on {
-                    bar_keys::hand_over(&text, kind, &program, &home)?
+                // In every file the config loads, each file's keys bound
+                // again at the end of that file, where its names are in
+                // scope.
+                let tree = crate::config_tree::read(&path);
+                let parts: Vec<(&str, &str)> = std::iter::once(("", text.as_str()))
+                    .chain(tree.others().iter().map(|p| (p.name.as_str(), p.text.as_str())))
+                    .collect();
+                let mut new = if on {
+                    bar_keys::hand_over_files(&parts, kind, &program, &home)?
                 } else {
-                    bar_keys::give_back(&text, kind, &program, &home)?
-                };
+                    bar_keys::give_back_files(&parts, kind, &program, &home)?
+                }
+                .into_iter();
+                let next = new.next().unwrap_or_else(|| text.clone());
+                let others: Vec<(crate::config_tree::Part, String)> = tree
+                    .others()
+                    .iter()
+                    .zip(new)
+                    .filter(|(p, n)| *n != p.text)
+                    .map(|(p, n)| (p.clone(), n))
+                    .collect();
+                let place =
+                    if others.is_empty() { paths::contract(&path) } else { "your config".into() };
                 self.write_config_text(&path, &text, &next)?;
+                self.write_others(&others)?;
                 let what = match kind {
                     bar_keys::Kind::Launcher => "launcher",
                     bar_keys::Kind::Power => "power menu",
                 };
                 Ok(Some(if on {
                     format!(
-                        "The key now opens the bar's {what}, and still runs your old command                          while the bar is not running. Your line in {} is commented out",
-                        paths::contract(&path)
+                        "The key now opens the bar's {what}, and still runs your old command \
+                         while the bar is not running. Your line in {place} is commented out"
                     )
                 } else {
                     format!("Your {what} key is back as it was")
@@ -580,10 +599,17 @@ impl Session {
                 .map(|&kind| {
                     let of = |binds: &[bar_keys::Bind]| {
                         binds
-                    .iter()
-                    .filter(|b| b.kind == kind)
-                    .map(|b| json!({ "number": b.number, "text": b.text, "movable": b.movable }))
-                    .collect::<Vec<_>>()
+                            .iter()
+                            .filter(|b| b.kind == kind)
+                            .map(|b| {
+                                json!({
+                                    "number": b.number,
+                                    "text": b.text,
+                                    "movable": b.movable,
+                                    "file": b.file,
+                                })
+                            })
+                            .collect::<Vec<_>>()
                     };
                     let command = bar_keys::ipc_command(
                         program.as_deref().unwrap_or(std::path::Path::new("qs")),
