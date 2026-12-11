@@ -23,7 +23,8 @@ fn hyprctl(args: &[&str]) -> String {
 #[test]
 #[ignore = "edits and reloads a nested Hyprland's config: see the top of the file"]
 fn a_saved_split_config_loads_in_hyprland() {
-    let home = PathBuf::from(std::env::var("HYPRCUSTARD_SPLIT_HOME").expect("HYPRCUSTARD_SPLIT_HOME"));
+    let home =
+        PathBuf::from(std::env::var("HYPRCUSTARD_SPLIT_HOME").expect("HYPRCUSTARD_SPLIT_HOME"));
     let gaps = home.join("hypr/configs/gaps.lua");
     let before = std::fs::read_to_string(&gaps).unwrap();
     assert!(before.contains("gaps_in"), "{before}");
