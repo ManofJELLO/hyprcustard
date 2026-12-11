@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.21.0
 
 - **A newer Hyprland is said once.** When the Hyprland running is newer than
   the one this hyprcustard was tested with (0.57), a note at the top of the
@@ -13,6 +13,8 @@ workflow puts each version's section on its GitHub release.
   ML4W, Caelestia or JaKooLit's dots gets a note when the app opens: those
   have their own tools for the same settings, which may set hyprcustard's
   changes back.
+- **README:** who hyprcustard is for, and what the release download needs of
+  Qt (6.12 for this release; build it yourself on an older Qt).
 - Bug report details now say which Hyprland this hyprcustard was tested with.
 
 ## 0.20.0
