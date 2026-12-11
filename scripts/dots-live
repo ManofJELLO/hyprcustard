@@ -1,0 +1,66 @@
+#!/bin/bash
+# Run real people's Hyprland configs, each in its own nested Hyprland inside
+# scripts/sandbox, and check the app against them live: the config as it is,
+# after a save, and after taking the app out (tests/dotfiles_live.rs).
+#
+#   scripts/dots-live <folder of cloned dotfile repos> [<output folder>] [<only>]
+#
+# <only>, a grep pattern, keeps the configs whose path matches it.
+#
+# Each config gets a fresh home. Nothing from the repos runs outside the
+# sandbox; the nested Hyprland's only screen is headless, so nothing shows on
+# the desktop. Needs a running Hyprland session to nest in.
+set -euo pipefail
+dots=$(realpath "$1")
+out=$(realpath -m "${2:-target/dots-live}")
+here=$(cd "$(dirname "$0")/.." && pwd)
+[[ -n ${WAYLAND_DISPLAY:-} ]] || { echo "dots-live: no Wayland session to nest in" >&2; exit 1; }
+
+bin=$(cd "$here" && cargo test -p custard-core --test dotfiles_live --no-run --message-format=json 2>/dev/null \
+  | python3 -c 'import json,sys
+for l in sys.stdin:
+    m = json.loads(l)
+    if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "dotfiles_live" and m.get("executable"):
+        print(m["executable"])')
+[[ -x $bin ]] || { echo "dots-live: could not build the test" >&2; exit 1; }
+
+# Every hypr folder with a hyprland.lua, as tests/dotfiles.rs picks them.
+mapfile -t configs < <(cd "$dots" && find . -path '*/.git' -prune -o -type f -name hyprland.lua -path '*/hypr/hyprland.lua' -print \
+  | grep -viE 'sddm|greetd|greeter|themes' | sed 's|/hyprland.lua$||; s|^\./||' | sort \
+  | grep -E -- "${3:-.}" || true)
+(( ${#configs[@]} )) || { echo "dots-live: no hypr/hyprland.lua found in $dots" >&2; exit 1; }
+
+mkdir -p "$out"
+status=0
+for c in "${configs[@]}"; do
+  label=${c//\//_}
+  run="$out/$label"
+  # A fresh home each time; the previous run's is moved aside, not deleted.
+  [[ -e $run ]] && mv "$run" "$run.$(date +%s)"
+  mkdir -p "$run/home" "$run/out"
+  echo "== $c"
+  export SANDBOX_RO="$bin:/opt/dotfiles_live $dots:/dots"
+  export SANDBOX_RW="$run/out:/out"
+  export SANDBOX_ENV="HYPRCUSTARD_LIVE_CONFIG=/dots/$c HYPRCUSTARD_LIVE_OUT=/out"
+  # One connection to the session's compositor, made here and handed in by
+  # number; parentfd.py never passes the socket's path.
+  if python3 -I - "$here/scripts/sandbox" "$run/home" /opt/dotfiles_live --ignored --exact \
+       a_real_config_loads_after_a_save_and_after_taking_the_app_out --nocapture \
+       > "$run/test.log" 2>&1 <<'PY'
+import os, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]))
+fd = s.detach()
+os.set_inheritable(fd, True)
+os.environ["CUSTARD_PARENT_FD"] = str(fd)
+os.execvp(sys.argv[1], sys.argv[1:])
+PY
+  then
+    echo "   ok"
+  else
+    echo "   FAILED: see $run/test.log"
+    status=1
+  fi
+  sed -n '/^--- summary/,/^--- end/p' "$run/test.log" | sed '1d;$d' | sed 's/^/   /'
+done 2>&1
+exit $status

@@ -9,6 +9,9 @@
 //!
 //! HYPRCUSTARD_DOTS=<a folder of cloned dotfile repos> \
 //!   cargo test -p custard-core --test dotfiles -- --ignored --nocapture --test-threads=1
+//!
+//! tests/dotfiles_live.rs runs them too, in a nested Hyprland inside a
+//! sandbox: `make dots-live DOTS=<the same folder>`.
 
 use std::path::{Path, PathBuf};
 

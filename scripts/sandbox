@@ -1,0 +1,40 @@
+#!/bin/bash
+# Run a command in a throwaway sandbox, for running configs from the
+# internet: no network, the system read-only, its own PID namespace, an
+# empty /run and /tmp, and none of the real home folder. The sandbox's home
+# is a folder you give, bound read-write at /home/box.
+#
+#   scripts/sandbox <home folder> <command...>
+#
+#   SANDBOX_RO="host:inside ..."   more folders, read-only
+#   SANDBOX_RW="host:inside ..."   more folders, read-write
+#   SANDBOX_ENV="NAME=value ..."   more environment (the rest is cleared)
+#   CUSTARD_PARENT_FD=<fd>         an open connection to the session's
+#                                  compositor (scripts/dots-live opens it),
+#                                  passed on by number for a nested
+#                                  Hyprland's WAYLAND_SOCKET. The socket's
+#                                  path never goes in, so nothing in here can
+#                                  open a connection of its own.
+set -euo pipefail
+home=$1; shift
+run=/run/user/$(id -u)
+extra=()
+if [[ -n ${CUSTARD_PARENT_FD:-} ]]; then
+  extra+=(--setenv CUSTARD_PARENT_FD "$CUSTARD_PARENT_FD")
+fi
+for pair in ${SANDBOX_RO:-}; do extra+=(--ro-bind "${pair%%:*}" "${pair#*:}"); done
+for pair in ${SANDBOX_RW:-}; do extra+=(--bind "${pair%%:*}" "${pair#*:}"); done
+for kv in ${SANDBOX_ENV:-}; do extra+=(--setenv "${kv%%=*}" "${kv#*=}"); done
+exec bwrap --unshare-all --die-with-parent --new-session \
+  --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 \
+  --symlink usr/bin /bin --symlink usr/bin /sbin --ro-bind /etc /etc \
+  --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri --ro-bind /sys /sys \
+  --tmpfs /tmp --tmpfs /run --dir "$run" --chmod 0700 "$run" \
+  --bind "$home" /home/box --chdir /home/box \
+  --clearenv --setenv HOME /home/box --setenv USER box --setenv PATH /usr/bin \
+  --setenv XDG_RUNTIME_DIR "$run" --setenv XDG_CONFIG_HOME /home/box/.config \
+  --setenv XDG_DATA_HOME /home/box/.local/share --setenv XDG_STATE_HOME /home/box/.local/state \
+  --setenv XDG_CACHE_HOME /home/box/.cache --setenv GSETTINGS_BACKEND memory \
+  --setenv HYPRLAND_NO_CRASHREPORTER 1 --setenv HYPRLAND_NO_SD_NOTIFY 1 \
+  --setenv CUSTARD_SANDBOX 1 \
+  "${extra[@]}" "$@"

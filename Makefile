@@ -9,7 +9,7 @@ WATCH := custard-watch
 QMLLINT ?= qmllint
 QML_FILES := $(shell find crates/custard-gui/qml -name '*.qml')
 
-.PHONY: all build release test check install uninstall clean shots aur-bin icons shaders local-pkg live \
+.PHONY: all build release test check install uninstall clean shots aur-bin icons shaders local-pkg live dots-live \
 	upstream-check bump style style-gallery style-test style-spec
 
 all: release
@@ -133,6 +133,12 @@ live:
 	$(CARGO) test -p custard-core --test first_run_nested --test rules_nested \
 	  --test themes_nested --test colors_nested --test bar_nested \
 	  -- --ignored --test-threads=1
+
+# Real people's configs, each run in a nested Hyprland inside a sandbox
+# (scripts/sandbox: no network, no real home), checked as they are, after a
+# save and after taking the app out. DOTS is a folder of cloned dotfiles.
+dots-live:
+	scripts/dots-live $(DOTS)
 
 # Before every release: the HyprWindowShade and Fishsticks & Custard people
 # actually get, against what hyprcustard writes for them and mirrors of them.
