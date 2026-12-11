@@ -29,7 +29,6 @@ Module {
     tooltip: (count === 0 ? "No notifications" : count === 1 ? "1 notification" : count + " notifications")
              + (dnd ? "\nDo not disturb is on: popups are held back." : "")
              + "\nClick for the list; right-click for do not disturb."
-    padRight: 11
 
     buttons: Qt.LeftButton | Qt.RightButton
     onClicked: mouse => {

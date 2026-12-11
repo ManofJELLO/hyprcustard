@@ -9,8 +9,8 @@ Module {
     property var last: null
 
     text: Config.glyphs ? Math.round(usage) + "% " : "CPU " + Math.round(usage) + "%"
+    textAlign: "right"
     minText: Config.glyphs ? "100% " : "CPU 100%"
-    padRight: 11
 
     FileView {
         id: stat

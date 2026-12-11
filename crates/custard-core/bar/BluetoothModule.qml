@@ -17,6 +17,8 @@ Module {
           ? (!on ? String.fromCodePoint(0xf00b2)
              : connected.length > 0 ? " " + connected.length : "")
           : (!on ? "BT off" : connected.length > 0 ? "BT " + connected.length : "BT")
+    // The rune stays put and the count appears after it.
+    textAlign: "left"
     minText: Config.glyphs ? " 9" : "BT off"
     tooltip: adapter === null ? "No Bluetooth adapter found"
            : !on ? "Bluetooth is off"

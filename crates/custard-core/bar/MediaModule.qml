@@ -34,7 +34,7 @@ Module {
     // At most 450; Bar.qml lowers it to the room the window's title leaves.
     maxTextWidth: 450
     padLeft: 11
-    padRight: 16.5
+    padRight: Theme.groupPad
     edgeRight: 3
     edgeColor: Theme.blue
 

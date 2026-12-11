@@ -134,6 +134,8 @@ PanelWindow {
             id: rightRow
             anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
             anchors.margins: Config.brutal ? Theme.inkWidth : 0
+            // The last module's own room is a little short of the box's end.
+            anchors.rightMargin: (Config.brutal ? Theme.inkWidth : 0) + Theme.groupPad - Theme.modulePad
             spacing: 0
             MediaModule {
                 id: mediaMod
@@ -152,24 +154,24 @@ PanelWindow {
             CpuModule {
                 id: cpuMod
                 shown: Config.has("cpu")
-                edgeLeft: 3; padLeft: 16.5; edgeColor: Theme.green
+                edgeLeft: 3; padLeft: Theme.groupPad; edgeColor: Theme.green
             }
             MemoryModule {
                 id: memMod
                 readonly property bool leads: !cpuMod.visible
                 shown: Config.has("memory")
-                edgeLeft: leads ? 3 : 0; padLeft: leads ? 16.5 : 11; edgeColor: Theme.green
+                edgeLeft: leads ? 3 : 0; padLeft: leads ? Theme.groupPad : Theme.modulePad; edgeColor: Theme.green
             }
             TempModule {
                 id: cpuTempMod
                 readonly property bool leads: !cpuMod.visible && !memMod.visible
                 kind: "cpu"; glyph: 0xf050f; shown: Config.has("cpu_temp")
-                edgeLeft: leads ? 3 : 0; padLeft: leads ? 16.5 : 11; edgeColor: Theme.green
+                edgeLeft: leads ? 3 : 0; padLeft: leads ? Theme.groupPad : Theme.modulePad; edgeColor: Theme.green
             }
             TempModule {
                 readonly property bool leads: !cpuMod.visible && !memMod.visible && !cpuTempMod.visible
                 kind: "gpu"; glyph: 0xf08ae; shown: Config.has("gpu_temp")
-                edgeLeft: leads ? 3 : 0; padLeft: leads ? 16.5 : 11; edgeColor: Theme.green
+                edgeLeft: leads ? 3 : 0; padLeft: leads ? Theme.groupPad : Theme.modulePad; edgeColor: Theme.green
             }
             ProfileModule { shown: Config.has("power_profile") }
             BatteryModule { shown: Config.has("battery") }

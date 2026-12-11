@@ -2,8 +2,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
 
-// The default output's volume. Click mutes, scroll changes it by 1%,
-// right-click opens the mixer the Bar page names.
+// The default output's volume, by the tiger (TigerMark): its waves show the
+// level, and it shuts its mouth when muted. Click mutes, scroll changes it
+// by 1%, right-click opens the mixer the Bar page names.
 Module {
     id: vol
 
@@ -13,18 +14,28 @@ Module {
     readonly property bool ready: sink !== null && sink.audio !== null
     readonly property int percent: ready ? Math.round(sink.audio.volume * 100) : 0
     readonly property bool muted: ready && sink.audio.muted
-    readonly property var icons: ["", "", ""]
 
     // With no output it shows as muted rather than hiding, so the modules
-    // beside it never shift.
+    // beside it never shift. The number's width is kept while it is hidden.
     text: Config.glyphs
-          ? (muted || !ready ? " " + String.fromCodePoint(0xf0581) + " "
-                   : percent + " " + icons[Math.min(2, Math.floor(percent / 33))])
+          ? (muted || !ready ? "" : String(percent))
           : (!ready ? "No audio" : muted ? "Muted" : "Vol " + percent + "%")
-    minText: Config.glyphs ? "100  " : "Vol 100%"
-    tooltip: vol.sink?.description ?? "No audio output"
-    padLeft: 16.5
-    padRight: 11
+    minText: Config.glyphs ? "100" : "Vol 100%"
+    icon: Config.glyphs ? tigerIcon : null
+    iconGap: 4
+
+    Component {
+        id: tigerIcon
+        TigerMark {
+            muted: vol.muted || !vol.ready
+            waves: vol.percent === 0 ? 0 : Math.min(3, Math.ceil(vol.percent / 34))
+            size: Math.min(Math.round(Theme.fontSize * 1.65), Config.height - 8)
+        }
+    }
+    tooltip: (vol.sink?.description ?? "No audio output")
+             + (vol.ready ? (vol.muted ? "\nMuted" : "\n" + vol.percent + "%") : "")
+    padLeft: Theme.groupPad
+    padRight: Theme.modulePad
 
     buttons: Qt.LeftButton | Qt.RightButton
     onClicked: mouse => {

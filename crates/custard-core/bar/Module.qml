@@ -12,8 +12,8 @@ Item {
     property string text: ""
     property string minText: ""
     property real fontSize: Theme.fontSize
-    property real padLeft: 11
-    property real padRight: 11
+    property real padLeft: Theme.modulePad
+    property real padRight: Theme.modulePad
     property real padTop: 0
     property int edgeLeft: 0
     property int edgeRight: 0
@@ -25,10 +25,17 @@ Item {
         Qt.rgba(edgeColor.r, edgeColor.g, edgeColor.b, 0.3))
     readonly property int _edgeLeft: edgeLeft > 0 && Config.neumorphic ? grooveWidth : edgeLeft
     readonly property int _edgeRight: edgeRight > 0 && Config.neumorphic ? grooveWidth : edgeRight
+    // A left edge opens a group: room before it, as after it (padLeft),
+    // so the module before does not run up against it.
+    readonly property real edgeLead: _edgeLeft > 0 ? Theme.groupPad - Theme.modulePad : 0
     // The width the right edge takes, for a module working out its room.
     readonly property int edgeRightSpace: _edgeRight
     property color edgeColor: "transparent"
     property real maxTextWidth: 0
+    // Where the text sits in the width minText reserves: "right" keeps a
+    // glyph at the end of the text ("53°C" and its thermometer) in place,
+    // "left" one at the start. Against the icon when there is one.
+    property string textAlign: icon ? "right" : "center"
     property bool rich: false
     // A warning (a low battery) colors the text.
     property color textColor: Theme.foreground
@@ -48,7 +55,7 @@ Item {
 
     visible: shown
     Layout.fillHeight: true
-    implicitWidth: _edgeLeft + padLeft + labelBox.width + _iconSpace + padRight + _edgeRight
+    implicitWidth: edgeLead + _edgeLeft + padLeft + labelBox.width + _iconSpace + padRight + _edgeRight
 
     TextMetrics {
         id: reserve
@@ -59,6 +66,7 @@ Item {
     Rectangle {
         visible: m._edgeLeft > 0 && !Config.neumorphic
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        anchors.leftMargin: m.edgeLead
         width: m._edgeLeft
         color: m.edgeColor
     }
@@ -73,6 +81,7 @@ Item {
     Neu {
         visible: m._edgeLeft > 0 && Config.neumorphic
         anchors.left: parent.left
+        anchors.leftMargin: m.edgeLead
         anchors.verticalCenter: parent.verticalCenter
         width: m.grooveWidth
         height: Math.round(m.height * 0.6)
@@ -95,7 +104,7 @@ Item {
 
     Item {
         id: labelBox
-        x: m._edgeLeft + m.padLeft
+        x: m.edgeLead + m._edgeLeft + m.padLeft
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: m.padTop / 2
         width: {
@@ -105,8 +114,8 @@ Item {
         height: label.implicitHeight
         Text {
             id: label
-            // Against the icon when there is one, centered otherwise.
-            x: m.icon ? parent.width - width : (parent.width - width) / 2
+            x: m.textAlign === "right" ? parent.width - width
+             : m.textAlign === "left" ? 0 : (parent.width - width) / 2
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width)
             text: m.text

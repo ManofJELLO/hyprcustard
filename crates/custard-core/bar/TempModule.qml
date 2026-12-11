@@ -29,10 +29,10 @@ Module {
     // Kept in place while it looks, so finding a sensor moves nothing.
     visible: shown && (!searched || how !== "")
     text: Config.glyphs ? reading + " " + String.fromCodePoint(glyph) : name + " " + reading
+    textAlign: "right"
     minText: Config.glyphs ? "100°C " + String.fromCodePoint(glyph) : name + " 100°C"
     tooltip: name + " temperature" + (sensor !== "" ? " (" + sensor + ")" : "")
              + (asleep ? "\nThe GPU is asleep, and is left so." : "")
-    padRight: 11
 
     function search() {
         if (t.shown && !finder.running)

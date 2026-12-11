@@ -9,9 +9,9 @@ Module {
     property real usedGiB: 0
 
     text: Config.glyphs ? percent + "% " + String.fromCodePoint(0xf035b) : "RAM " + percent + "%"
+    textAlign: "right"
     minText: Config.glyphs ? "100% " + String.fromCodePoint(0xf035b) : "RAM 100%"
     tooltip: usedGiB.toFixed(1) + " GiB used"
-    padRight: 11
 
     FileView {
         id: meminfo

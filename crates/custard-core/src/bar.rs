@@ -62,6 +62,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Tooltip.qml", include_str!("../bar/Tooltip.qml").as_bytes()),
     ("Caret.qml", include_str!("../bar/Caret.qml").as_bytes()),
     ("AlertMark.qml", include_str!("../bar/AlertMark.qml").as_bytes()),
+    ("TigerMark.qml", include_str!("../bar/TigerMark.qml").as_bytes()),
     ("ClockModule.qml", include_str!("../bar/ClockModule.qml").as_bytes()),
     ("WorkspacesModule.qml", include_str!("../bar/WorkspacesModule.qml").as_bytes()),
     ("WindowModule.qml", include_str!("../bar/WindowModule.qml").as_bytes()),

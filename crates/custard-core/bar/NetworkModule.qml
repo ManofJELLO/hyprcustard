@@ -21,8 +21,6 @@ Module {
     tooltip: kind === "wifi" ? (ssid !== "" ? ssid + "  " : "") + "Signal: " + strength + "%"
            : kind === "ethernet" ? ifname + "  " + address
            : "Disconnected"
-    padLeft: 11
-    padRight: 22
 
     Process {
         id: probe

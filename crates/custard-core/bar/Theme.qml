@@ -85,6 +85,11 @@ Singleton {
 
     readonly property string font: Config.font !== "" ? Config.font : Qt.application.font.family
     readonly property int fontSize: Config.fontSize
+    // The right-hand group's spacing, from the font size so it scales with
+    // it: each module's room on either side, and a little more where a
+    // group begins (after the tray, or beside a colored edge).
+    readonly property real modulePad: Math.round(fontSize * 0.5)
+    readonly property real groupPad: Math.round(fontSize * 0.85)
 
     readonly property color base: pick("background", "#282828")
     readonly property color background: Qt.rgba(base.r, base.g, base.b, Config.opacity)

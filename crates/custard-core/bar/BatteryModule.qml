@@ -41,11 +41,11 @@ Module {
     text: !present ? (Config.glyphs ? "– " + String.fromCodePoint(0xf0091) : "Bat –")
           : Config.glyphs ? percent + "% " + String.fromCodePoint(glyph)
           : "Bat " + percent + "%" + (charging ? "+" : "")
+    textAlign: "right"
     minText: Config.glyphs ? "100% " + String.fromCodePoint(0xf0079) : "Bat 100%+"
     textColor: draining && percent <= 10 ? Theme.red
              : draining && percent <= 20 ? Theme.yellow
              : Theme.foreground
-    padRight: 11
 
     function duration(seconds) {
         const m = Math.round(seconds / 60);

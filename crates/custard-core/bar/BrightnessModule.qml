@@ -29,9 +29,9 @@ Module {
     visible: shown && (!searched || folder !== "")
     text: Config.glyphs ? percent + "% " + String.fromCodePoint(icons[Math.min(2, Math.floor(percent / 34))])
                         : "Light " + percent + "%"
+    textAlign: "right"
     minText: Config.glyphs ? "100% " + String.fromCodePoint(icons[2]) : "Light 100%"
     tooltip: device !== "" ? "Screen brightness (" + device + ")\nScroll to change it." : "No backlight found"
-    padRight: 11
 
     onScrolled: wheel => {
         if (light.max <= 0 || wheel.angleDelta.y === 0)

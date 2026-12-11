@@ -15,7 +15,7 @@ RowLayout {
     // the left: the ones already there stay where they are.
     layoutDirection: Qt.RightToLeft
     Layout.fillHeight: true
-    Layout.leftMargin: 11
+    Layout.leftMargin: Theme.groupPad
     visible: shown && SystemTray.items.values.length > 0
 
     // The tray menu that is open, so opening another closes it.

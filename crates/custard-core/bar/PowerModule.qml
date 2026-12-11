@@ -8,8 +8,7 @@ Module {
 
     text: Config.glyphs ? String.fromCodePoint(0xf0425) : "Power"
     tooltip: "Lock, log out, suspend, reboot or shut down"
-    padLeft: 11
-    padRight: 11
+    padLeft: Theme.groupPad
     edgeLeft: 3
     edgeColor: Theme.red
 
