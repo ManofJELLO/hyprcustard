@@ -89,8 +89,13 @@ fn pick(w: usize, choices: &[&str]) -> String {
     format!("  {}", chosen.chars().take(room).collect::<String>())
 }
 
-/// The whole card, as the bytes a terminal is fed.
+/// The whole card, as the bytes a terminal is fed, headed for a shader.
 pub fn render(cols: usize, rows: usize) -> String {
+    render_headed(cols, rows, &["HyprWindowShade preview", "HyprWindowShade", "HWS"])
+}
+
+/// The card with its own heading: the longest of `heading` that fits.
+pub fn render_headed(cols: usize, rows: usize, heading: &[&str]) -> String {
     // The broadcast bar order, which is the one that makes a hue shift
     // obvious: primaries and secondaries alternate, so a rotation moves every
     // bar onto a color its neighbor just had.
@@ -114,13 +119,7 @@ pub fn render(cols: usize, rows: usize) -> String {
     let mut lines: Vec<Line> = Vec::new();
     let mut put = |text: String, spare: u8| lines.push(Line { text, spare });
 
-    put(
-        format!(
-            "\x1b[1;97m{}\x1b[0m",
-            pick(w, &["HyprWindowShade preview", "HyprWindowShade", "HWS"])
-        ),
-        0,
-    );
+    put(format!("\x1b[1;97m{}\x1b[0m", pick(w, heading)), 0);
     put(String::new(), 4);
 
     for _ in 0..bar_rows {

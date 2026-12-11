@@ -1119,6 +1119,12 @@ fn lit_json(v: &Lit) -> Value {
     }
 }
 
+/// The contents of a literal Lua table, `{` and `}` left off, as JSON: an
+/// object for named fields. `None` when anything in it is not a literal.
+pub(crate) fn literal_table_json(body: &str) -> Option<Value> {
+    Some(lit_json(&Lit::Table(lua_table(body)?)))
+}
+
 /// An effect read back from how it is written, or `None` when the app would
 /// not write it the same way — that one is kept as it was instead.
 fn effect_from(f: &Field, v: &Lit) -> Option<LookValue> {

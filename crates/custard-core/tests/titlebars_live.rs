@@ -1,0 +1,146 @@
+//! Title bars, against a real compositor with hyprbars loaded.
+//!
+//! Ignored by default: it starts a second Hyprland, so it needs a Wayland
+//! session, hyprbars built by hyprpm, a terminal and `grim`. Run it
+//! deliberately:
+//!
+//! ```sh
+//! cargo test -p custard-core --test titlebars_live -- --ignored --nocapture
+//! ```
+//!
+//! `CUSTARD_PREVIEW_OUT` says where to leave the captured frames.
+
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::Duration;
+
+use custard_core::look::{config_call, LookValue};
+use custard_core::preview::{Preview, Request};
+use custard_core::titlebars;
+
+fn out_dir() -> PathBuf {
+    std::env::var_os("CUSTARD_PREVIEW_OUT").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+}
+
+/// The color at `(x, y)` of a captured frame.
+fn pixel(png_bytes: &[u8], (x, y): (usize, usize)) -> [u8; 3] {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png_bytes)).read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    let channels = info.color_type.samples();
+    let at = y * info.line_size + x * channels;
+    [buf[at], buf[at + 1], buf[at + 2]]
+}
+
+fn on(signature: &str, args: &[&str]) -> String {
+    let out = Command::new("hyprctl").arg("-i").arg(signature).args(args).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn bars_lua(color: &str) -> String {
+    let values = [
+        ("plugin.hyprbars.bar_height", LookValue::Int(30)),
+        ("plugin.hyprbars.bar_color", LookValue::Color(color.into())),
+        // Nested as `col = { text = ... }`: one bad key fails the whole call,
+        // and then the color above would not take either.
+        ("plugin.hyprbars.col.text", LookValue::Color("#ffffffff".into())),
+        ("plugin.hyprbars.bar_text_align", LookValue::Text("left".into())),
+    ];
+    let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
+    titlebars::preview_lua(&refs, &titlebars::starter())
+}
+
+/// Low in the bar of the left-hand window, clear of its title.
+const BAR: (usize, usize) = (200, 30);
+
+#[test]
+#[ignore = "starts a nested Hyprland; needs a session, hyprbars and grim"]
+fn the_bars_preview_runs_and_follows_an_edit() {
+    let plugin_so = custard_core::hyprpm::plugin_so(titlebars::PLUGIN).expect("hyprbars built");
+    let mut preview = Preview::new();
+    let request = Request {
+        original: PathBuf::from("titlebars.lua"),
+        source: bars_lua("#ffd02020"),
+        is_animation: false,
+        is_motion_driven: false,
+        plugin_so,
+        size: (760, 480),
+        hold_secs: 0.0,
+        background: 0x1e1e2e,
+        desktop_backdrop: false,
+        bars: true,
+    };
+    preview.start(&request).expect("the preview should start");
+    std::thread::sleep(Duration::from_secs(4));
+    let sig = preview.signature().expect("running").to_string();
+
+    let before = std::fs::read(preview.capture().expect("a frame")).unwrap();
+    std::fs::write(out_dir().join("titlebars-before.png"), &before).unwrap();
+    let [r, _, b] = pixel(&before, BAR);
+    assert!(r > b + 80, "the bar should be red, got {:?}", pixel(&before, BAR));
+
+    // Every button made it in, and nothing complained.
+    assert_eq!(on(&sig, &["configerrors"]), "", "the preview's config has errors");
+
+    // An edit reaches the preview by a rewrite and a reload.
+    preview.set_source(&bars_lua("#ff2040d0")).expect("the edit is written");
+    std::thread::sleep(Duration::from_millis(1500));
+    let after = std::fs::read(preview.capture().expect("a frame")).unwrap();
+    std::fs::write(out_dir().join("titlebars-after.png"), &after).unwrap();
+    let [r, _, b] = pixel(&after, BAR);
+    assert!(b > r + 80, "the bar should be blue now, got {:?}", pixel(&after, BAR));
+
+    // The titles were put on the bars.
+    let titles = on(
+        &sig,
+        &[
+            "repl",
+            "local t = {} for _, w in ipairs(hl.get_windows()) do \
+                                    t[#t + 1] = w.title end return table.concat(t, ',')",
+        ],
+    );
+    eprintln!("window titles: {titles}");
+
+    // What the look block writes, live: a plugin's options sit behind the
+    // guard, which `hyprctl eval` takes as a chunk of statements.
+    let height = LookValue::Int(22);
+    let lua = config_call(&[("plugin.hyprbars.bar_height", &height)]);
+    assert!(lua.starts_with("if hl.plugin and hl.plugin.hyprbars then"), "{lua}");
+    let out = on(&sig, &["eval", lua.trim_end()]);
+    assert!(!out.starts_with("error"), "{out}");
+    assert_eq!(on(&sig, &["repl", "return hl.get_config('plugin.hyprbars.bar_height')"]), "22");
+
+    preview.stop();
+}
+
+#[test]
+#[ignore = "starts a nested Hyprland; needs a session and hyprbars"]
+fn the_guard_keeps_a_config_quiet_before_the_plugin_loads() {
+    // A preview whose plugin is never loaded: the path is hyprbars', but
+    // the instance only gets it if the load command can find it, and this
+    // one is pointed at nothing.
+    let mut preview = Preview::new();
+    let request = Request {
+        original: PathBuf::from("titlebars.lua"),
+        source: bars_lua("#ffd02020"),
+        is_animation: false,
+        is_motion_driven: false,
+        plugin_so: PathBuf::from("/dev/null"),
+        size: (400, 300),
+        hold_secs: 0.0,
+        background: 0x1e1e2e,
+        desktop_backdrop: false,
+        bars: true,
+    };
+    preview.start(&request).expect("the preview should start");
+    std::thread::sleep(Duration::from_secs(2));
+    let sig = preview.signature().expect("running").to_string();
+    assert_eq!(on(&sig, &["configerrors"]), "", "the guarded block must not complain");
+
+    // And live: setting a plugin option without the plugin does nothing.
+    let height = LookValue::Int(22);
+    let out =
+        on(&sig, &["eval", config_call(&[("plugin.hyprbars.bar_height", &height)]).trim_end()]);
+    assert!(!out.starts_with("error"), "{out}");
+    preview.stop();
+}

@@ -215,8 +215,19 @@ pub fn reload_config_only() -> Result<()> {
 
 /// Whether the plugin reports itself as loaded.
 pub fn plugin_loaded() -> Result<bool> {
+    Ok(loaded_plugins()?.iter().any(|n| n == "HyprWindowShade"))
+}
+
+/// The names of the plugins loaded into the running compositor.
+pub fn loaded_plugins() -> Result<Vec<String>> {
+    #[derive(Deserialize)]
+    struct Loaded {
+        name: String,
+    }
     let json = run(&["-j", "plugin", "list"])?;
-    Ok(json.contains("HyprWindowShade"))
+    // With nothing loaded, hyprctl answers in words rather than with `[]`.
+    let list: Vec<Loaded> = serde_json::from_str(json.trim()).unwrap_or_default();
+    Ok(list.into_iter().map(|p| p.name).collect())
 }
 
 // ---------------------------------------------------------------------------

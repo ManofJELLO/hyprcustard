@@ -573,6 +573,10 @@ pub fn to_look(preset: &Preset, current: &Look, motion_live: &LiveMotion) -> (Lo
         })
         .collect();
 
+    // Title bars are not part of a theme, like the options above that are
+    // not: the buttons stay as they are.
+    out.bar_buttons = current.bar_buttons.clone();
+
     (out, problems)
 }
 
@@ -790,6 +794,17 @@ pub fn builtin() -> Vec<Preset> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_theme_leaves_the_title_bars_alone() {
+        let mut current = Look::default();
+        current.values.insert("plugin.hyprbars.bar_height".into(), LookValue::Int(24));
+        current.bar_buttons = Some(crate::titlebars::starter());
+        let p = builtin().into_iter().next().expect("a built-in theme");
+        let (applied, _) = to_look(&p, &current, &LiveMotion::default());
+        assert_eq!(applied.values.get("plugin.hyprbars.bar_height"), Some(&LookValue::Int(24)));
+        assert_eq!(applied.bar_buttons, current.bar_buttons);
+    }
+
     use super::*;
 
     fn live_with(set: &[(&str, AnimSetting)]) -> LiveMotion {

@@ -80,6 +80,7 @@ fn a_preview_runs_and_answers_to_an_edit() {
         hold_secs: 10.0,
         background: 0x1e1e2e,
         desktop_backdrop: true,
+        bars: false,
     };
 
     preview.start(&request).expect("the preview should start");
@@ -154,6 +155,7 @@ fn the_demo_window_opens_holds_and_closes_again() {
         hold_secs: 4.0,
         background: 0x1e1e2e,
         desktop_backdrop: true,
+        bars: false,
     };
 
     preview.start(&request).expect("the preview should start");

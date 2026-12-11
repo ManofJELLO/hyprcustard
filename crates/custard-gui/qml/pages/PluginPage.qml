@@ -20,8 +20,23 @@ Item {
     // Auto-scroll, until the reader turns it off to look at something.
     property bool follow: true
 
-    readonly property string pluginName: App.settings.plugin_name || "HyprWindowShade"
-    readonly property string repoUrl: App.settings.plugin_repo_url || ""
+    // The plugin this page is for. HyprWindowShade's by default, from the
+    // settings; the hyprbars section hands its own in, fixed.
+    property string pluginName: App.settings.plugin_name || "HyprWindowShade"
+    property string repoUrl: App.settings.plugin_repo_url || ""
+    // Whether the repository and plugin name can be changed here.
+    property bool editableSource: true
+    // Whether Remove is offered. hyprpm removes a whole repository, and
+    // hyprbars shares its with hyprwm's other plugins.
+    property bool canRemove: true
+    property string removeNote: ""
+    // Whether the running compositor has it loaded.
+    property bool loadedNow: App.pluginLoaded
+    property string about: "hyprpm builds the plugin against the Hyprland you are running, so it "
+                           + "has to be updated whenever Hyprland is. It asks for your password "
+                           + "for the parts that write outside your home directory."
+    // Said under the buttons, when there is more to say.
+    property string note: ""
 
     readonly property bool hyprpmPresent: page.pluginStatus.installed === true
     readonly property string statusError: page.pluginStatus.error || ""
@@ -132,10 +147,8 @@ Item {
         Card {
             id: statusCard
             Layout.fillWidth: true
-            title: "Plugin"
-            subtitle: "hyprpm builds the plugin against the Hyprland you are running, so it "
-                      + "has to be updated whenever Hyprland is. It asks for your password "
-                      + "for the parts that write outside your home directory."
+            title: page.editableSource ? "Plugin" : page.pluginName
+            subtitle: page.about
 
             RowLayout {
                 width: parent.width
@@ -157,8 +170,8 @@ Item {
                 }
                 Badge {
                     visible: App.hyprlandRunning
-                    text: App.pluginLoaded ? "loaded" : "not loaded"
-                    tint: App.pluginLoaded ? Theme.ok : Theme.warn
+                    text: page.loadedNow ? "loaded" : "not loaded"
+                    tint: page.loadedNow ? Theme.ok : Theme.warn
                 }
 
                 Item {
@@ -250,7 +263,7 @@ Item {
                 PillButton {
                     text: "Remove"
                     danger: true
-                    visible: page.installed
+                    visible: page.installed && page.canRemove
                     enabled: page.hyprpmPresent && !page.busy
                     onClicked: App.confirm(
                         "Remove " + page.pluginName + "?",
@@ -263,8 +276,27 @@ Item {
                 }
             }
 
+            Text {
+                width: parent.width
+                visible: page.note !== ""
+                text: page.note
+                color: Theme.fgDim
+                font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.WordWrap
+            }
+
+            Text {
+                width: parent.width
+                visible: page.installed && !page.canRemove && page.removeNote !== ""
+                text: page.removeNote
+                color: Theme.muted
+                font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.WordWrap
+            }
+
             FieldRow {
                 width: parent.width
+                visible: page.editableSource
                 label: "Repository"
                 hint: "Where Install takes the plugin from. Change it to install a fork."
 
@@ -280,6 +312,7 @@ Item {
 
             FieldRow {
                 width: parent.width
+                visible: page.editableSource
                 label: "Plugin name"
                 hint: "What hyprpm calls it — the name enable, disable and remove take."
 

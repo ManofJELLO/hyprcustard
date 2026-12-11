@@ -25,11 +25,13 @@ use crate::shader::meta::{Param, ParamValue, ShaderInfo, KNOWN_UNIFORMS, MOTION_
 use crate::shader::{DraftItem, ShaderDraft};
 use crate::theirs;
 use crate::theme::Theme;
+use crate::titlebars;
 use crate::{block, colors, emit, hyprctl, hyprpm, import, paths, shader, theme, walls};
 
 mod bar_page;
 mod fsc_page;
 mod icons_page;
+mod titlebars_page;
 mod toolkits_page;
 mod walls_page;
 pub use walls_page::{WallJob, WallOutcome};
@@ -41,6 +43,8 @@ pub struct Live {
     pub running: bool,
     /// Whether the plugin reports itself loaded.
     pub plugin_loaded: bool,
+    /// Whether hyprbars is loaded, so title bar settings reach the desktop.
+    pub bars_loaded: bool,
     /// Window classes currently on screen.
     pub classes: Vec<String>,
     /// Layer namespaces currently mapped.
@@ -184,6 +188,12 @@ pub struct Session {
     /// The `key = value` entries in the user's own `hl.config` tables. One
     /// whose option the look block sets is commented out on the next save.
     config_values: Vec<theirs::HandValue>,
+    /// The hyprbars buttons the user added themselves. Commented out on the
+    /// next save once the app sets buttons, so none is drawn twice.
+    config_buttons: Vec<titlebars::HandButton>,
+    /// Whether the config runs `hyprpm reload` at all, so a plugin enabled
+    /// in hyprpm loads at login.
+    hyprpm_at_login: bool,
     /// The rule calls the user wrote themselves, read from the file.
     hand_rules: Vec<HandRule>,
     /// Hand-written rules moved into the look block: their text, and the id
@@ -304,6 +314,8 @@ impl Session {
         let config_curves = read_config_curves(&settings.resolved_config_path());
         let config_animations = read_config_animations(&settings.resolved_config_path());
         let config_values = read_config_values(&settings.resolved_config_path());
+        let config_buttons = read_config_buttons(&settings.resolved_config_path());
+        let hyprpm_at_login = read_hyprpm_at_login(&settings.resolved_config_path());
         let hand_rules = read_hand_rules(&settings.resolved_config_path());
         let mut session = Session {
             settings,
@@ -314,6 +326,8 @@ impl Session {
             config_curves,
             config_animations,
             config_values,
+            config_buttons,
+            hyprpm_at_login,
             hand_rules,
             moves: Vec::new(),
             presets: Vec::new(),
@@ -782,6 +796,17 @@ impl Session {
             self.values_taken_over().iter().map(|h| h.key.as_str()).collect();
         let (next, taken_values) = theirs::comment_out(&updated, &value_keys);
         updated = next;
+        // And their own title bar buttons, once the app sets the buttons:
+        // the plugin would draw both sets.
+        let mut buttons_taken = 0;
+        if self.look.bar_buttons.is_some() {
+            for hand in &self.config_buttons {
+                if let Some(next) = rules::comment_out(&updated, &hand.text) {
+                    updated = next;
+                    buttons_taken += 1;
+                }
+            }
+        }
         let shade_changed = self.config != self.saved;
         let shade_exists = block::split(&existing)?.is_some();
         if shade_changed && (shade_exists || self.config != Config::default()) {
@@ -801,6 +826,8 @@ impl Session {
         self.config_curves = motion::curves_in_config(&updated);
         self.config_animations = motion::hand_animations(&updated);
         self.config_values = theirs::hand_values(&updated);
+        self.config_buttons = titlebars::hand_buttons(&updated);
+        self.hyprpm_at_login = titlebars::runs_hyprpm(&updated);
         self.hand_rules = rules::in_config(&updated);
         self.moves.clear();
 
@@ -835,6 +862,13 @@ impl Session {
                  go back",
                 labels.join(", "),
                 if labels.len() == 1 { "it" } else { "them" },
+            ));
+        }
+        if buttons_taken > 0 {
+            msg.push_str(&format!(
+                ". Commented out {} of your own title bar button{}, which the look block now sets",
+                if buttons_taken == 1 { "one".to_string() } else { buttons_taken.to_string() },
+                if buttons_taken == 1 { "" } else { "s" },
             ));
         }
         if !lost_taken.is_empty() {
@@ -900,6 +934,8 @@ impl Session {
         self.config_curves = read_config_curves(&path);
         self.config_animations = read_config_animations(&path);
         self.config_values = read_config_values(&path);
+        self.config_buttons = read_config_buttons(&path);
+        self.hyprpm_at_login = read_hyprpm_at_login(&path);
         self.hand_rules = read_hand_rules(&path);
         self.moves.clear();
         // Unsaved look edits are on the desktop as well as in the app.
@@ -1012,6 +1048,7 @@ impl Session {
             "fsc": self.fsc_view(),
             "icons": self.icons_view(),
             "bar": self.bar_view(),
+            "titlebars": self.titlebars_view(),
             "toolkits": self.toolkits_view(),
             "toolkitsFound": toolkits_page::found_view(self.desk.toolkits_found),
             "presetDir": paths::contract(&preset::dir()),
@@ -1483,9 +1520,24 @@ impl Session {
                 Ok(None)
             }
             "look.resetAll" => {
-                let n = self.look.values.len();
-                self.look.values.clear();
-                self.look.keep_values.clear();
+                // Only the pages named, when some are: the Look page's
+                // "Clear all" must not take the title bars with it.
+                let pages: Option<Vec<&str>> = payload
+                    .get("pages")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_str).collect());
+                let on_pages = |key: &str| match (&pages, look::find(key)) {
+                    (None, _) => true,
+                    (Some(p), Some(o)) => p.contains(&o.group.page()),
+                    (Some(_), None) => false,
+                };
+                let gone: Vec<String> =
+                    self.look.values.keys().filter(|k| on_pages(k)).cloned().collect();
+                let n = gone.len();
+                for k in &gone {
+                    self.look.values.remove(k);
+                    self.look.keep_values.remove(k);
+                }
                 if n > 0 && self.look_is_live() {
                     self.resync_look()?;
                 }
@@ -1672,6 +1724,7 @@ impl Session {
             c if c.starts_with("icons.") => self.icons_command(c, payload),
             c if c.starts_with("toolkits.") => self.toolkits_command(c, payload),
             c if c.starts_with("bar.") => self.bar_command(c, payload),
+            c if c.starts_with("bars.") => self.titlebars_command(c, payload),
 
             other => Err(Error::other(format!("unknown command `{other}`"))),
         }
@@ -2698,6 +2751,9 @@ impl Session {
     /// This is what the preview renders: the file as it *would* be saved, so a
     /// slider that has not been committed anywhere is still what you see.
     pub fn shader_preview_source(&self, path: &str) -> Result<String> {
+        if path == titlebars::PREVIEW {
+            return Ok(self.titlebars_preview_lua());
+        }
         let expanded = paths::expand(path);
         let src = paths::read_to_string(&expanded)?;
         match self.draft(&expanded.to_string_lossy()) {
@@ -2719,6 +2775,9 @@ impl Session {
         background: u32,
         desktop_backdrop: bool,
     ) -> Result<preview::Request> {
+        if path == titlebars::PREVIEW {
+            return self.titlebars_preview_request(size, background, desktop_backdrop);
+        }
         let expanded = paths::expand(path);
         let key = expanded.to_string_lossy().into_owned();
         let info = self.shader_at(&key)?;
@@ -2740,6 +2799,7 @@ impl Session {
             hold_secs,
             background,
             desktop_backdrop,
+            bars: false,
         })
     }
 
@@ -2995,9 +3055,11 @@ impl Session {
 /// no business of a thread that is meant to be drawing.
 pub fn probe_live() -> Live {
     let running = hyprctl::is_running();
+    let loaded = if running { hyprctl::loaded_plugins().unwrap_or_default() } else { Vec::new() };
     Live {
         running,
-        plugin_loaded: running && hyprctl::plugin_loaded().unwrap_or(false),
+        plugin_loaded: loaded.iter().any(|n| n == "HyprWindowShade"),
+        bars_loaded: loaded.iter().any(|n| n == titlebars::PLUGIN),
         classes: if running { hyprctl::classes().unwrap_or_default() } else { Vec::new() },
         namespaces: if running {
             hyprctl::layer_namespaces().unwrap_or_default()
@@ -3020,6 +3082,17 @@ fn read_config_curves(path: &Path) -> BTreeMap<String, Option<motion::Points>> {
 /// The entries of the `hl.config` tables in the file at `path`.
 fn read_config_values(path: &Path) -> Vec<theirs::HandValue> {
     paths::read_to_string(path).map(|text| theirs::hand_values(&text)).unwrap_or_default()
+}
+
+/// The hyprbars `add_button` calls in the file at `path`, outside the app's
+/// blocks.
+fn read_config_buttons(path: &Path) -> Vec<titlebars::HandButton> {
+    paths::read_to_string(path).map(|text| titlebars::hand_buttons(&text)).unwrap_or_default()
+}
+
+/// Whether the file at `path` runs `hyprpm reload`.
+fn read_hyprpm_at_login(path: &Path) -> bool {
+    paths::read_to_string(path).is_ok_and(|text| titlebars::runs_hyprpm(&text))
 }
 
 /// The `hl.animation` calls in the file at `path`, outside the app's blocks.
@@ -3161,7 +3234,7 @@ fn from_field<T: serde::de::DeserializeOwned>(payload: &Value, field: &str) -> R
     serde_json::from_value(v.clone()).map_err(Error::State)
 }
 
-fn move_item<T>(items: &mut Vec<T>, idx: usize, delta: i64) {
+pub(super) fn move_item<T>(items: &mut Vec<T>, idx: usize, delta: i64) {
     if items.is_empty() {
         return;
     }
@@ -3240,6 +3313,8 @@ mod tests {
             config_curves: BTreeMap::new(),
             config_animations: Vec::new(),
             config_values: Vec::new(),
+            config_buttons: Vec::new(),
+            hyprpm_at_login: false,
             hand_rules: Vec::new(),
             moves: Vec::new(),
             presets: preset::builtin()
@@ -3531,6 +3606,70 @@ mod tests {
     }
 
     #[test]
+    fn title_bars_are_saved_behind_the_plugin_check_and_take_over_their_buttons() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg_path = dir.path().join("hyprland.lua");
+        let mine = "hl.config({ general = { gaps_in = 4 } })\n\
+                    hl.plugin.hyprbars.add_button({ bg_color = \"rgb(ff4040)\", fg_color = \"rgb(ffffff)\", size = 10, icon = \"X\", action = \"true\" })\n";
+        std::fs::write(&cfg_path, mine).unwrap();
+        let mut s = session();
+        s.settings.config_path = cfg_path.to_string_lossy().into_owned();
+        s.settings.backups_to_keep = 0;
+        s.config_buttons = read_config_buttons(&cfg_path);
+        assert_eq!(s.config_buttons.len(), 1);
+
+        // Their button, brought here and edited.
+        s.command("bars.takeTheirs", &json!({})).unwrap();
+        s.command("bars.addButton", &json!({})).unwrap();
+        let b = s.state()["titlebars"]["buttons"][1].clone();
+        let mut edited = b.clone();
+        edited["icon"] = json!("+");
+        edited["action"] = json!(titlebars::ACTIONS[1].2);
+        s.command("bars.setButton", &json!({ "index": 1, "button": edited })).unwrap();
+        s.command("bars.moveButton", &json!({ "index": 1, "delta": -1 })).unwrap();
+        let view = s.state()["titlebars"].clone();
+        assert_eq!(view["buttons"][0]["actionName"], "maximize");
+        assert_eq!(view["buttons"][1]["icon"], "X");
+        assert_eq!(view["buttonsChanged"], true);
+
+        s.command("look.set", &json!({ "key": "plugin.hyprbars.bar_height", "value": 24 }))
+            .unwrap();
+        let msg = s.save().unwrap();
+        assert!(msg.contains("one of your own title bar button"), "{msg}");
+
+        let written = std::fs::read_to_string(&cfg_path).unwrap();
+        // Theirs is commented out; the block has both, behind the check.
+        assert!(
+            written.contains("-- hl.plugin.hyprbars.add_button({ bg_color = \"rgb(ff4040)\""),
+            "{written}"
+        );
+        let block = &written[written.find(look::MARKERS.begin).unwrap()..];
+        assert_eq!(block.matches("if hl.plugin and hl.plugin.hyprbars then").count(), 2, "{block}");
+        assert_eq!(block.matches("hl.plugin.hyprbars.add_button(").count(), 2, "{block}");
+        assert!(block.contains("bar_height = 24"), "{block}");
+        assert!(titlebars::hand_buttons(&written).is_empty());
+        assert_eq!(read_look(&cfg_path).unwrap(), s.look);
+
+        // The preview draws what was saved.
+        let preview = s.titlebars_preview_lua();
+        assert!(preview.contains("bar_height = 24"), "{preview}");
+        assert_eq!(preview.matches("add_button(").count(), 2);
+
+        // Clearing the Look page's settings leaves the title bars alone.
+        s.command("look.set", &json!({ "key": "decoration.rounding", "value": 3 })).unwrap();
+        s.command("look.resetAll", &json!({ "pages": ["look", "behavior"] })).unwrap();
+        assert!(s.look.values.contains_key("plugin.hyprbars.bar_height"));
+        assert!(!s.look.values.contains_key("decoration.rounding"));
+
+        // Leaving the buttons and the bar settings: the block goes.
+        s.command("bars.leaveButtons", &json!({})).unwrap();
+        s.command("look.resetAll", &json!({ "pages": ["titlebars"] })).unwrap();
+        s.save().unwrap();
+        let written = std::fs::read_to_string(&cfg_path).unwrap();
+        assert!(!written.contains(look::MARKERS.begin), "{written}");
+    }
+
+    #[test]
     fn a_look_save_leaves_an_unchanged_shade_block_byte_for_byte() {
         let dir = tempfile::tempdir().unwrap();
         let cfg_path = dir.path().join("hyprland.lua");
@@ -3566,6 +3705,7 @@ mod tests {
         s.hand_rules = read_hand_rules(&cfg_path);
         s.config_animations = read_config_animations(&cfg_path);
         s.config_values = read_config_values(&cfg_path);
+        s.config_buttons = read_config_buttons(&cfg_path);
         (dir, cfg_path, s)
     }
 

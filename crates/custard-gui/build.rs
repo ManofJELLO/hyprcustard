@@ -43,6 +43,7 @@ fn main() {
         "qml/pages/LookRulesPage.qml",
         "qml/pages/ParamEditor.qml",
         "qml/pages/PluginPage.qml",
+        "qml/pages/TitleBarsPage.qml",
         "qml/pages/PreviewPage.qml",
         "qml/pages/RulesPage.qml",
         "qml/pages/SettingsPage.qml",

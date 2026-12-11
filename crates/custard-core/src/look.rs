@@ -108,11 +108,17 @@ pub enum Group {
     Gestures,
     /// Behavior: screens and apps.
     Screens,
+    /// Title bars (hyprbars): the bar itself.
+    Bars,
+    /// Title bars: the window's title on the bar.
+    BarTitle,
+    /// Title bars: how the buttons sit and act.
+    BarButtons,
 }
 
 impl Group {
     /// Every group, in page order.
-    pub const ALL: [Group; 22] = [
+    pub const ALL: [Group; 25] = [
         Group::Borders,
         Group::Windows,
         Group::Shadow,
@@ -135,6 +141,9 @@ impl Group {
         Group::Warps,
         Group::Gestures,
         Group::Screens,
+        Group::Bars,
+        Group::BarTitle,
+        Group::BarButtons,
     ];
 
     /// The heading the page shows.
@@ -162,13 +171,17 @@ impl Group {
             Group::Warps => "Cursor",
             Group::Gestures => "Touch gestures",
             Group::Screens => "Screens and apps",
+            Group::Bars => "The bar",
+            Group::BarTitle => "Title",
+            Group::BarButtons => "Button placement",
         }
     }
 
-    /// The page it is on: `look`, what Hyprland draws, or `behavior`, how
-    /// windows and input act.
+    /// The page it is on: `look`, what Hyprland draws, `behavior`, how
+    /// windows and input act, or `titlebars`, the hyprbars plugin's.
     pub fn page(self) -> &'static str {
         match self {
+            Group::Bars | Group::BarTitle | Group::BarButtons => "titlebars",
             Group::Focus
             | Group::Dwindle
             | Group::Master
@@ -2790,6 +2803,187 @@ pub static OPTIONS: &[Opt] = &[
         "true",
         "A launcher or menu that takes the keyboard.",
     ),
+    // --- title bars (the hyprbars plugin) ---
+    //
+    // Hyprland knows these keys only while the plugin is loaded, so the look
+    // block writes them behind a test for it: see `config_call`.
+    opt(
+        "plugin.hyprbars.enabled",
+        Group::Bars,
+        "Title bars",
+        Kind::Bool,
+        NONE,
+        "true",
+        "A bar across the top of every window, with its title and buttons.",
+    ),
+    opt(
+        "plugin.hyprbars.bar_height",
+        Group::Bars,
+        "Height",
+        Kind::Int,
+        (8.0, 64.0, 1.0),
+        "15",
+        "",
+    ),
+    opt(
+        "plugin.hyprbars.bar_color",
+        Group::Bars,
+        "Color",
+        Kind::Color,
+        NONE,
+        r##""#88333333""##,
+        "A window rule can give one app a bar of its own color.",
+    ),
+    opt(
+        "plugin.hyprbars.bar_blur",
+        Group::Bars,
+        "Blur behind it",
+        Kind::Bool,
+        NONE,
+        "false",
+        "Shows through a see-through color. Needs blur on, on the Look page.",
+    ),
+    opt(
+        "plugin.hyprbars.bar_padding",
+        Group::Bars,
+        "Space at the ends",
+        Kind::Int,
+        (0.0, 40.0, 1.0),
+        "7",
+        "",
+    ),
+    opt(
+        "plugin.hyprbars.bar_part_of_window",
+        Group::Bars,
+        "Part of the window",
+        Kind::Bool,
+        NONE,
+        "true",
+        "The shadow and rounding go around the bar and the window together.",
+    ),
+    opt(
+        "plugin.hyprbars.bar_precedence_over_border",
+        Group::Bars,
+        "Border goes around the bar",
+        Kind::Bool,
+        NONE,
+        "false",
+        "Off, the bar sits outside the window's border.",
+    ),
+    opt(
+        "plugin.hyprbars.on_double_click",
+        Group::Bars,
+        "Double-click runs",
+        Kind::Text,
+        NONE,
+        r#""""#,
+        "A command, run when the bar (not a button) is double-clicked. Empty: nothing.",
+    ),
+    opt(
+        "plugin.hyprbars.bar_title_enabled",
+        Group::BarTitle,
+        "Show the title",
+        Kind::Bool,
+        NONE,
+        "true",
+        "",
+    ),
+    opt(
+        "plugin.hyprbars.col.text",
+        Group::BarTitle,
+        "Color",
+        Kind::Color,
+        NONE,
+        r##""#ffffffff""##,
+        "",
+    ),
+    opt(
+        "plugin.hyprbars.bar_text_font",
+        Group::BarTitle,
+        "Font",
+        Kind::Text,
+        NONE,
+        r#""Sans""#,
+        "The buttons' icons are drawn in it too.",
+    ),
+    opt(
+        "plugin.hyprbars.bar_text_size",
+        Group::BarTitle,
+        "Size",
+        Kind::Int,
+        (4.0, 40.0, 1.0),
+        "10",
+        "",
+    ),
+    opt(
+        "plugin.hyprbars.bar_text_weight",
+        Group::BarTitle,
+        "Weight",
+        Kind::Text,
+        NONE,
+        r#""400""#,
+        "100 to 1000, or a name: light, normal, medium, semibold, bold, heavy.",
+    ),
+    choice(
+        opt(
+            "plugin.hyprbars.bar_text_align",
+            Group::BarTitle,
+            "Alignment",
+            Kind::Choice,
+            NONE,
+            r#""center""#,
+            "",
+        ),
+        &["left", "center"],
+    ),
+    choice(
+        opt(
+            "plugin.hyprbars.bar_buttons_alignment",
+            Group::BarButtons,
+            "Side",
+            Kind::Choice,
+            NONE,
+            r#""right""#,
+            "",
+        ),
+        &["right", "left"],
+    ),
+    opt(
+        "plugin.hyprbars.bar_button_padding",
+        Group::BarButtons,
+        "Space between them",
+        Kind::Int,
+        (0.0, 30.0, 1.0),
+        "5",
+        "",
+    ),
+    opt(
+        "plugin.hyprbars.inactive_button_color",
+        Group::BarButtons,
+        "On other windows",
+        Kind::Color,
+        NONE,
+        r##""#00000000""##,
+        "The buttons' color on windows that are not focused. Fully clear keeps their own.",
+    ),
+    opt(
+        "plugin.hyprbars.icon_on_hover",
+        Group::BarButtons,
+        "Icons only under the pointer",
+        Kind::Bool,
+        NONE,
+        "false",
+        "",
+    ),
+    opt(
+        "plugin.hyprbars.buttons_on_hover",
+        Group::BarButtons,
+        "Buttons only under the pointer",
+        Kind::Bool,
+        NONE,
+        "false",
+        "Hidden until the pointer is over the bar. The preview has no pointer, so it hides them.",
+    ),
 ];
 
 /// The option with this key, if the page offers it.
@@ -3110,6 +3304,11 @@ pub struct Look {
     /// Animation leaves whose own `hl.animation` line the user chose to keep.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub keep_animations: BTreeSet<String>,
+    /// The title bars' buttons (hyprbars), from the edge inward. `None`
+    /// leaves buttons to the user's own config; a list, even an empty one,
+    /// replaces theirs, which Save comments out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bar_buttons: Option<Vec<crate::titlebars::Button>>,
 }
 
 fn one() -> u32 {
@@ -3126,6 +3325,7 @@ impl Default for Look {
             rules: Vec::new(),
             keep_values: BTreeSet::new(),
             keep_animations: BTreeSet::new(),
+            bar_buttons: None,
         }
     }
 }
@@ -3137,24 +3337,37 @@ impl Look {
             && self.curves.is_empty()
             && self.animations.is_empty()
             && self.rules.is_empty()
+            && self.bar_buttons.is_none()
     }
 
     /// How many things are set here, for the page to count.
     pub fn len(&self) -> usize {
-        self.values.len() + self.curves.len() + self.animations.len() + self.rules.len()
+        self.values.len()
+            + self.curves.len()
+            + self.animations.len()
+            + self.rules.len()
+            + usize::from(self.bar_buttons.is_some())
     }
 
     /// Everything set here as Lua, as it goes into the file: the
     /// `hl.config` call, the curves and animations, then the rules. Empty
     /// when nothing is set.
+    ///
+    /// The title bars' buttons are only here, in the file: adding one is not
+    /// something that can be taken back live, so they reach the desktop when
+    /// the saved file is re-read.
     pub fn lua(&self) -> String {
         let mut out = self.settings_lua();
         let rules = crate::rules::block_lua(&self.rules);
-        if !rules.is_empty() {
+        let buttons = crate::titlebars::buttons_lua(self.bar_buttons.as_deref().unwrap_or(&[]));
+        for part in [rules, buttons] {
+            if part.is_empty() {
+                continue;
+            }
             if !out.is_empty() {
                 out.push('\n');
             }
-            out.push_str(&rules);
+            out.push_str(&part);
         }
         out
     }
@@ -3188,10 +3401,53 @@ impl Look {
     }
 }
 
-/// One `hl.config({...})` call setting `values`, nested the way Hyprland's
-/// Lua config expects: `decoration.blur.size` becomes
+/// `hl.config({...})` setting `values`, nested the way Hyprland's Lua config
+/// expects: `decoration.blur.size` becomes
 /// `decoration = { blur = { size = ... } }`.
+///
+/// A plugin's options (`plugin.<name>.*`) get a call of their own, behind a
+/// test that the plugin is loaded. Until it is, Hyprland calls them unknown
+/// keys and puts an error banner up — and plugins load after the config is
+/// first read. A plugin re-reads the config as it loads, so they take
+/// effect then. The same holds live: setting one while the plugin is not
+/// loaded does nothing, rather than failing.
 pub fn config_call(values: &[(&str, &LookValue)]) -> String {
+    let (core, plugins): (Vec<_>, Vec<_>) =
+        values.iter().copied().partition(|(k, _)| plugin_of(k).is_none());
+    let mut out = String::new();
+    if !core.is_empty() {
+        out.push_str(&plain_config_call(&core));
+    }
+    let mut names: Vec<&str> = Vec::new();
+    for name in plugins.iter().filter_map(|(k, _)| plugin_of(k)) {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    for name in names {
+        let mine: Vec<_> =
+            plugins.iter().copied().filter(|(k, _)| plugin_of(k) == Some(name)).collect();
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&format!("if hl.plugin and hl.plugin.{name} then\n"));
+        for line in plain_config_call(&mine).lines() {
+            out.push_str("    ");
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push_str("end\n");
+    }
+    out
+}
+
+/// The plugin an option belongs to: `hyprbars` for `plugin.hyprbars.x`.
+fn plugin_of(key: &str) -> Option<&str> {
+    key.strip_prefix("plugin.")?.split('.').next().filter(|n| !n.is_empty())
+}
+
+/// One `hl.config({...})` call setting `values`, whatever they are.
+pub(crate) fn plain_config_call(values: &[(&str, &LookValue)]) -> String {
     enum Node {
         Leaf(String),
         Branch(Vec<(String, Node)>),
@@ -3559,6 +3815,35 @@ pub fn view(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_plugins_options_wait_for_the_plugin() {
+        let r = LookValue::Int(4);
+        let h = LookValue::Int(20);
+        let c = LookValue::Color("#ffffffff".into());
+        let lua = config_call(&[
+            ("plugin.hyprbars.bar_height", &h),
+            ("decoration.rounding", &r),
+            ("plugin.hyprbars.col.text", &c),
+        ]);
+        let (core, guarded) = lua.split_once("if hl.plugin and hl.plugin.hyprbars then\n").unwrap();
+        assert!(core.contains("rounding = 4") && !core.contains("hyprbars"), "{lua}");
+        assert!(
+            guarded.contains("    hl.config({\n        plugin = {\n            hyprbars = {"),
+            "{lua}"
+        );
+        assert!(guarded.contains("col = {"), "{lua}");
+        assert!(guarded.trim_end().ends_with("end"), "{lua}");
+        assert_eq!(lua.matches("if hl.plugin").count(), 1, "one guard per plugin: {lua}");
+    }
+
+    #[test]
+    fn title_bar_options_are_on_their_own_page() {
+        let bars: Vec<_> =
+            OPTIONS.iter().filter(|o| o.key.starts_with("plugin.hyprbars.")).collect();
+        assert!(bars.len() >= 18);
+        assert!(bars.iter().all(|o| o.group.page() == "titlebars"));
+    }
+
     use super::*;
 
     #[test]

@@ -1,0 +1,180 @@
+//! The Title bars page's half of the session: hyprbars' buttons, whether
+//! the plugin is there, and what the preview should draw.
+//!
+//! The bar's options are look options (see [`crate::look`]) and go through
+//! `look.set` like the Look page's. Only the buttons are kept here, in the
+//! look block too, and they reach the desktop only when the saved file is
+//! read again: hyprbars cannot drop a button it has been given until then.
+
+use serde_json::{json, Value};
+
+use super::Session;
+use crate::error::{Error, Result};
+use crate::look::{self, LookValue};
+use crate::titlebars::{self, Button};
+use crate::{hyprpm, paths, preview};
+
+impl Session {
+    /// The page's state.
+    pub(super) fn titlebars_view(&self) -> Value {
+        let so = hyprpm::plugin_so(titlebars::PLUGIN);
+        json!({
+            "loaded": self.live.bars_loaded,
+            "hyprpmAtLogin": self.hyprpm_at_login,
+            "built": so.is_some(),
+            "soPath": so.map(|p| paths::contract(&p)).unwrap_or_default(),
+            "buttons": self.look.bar_buttons
+                .as_ref()
+                .map(|b| b.iter().map(Button::to_json).collect::<Vec<_>>()),
+            "buttonsChanged": self.look.bar_buttons != self.saved_look.bar_buttons,
+            "hand": self.config_buttons.iter().map(|h| h.view()).collect::<Vec<_>>(),
+            "actions": titlebars::ACTIONS
+                .iter()
+                .map(|(id, label, command)| json!({ "id": id, "label": label, "command": command }))
+                .collect::<Vec<_>>(),
+            "previewPath": titlebars::PREVIEW,
+            "pluginName": titlebars::PLUGIN,
+            "repoUrl": titlebars::REPO_URL,
+            "repoName": titlebars::REPO_NAME,
+        })
+    }
+
+    pub(super) fn titlebars_command(
+        &mut self,
+        name: &str,
+        payload: &Value,
+    ) -> Result<Option<String>> {
+        let index = || -> Result<usize> {
+            let i = payload.get("index").and_then(Value::as_u64).unwrap_or(u64::MAX) as usize;
+            match &self.look.bar_buttons {
+                Some(b) if i < b.len() => Ok(i),
+                _ => Err(Error::other("that button is not there any more")),
+            }
+        };
+        match name {
+            "bars.startButtons" => {
+                self.look.bar_buttons = Some(titlebars::starter());
+                Ok(None)
+            }
+            "bars.takeTheirs" => {
+                let theirs: Vec<Button> =
+                    self.config_buttons.iter().filter_map(|h| h.button.clone()).collect();
+                if theirs.is_empty() {
+                    return Err(Error::other(
+                        "none of your buttons is written in a way the app can read",
+                    ));
+                }
+                let n = theirs.len();
+                let unread = self.config_buttons.len() - n;
+                self.look.bar_buttons = Some(theirs);
+                Ok(Some(if unread == 0 {
+                    "Your buttons are here now. Save comments out your own lines".to_string()
+                } else {
+                    format!(
+                        "Brought {n} here. {unread} could not be read and will be commented out \
+                         with the rest on Save — add it again here"
+                    )
+                }))
+            }
+            "bars.leaveButtons" => {
+                self.look.bar_buttons = None;
+                Ok(None)
+            }
+            "bars.addButton" => {
+                self.look.bar_buttons.get_or_insert_with(Vec::new).push(Button {
+                    bg: "#ff808080".into(),
+                    fg: "#ff1e1e1e".into(),
+                    size: 14,
+                    icon: "•".into(),
+                    action: String::new(),
+                });
+                Ok(None)
+            }
+            "bars.setButton" => {
+                let i = index()?;
+                let b = Button::from_json(payload.get("button").unwrap_or(&Value::Null))?;
+                if let Some(list) = &mut self.look.bar_buttons {
+                    list[i] = b;
+                }
+                Ok(None)
+            }
+            "bars.removeButton" => {
+                let i = index()?;
+                if let Some(list) = &mut self.look.bar_buttons {
+                    list.remove(i);
+                }
+                Ok(None)
+            }
+            "bars.moveButton" => {
+                let i = index()?;
+                let delta = payload.get("delta").and_then(Value::as_i64).unwrap_or(0);
+                if let Some(list) = &mut self.look.bar_buttons {
+                    super::move_item(list, i, delta);
+                }
+                Ok(None)
+            }
+            _ => Err(Error::other(format!("unknown command {name}"))),
+        }
+    }
+
+    /// The hyprbars Lua the preview runs: every option with a value to show
+    /// and the buttons, as the desktop would have them after a save.
+    ///
+    /// An option's value is the one set here, else the running plugin's,
+    /// else the one in the user's own `hl.config`; one with none of those is
+    /// left to the plugin's default. The buttons are the app's, or the
+    /// user's own while the app sets none.
+    pub(crate) fn titlebars_preview_lua(&self) -> String {
+        let mut values: Vec<(&str, LookValue)> = Vec::new();
+        for o in look::OPTIONS.iter().filter(|o| o.group.page() == "titlebars") {
+            let value = self
+                .look
+                .values
+                .get(o.key)
+                .cloned()
+                .or_else(|| {
+                    self.live.bars_loaded.then(|| self.live.look.get(o.key).cloned()).flatten()
+                })
+                .or_else(|| {
+                    self.config_values.iter().rev().find(|h| h.key == o.key).and_then(|h| {
+                        let v = crate::rules::literal_table_json(&h.text)?;
+                        let v = v.as_object()?.values().next()?.clone();
+                        look::parse(o, &v).ok()
+                    })
+                });
+            if let Some(v) = value {
+                values.push((o.key, v));
+            }
+        }
+        let buttons: Vec<Button> = match &self.look.bar_buttons {
+            Some(b) => b.clone(),
+            None => self.config_buttons.iter().filter_map(|h| h.button.clone()).collect(),
+        };
+        let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
+        titlebars::preview_lua(&refs, &buttons)
+    }
+
+    /// Describe a title bars preview.
+    pub(super) fn titlebars_preview_request(
+        &self,
+        size: (u32, u32),
+        background: u32,
+        desktop_backdrop: bool,
+    ) -> Result<preview::Request> {
+        let plugin_so = hyprpm::plugin_so(titlebars::PLUGIN).ok_or_else(|| {
+            Error::other("could not find hyprbars.so — install hyprbars from its Plugin page first")
+        })?;
+        Ok(preview::Request {
+            original: std::path::PathBuf::from("titlebars.lua"),
+            source: self.titlebars_preview_lua(),
+            is_animation: false,
+            is_motion_driven: false,
+            plugin_so,
+            size,
+            hold_secs: 0.0,
+            background,
+            desktop_backdrop,
+            bars: true,
+        })
+    }
+}

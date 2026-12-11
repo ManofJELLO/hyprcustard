@@ -18,6 +18,13 @@ Item {
     property string shaderPath: ""
     property string shaderName: ""
 
+    // Title bars instead of a shader: two windows that stay open, with
+    // hyprbars loaded. `shaderPath` is then the backend's marker for them.
+    property bool bars: false
+    // False while there is nothing to run, with `notReady` saying why.
+    property bool ready: true
+    property string notReady: ""
+
     // What the backend was asked for. The image is scaled to fit afterwards,
     // so resizing the pane costs sharpness rather than a restart.
     readonly property int captureWidth: 760
@@ -147,11 +154,14 @@ Item {
             PillButton {
                 compact: true
                 enabled: !App.previewBusy && App.hyprlandRunning && pane.shaderPath !== ""
+                         && (pane.ready || pane.showingThis)
                 labels: ["Starting…", "Stop", "Run it"]
                 text: App.previewBusy ? "Starting…" : (pane.showingThis ? "Stop" : "Run it")
-                tooltip: App.hyprlandRunning
-                         ? "Run this shader in a Hyprland of its own and watch it here"
-                         : "Hyprland is not running, so there is nothing to run a preview in"
+                tooltip: !App.hyprlandRunning
+                         ? "Hyprland is not running, so there is nothing to run a preview in"
+                         : !pane.ready ? pane.notReady
+                         : pane.bars ? "Run hyprbars in a Hyprland of its own and watch the bars here"
+                         : "Run this shader in a Hyprland of its own and watch it here"
                 onClicked: pane.showingThis ? App.previewStop() : pane.start()
             }
 
@@ -209,6 +219,11 @@ Item {
                     if (!App.hyprlandRunning)
                         return "The preview runs a nested Hyprland, so it needs a session to "
                              + "nest inside."
+                    if (!pane.ready)
+                        return pane.notReady
+                    if (pane.bars)
+                        return "Run it to see the title bars on two real windows, one focused, "
+                             + "with the settings and buttons you have staged."
                     return "Run it to see " + (pane.shaderName === "" ? "this shader"
                                                                       : pane.shaderName)
                          + " on a real window, with the values you have staged."
@@ -219,9 +234,13 @@ Item {
         Text {
             Layout.fillWidth: true
             visible: pane.showingThis
-            text: "The window opens, holds and closes on a loop — an open or close shader "
-                  + "only exists during that. Values you change here are written to a copy, "
-                  + "never to your shader."
+            text: pane.bars
+                  ? "Changes show here as you make them, buttons too; nothing is written to "
+                    + "your config until you save. Buttons shown only under the pointer stay "
+                    + "hidden, since nothing points at the preview."
+                  : "The window opens, holds and closes on a loop — an open or close shader "
+                    + "only exists during that. Values you change here are written to a copy, "
+                    + "never to your shader."
             color: Theme.muted
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.WordWrap

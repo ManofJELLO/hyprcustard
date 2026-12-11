@@ -91,6 +91,10 @@ pub struct Request {
     /// from the theme in the session, because under the `system` theme the
     /// engine's palette is only a stand-in for the one Qt actually draws with.
     pub background: u32,
+    /// Title bars rather than a shader: `source` is then the hyprbars Lua,
+    /// `plugin_so` is hyprbars, and the demo is two windows that stay open,
+    /// one focused and one not, since that is what a bar looks different on.
+    pub bars: bool,
 }
 
 impl Request {
@@ -115,6 +119,8 @@ struct Running {
     /// What was last written to `shader`, so an unchanged source is not
     /// written again.
     source: String,
+    /// A title bars preview, which re-reads its config after each write.
+    bars: bool,
     stop: Arc<AtomicBool>,
     demo: Option<JoinHandle<()>>,
     /// Two frame files, written alternately.
@@ -145,6 +151,12 @@ impl Preview {
     /// Whether a preview instance is up.
     pub fn is_running(&self) -> bool {
         self.running.is_some()
+    }
+
+    /// The preview compositor's instance signature, for driving it with
+    /// `hyprctl -i` from a test.
+    pub fn signature(&self) -> Option<&str> {
+        self.running.as_ref().map(|r| r.signature.as_str())
     }
 
     /// What the UI should show about it.
@@ -180,14 +192,26 @@ impl Preview {
         let dir = config::dir();
         std::fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
 
-        let shader = config::shader_path(&request.original);
+        let shader = if request.bars {
+            dir.join("titlebars.lua")
+        } else {
+            config::shader_path(&request.original)
+        };
         paths::write_atomic(&shader, &request.source)?;
 
         // What the demo window will have in it. Written before the compositor
-        // is up, so the first window already has something to show.
+        // is up, so the first window already has something to show. Title
+        // bars show two windows side by side, each half the width.
         let card = card::path(&dir);
-        let (cols, rows) = card::geometry(request.size);
-        paths::write_atomic(&card, &card::render(cols, rows))?;
+        let card_pane =
+            if request.bars { (request.size.0 / 2, request.size.1) } else { request.size };
+        let (cols, rows) = card::geometry(card_pane);
+        let text = if request.bars {
+            card::render_headed(cols, rows, &["Title bars preview", "Title bars", "Bars"])
+        } else {
+            card::render(cols, rows)
+        };
+        paths::write_atomic(&card, &text)?;
 
         // Before anything is started. If this has to fall back to
         // photographing the desktop, the preview's own compositor never puts
@@ -208,6 +232,7 @@ impl Preview {
             size: (request.size.0.max(160), request.size.1.max(120)),
             app_pid: std::process::id(),
             look,
+            bars: request.bars,
         };
 
         let config_path = dir.join("preview.lua");
@@ -237,6 +262,7 @@ impl Preview {
             socket,
             shader,
             source: request.source.clone(),
+            bars: request.bars,
             stop: Arc::clone(&stop),
             demo: None,
             frames: [dir.join("frame-a.png"), dir.join("frame-b.png")],
@@ -254,7 +280,11 @@ impl Preview {
             .and_then(|image| wallpaper::prepare(&image))
             .and_then(|(program, args)| spawn_on_socket(&running.socket, program, args));
 
-        running.demo = Some(spawn_demo_loop(running.socket.clone(), card, request.hold_secs, stop));
+        running.demo = Some(if request.bars {
+            spawn_still_windows(running.socket.clone(), running.signature.clone(), card, stop)
+        } else {
+            spawn_demo_loop(running.socket.clone(), card, request.hold_secs, stop)
+        });
         self.running = Some(running);
         Ok(())
     }
@@ -280,6 +310,12 @@ impl Preview {
         }
         paths::write_atomic(&running.shader, source)?;
         running.source = source.to_string();
+        if running.bars {
+            // hyprbars only lets go of its buttons when the config is
+            // re-read. A config-only reload leaves the headless output
+            // alone, and takes a few milliseconds.
+            hyprctl::on_instance(&running.signature, &["reload", "config-only"])?;
+        }
         Ok(())
     }
 
@@ -498,6 +534,88 @@ fn spawn_demo_loop(
     })
 }
 
+/// Two windows that stay open, for title bars: the second to open has the
+/// focus, so one bar shows each state. Each is named on its bar, and a
+/// window that goes away (a click on a preview cannot happen, but a client
+/// can die) is opened again.
+fn spawn_still_windows(
+    socket: String,
+    signature: String,
+    card: PathBuf,
+    stop: Arc<AtomicBool>,
+) -> JoinHandle<()> {
+    // Long enough to outlast any preview; the loop reaps them on the way out.
+    let lifetime = Duration::from_secs(6 * 3600);
+    std::thread::spawn(move || {
+        let mut windows: Vec<Child> = Vec::new();
+        let mut named = false;
+        while !stop.load(Ordering::SeqCst) {
+            windows.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+            if windows.len() < 2 {
+                // Both again, in order, so the focused one is still the second.
+                for w in windows.drain(..) {
+                    reap(Some(w));
+                }
+                for _ in 0..2 {
+                    if let Some(c) = spawn_demo_client(&socket, &card, lifetime) {
+                        windows.push(c);
+                    }
+                    sleep_unless_stopped(Duration::from_millis(400), &stop);
+                }
+                if windows.is_empty() {
+                    // No terminal to show; sleep rather than spin.
+                    sleep_unless_stopped(Duration::from_secs(5), &stop);
+                    continue;
+                }
+                named = false;
+            }
+            // Tried until it takes: the plugin is loaded by the instance's
+            // own start-up, which can finish after the windows open.
+            if !named {
+                named = name_windows(&signature, &stop);
+            }
+            sleep_unless_stopped(Duration::from_millis(500), &stop);
+        }
+        for w in windows {
+            reap(Some(w));
+        }
+    })
+}
+
+/// Put "Focused window" and "Another window" on the two bars, so the
+/// preview says which is which. Waits a moment for both to be mapped.
+/// True once both are named.
+fn name_windows(signature: &str, stop: &AtomicBool) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Client {
+        address: String,
+        #[serde(rename = "focusHistoryID")]
+        focus: i64,
+    }
+    for _ in 0..20 {
+        if stop.load(Ordering::SeqCst) {
+            return false;
+        }
+        let clients: Vec<Client> = hyprctl::on_instance(signature, &["-j", "clients"])
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        if clients.len() >= 2 {
+            let mut all = true;
+            for c in clients {
+                let title = if c.focus == 0 { "Focused window" } else { "Another window" };
+                let code =
+                    format!("hl.plugin.hyprbars.set_title(\"address:{}\", \"{title}\")", c.address);
+                all &= hyprctl::on_instance(signature, &["eval", &code])
+                    .is_ok_and(|out| !out.trim_start().starts_with("error"));
+            }
+            return all;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    false
+}
+
 /// Stop a demo client that has not run out of time, and collect it.
 fn reap(child: Option<Child>) {
     if let Some(mut child) = child {
@@ -590,6 +708,7 @@ mod tests {
             hold_secs: 10.0,
             desktop_backdrop: false,
             background: 0x1e1e2e,
+            bars: false,
         }
     }
 

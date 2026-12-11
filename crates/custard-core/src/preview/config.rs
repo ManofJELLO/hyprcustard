@@ -44,6 +44,9 @@ pub struct PreviewConfig {
     pub app_pid: u32,
     /// How the compositor should draw.
     pub look: Look,
+    /// A title bars preview rather than a shader's: `shader` is then the
+    /// hyprbars Lua to run, and `plugin_so` is hyprbars.
+    pub bars: bool,
 }
 
 /// Quote a string for Lua, the way [`crate::emit`] does.
@@ -65,7 +68,11 @@ pub fn render(cfg: &PreviewConfig) -> String {
     emit_curves(&mut out, cfg);
     emit_animations(&mut out, cfg);
     emit_look(&mut out, cfg);
-    emit_rule(&mut out, cfg);
+    if cfg.bars {
+        emit_bars(&mut out, cfg);
+    } else {
+        emit_rule(&mut out, cfg);
+    }
     emit_startup(&mut out, cfg);
 
     out
@@ -185,6 +192,29 @@ fn emit_look(out: &mut String, cfg: &PreviewConfig) {
     // reacts to the host's pointer would flicker focus mid-capture.
     out.push_str("        follow_mouse = 0,\n");
     out.push_str("    },\n");
+    out.push_str("})\n\n");
+}
+
+/// The title bars under test, read from a file of their own so the preview
+/// can follow an edit: the file is rewritten and the config re-read, which is
+/// the only way hyprbars lets go of buttons it has been given. Run under
+/// `pcall`, so a mistake in it costs the bars and not the preview.
+fn emit_bars(out: &mut String, cfg: &PreviewConfig) {
+    out.push_str("-- The title bars, as the app has them staged right now. hyprbars only\n");
+    out.push_str("-- forgets its buttons when the config is re-read, so the preview rewrites\n");
+    out.push_str("-- this file and reloads.\n");
+    out.push_str(&format!("pcall(dofile, {})\n\n", lua_quote(&cfg.shader)));
+
+    // Nobody points at the preview, and the host's pointer drawn in the
+    // middle of it would only be in the way.
+    out.push_str("hl.config({ cursor = { invisible = true } })\n\n");
+
+    // As for a shader: a demo window asking to be maximized would come up
+    // with no bar at all.
+    out.push_str("hl.window_rule({\n");
+    out.push_str("    name           = \"custard-preview-stay-tiled\",\n");
+    out.push_str(&format!("    match          = {{ class = {} }},\n", lua_quote(&cfg.demo_class)));
+    out.push_str("    suppress_event = \"maximize fullscreen\",\n");
     out.push_str("})\n\n");
 }
 
@@ -311,6 +341,7 @@ mod tests {
             size: (760, 480),
             app_pid: 4321,
             look: Look::default(),
+            bars: false,
         }
     }
 

@@ -13,10 +13,22 @@ import dev.hyprcustard.gui
 Item {
     id: page
 
-    // Which page this is: "look", what Hyprland draws, or "behavior", how
-    // windows and input act. Both edit the same look block.
+    // Which page this is: "look", what Hyprland draws, "behavior", how
+    // windows and input act, or "titlebars", the hyprbars plugin's. All of
+    // them edit the same look block.
     property string section: "look"
     readonly property bool behavior: page.section === "behavior"
+    readonly property bool titlebars: page.section === "titlebars"
+
+    // Cards a page adds under the first one, and a pane that stays in view
+    // beside the settings (below them when the window is narrow) instead of
+    // scrolling away: the title bars' preview.
+    property Component topExtras: null
+    property Component sidePane: null
+    readonly property bool sideBySide: page.width > 980
+
+    // Title bar settings reach the desktop only while hyprbars is loaded.
+    readonly property bool pluginAbsent: page.titlebars && !App.barsLoaded
 
     readonly property var look: App.look
     readonly property bool running: page.look.running === true
@@ -66,6 +78,13 @@ Item {
     // The switch a row depends on: a shadow's size means nothing with
     // shadows off.
     function parentOf(key) {
+        if (key.indexOf("plugin.hyprbars.") === 0) {
+            if (key === "plugin.hyprbars.col.text" || key.indexOf("plugin.hyprbars.bar_text_") === 0)
+                return "plugin.hyprbars.bar_title_enabled"
+            if (key !== "plugin.hyprbars.enabled")
+                return "plugin.hyprbars.enabled"
+            return ""
+        }
         if (key === "decoration.dim_strength")
             return "decoration.dim_inactive"
         if (key.indexOf("decoration.wobble.") === 0 && key !== "decoration.wobble.enabled")
@@ -251,141 +270,187 @@ Item {
 
     // --- the page ------------------------------------------------------------
 
-    PageScroll {
-        id: scroll
+    GridLayout {
         anchors.fill: parent
+        columns: page.sideBySide ? 2 : 1
+        columnSpacing: Theme.pad
+        rowSpacing: Theme.pad
 
-        ColumnLayout {
-            width: Math.min(scroll.availableWidth, Theme.contentMax)
-            x: Math.round((scroll.availableWidth - width) / 2)
-            spacing: Theme.pad
+        PageScroll {
+            id: scroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.row: page.sideBySide || page.sidePane === null ? 0 : 1
+            Layout.column: 0
 
-            Card {
-                Layout.fillWidth: true
-                title: page.behavior ? "Behavior" : "Look"
-                subtitle: page.behavior
-                          ? "How Hyprland lays out, focuses and moves windows, and answers keys, "
-                            + "the cursor and gestures. As on the Look page, only what you change is "
-                            + "written, into the same block at the end of hyprland.lua."
-                          : "What Hyprland draws around your windows. Only what you change "
-                            + "here is written, into its own block at the end of hyprland.lua; "
-                            + "everything else stays as your config has it."
-
-                Toggle {
-                    width: Math.min(implicitWidth, parent.width)
-                    text: "Show changes on the desktop as you make them"
-                    checked: page.liveEdits
-                    enabled: page.running
-                    onToggled: page.updateSettings({ live_look_edits: checked })
-                }
-
-                Text {
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                    color: page.running ? Theme.fgDim : Theme.warn
-                    font.pixelSize: Theme.fontSizeSmall
-                    text: {
-                        if (!page.running)
-                            return "Hyprland is not running, so these are Hyprland's defaults "
-                                   + "rather than your values. Changes are still saved."
-                        var n = page.setHere
-                        var s = n === 0 ? "Nothing is set here yet — every value is your own config's."
-                                        : App.plural(n, "setting") + " set here."
-                        if (page.look.dirty)
-                            s += " Unsaved: Save writes them to hyprland.lua"
-                                 + (page.liveEdits ? ", Discard puts the desktop back." : ".")
-                        return s
-                    }
-                }
-
-                Text {
-                    width: parent.width
-                    visible: page.takeOvers.length > 0
-                    wrapMode: Text.WordWrap
-                    color: Theme.fgDim
-                    font.pixelSize: Theme.fontSizeSmall
-                    text: "Your own hl.config also sets " + page.takeOvers.join(", ")
-                          + ". Save comments " + (page.takeOvers.length === 1 ? "that line" : "those lines")
-                          + " out, so each is set once; the note under each setting can keep "
-                          + "yours instead."
-                }
-
-                Text {
-                    width: parent.width
-                    visible: page.lastError !== ""
-                    wrapMode: Text.WordWrap
-                    color: Theme.error
-                    font.pixelSize: Theme.fontSizeSmall
-                    text: "Hyprland said: " + page.lastError
-                }
-
-                ButtonRow {
-                    spacing: Theme.gap
-
-                    PillButton {
-                        text: "Discard changes"
-                        enabled: page.look.dirty === true
-                        tooltip: "Go back to what hyprland.lua says, on the desktop too."
-                        onClicked: App.run("look.discard", {})
-                    }
-                    PillButton {
-                        text: "Clear all"
-                        danger: true
-                        enabled: (page.look.count || 0) > 0
-                        tooltip: "Stop setting anything here. Once saved, the look block "
-                                 + "is taken out of hyprland.lua."
-                        onClicked: App.confirm(
-                            "Clear every look and behavior setting?",
-                            "Both pages' settings, kept in the same block. Your own config's "
-                            + "values take over again once you save.",
-                            "Clear", true,
-                            function () { App.run("look.resetAll", {}) })
-                    }
-                }
-            }
-
-            Repeater {
-                model: page.groups
+            ColumnLayout {
+                width: Math.min(scroll.availableWidth, Theme.contentMax)
+                x: Math.round((scroll.availableWidth - width) / 2)
+                spacing: Theme.pad
 
                 Card {
-                    id: groupCard
-                    required property var modelData
                     Layout.fillWidth: true
-                    // A layout's card, while another layout is in use.
-                    visible: groupCard.modelData.keys.some(k => (page.byKey[k] || {}).shown !== false)
-                    title: groupCard.modelData.label
-                    spacing: Theme.pad
+                    title: page.titlebars ? "Title bars" : (page.behavior ? "Behavior" : "Look")
+                    subtitle: page.titlebars
+                              ? "A bar across the top of each window, with its title and buttons, "
+                                + "drawn by the hyprbars plugin. Only what you change is written, into "
+                                + "the look block at the end of hyprland.lua, behind a check that the "
+                                + "plugin is loaded, so your config stays quiet without it."
+                              : page.behavior
+                              ? "How Hyprland lays out, focuses and moves windows, and answers keys, "
+                                + "the cursor and gestures. As on the Look page, only what you change is "
+                                + "written, into the same block at the end of hyprland.lua."
+                              : "What Hyprland draws around your windows. Only what you change "
+                                + "here is written, into its own block at the end of hyprland.lua; "
+                                + "everything else stays as your config has it."
 
-                    // The tab bar's thirty settings start folded under its
-                    // switch; only the user's click opens them.
-                    readonly property bool foldable: groupCard.modelData.id === "group_bar"
-                    property bool folded: foldable
+                    Toggle {
+                        width: Math.min(implicitWidth, parent.width)
+                        text: "Show changes on the desktop as you make them"
+                        checked: page.liveEdits
+                        enabled: page.running && !page.pluginAbsent
+                        onToggled: page.updateSettings({ live_look_edits: checked })
+                    }
 
-                    Repeater {
-                        model: groupCard.modelData.keys
-
-                        LookOptionRow {
-                            required property var modelData
-                            required property int index
-                            host: page
-                            key: modelData
-                            folded: groupCard.folded && index > 0
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        color: page.running ? Theme.fgDim : Theme.warn
+                        font.pixelSize: Theme.fontSizeSmall
+                        text: {
+                            if (!page.running)
+                                return "Hyprland is not running, so these are Hyprland's defaults "
+                                       + "rather than your values. Changes are still saved."
+                            if (page.pluginAbsent)
+                                return "hyprbars is not loaded in your session, so these are its "
+                                       + "defaults, or what your own config sets, and changes show in "
+                                       + "the preview only. Saved, they take effect once it loads."
+                                       + (page.look.dirty ? " Unsaved changes: Save writes them." : "")
+                            var n = page.setHere
+                            var s = n === 0 ? "Nothing is set here yet — every value is your own config's."
+                                            : App.plural(n, "setting") + " set here."
+                            if (page.look.dirty)
+                                s += " Unsaved: Save writes them to hyprland.lua"
+                                     + (page.liveEdits ? ", Discard puts the desktop back." : ".")
+                            return s
                         }
                     }
 
-                    PillButton {
-                        visible: groupCard.foldable
-                        text: groupCard.folded
-                              ? "Show its " + (groupCard.modelData.keys.length - 1) + " settings"
-                              : "Fold them away"
-                        onClicked: groupCard.folded = !groupCard.folded
+                    Text {
+                        width: parent.width
+                        visible: page.takeOvers.length > 0
+                        wrapMode: Text.WordWrap
+                        color: Theme.fgDim
+                        font.pixelSize: Theme.fontSizeSmall
+                        text: "Your own hl.config also sets " + page.takeOvers.join(", ")
+                              + ". Save comments " + (page.takeOvers.length === 1 ? "that line" : "those lines")
+                              + " out, so each is set once; the note under each setting can keep "
+                              + "yours instead."
+                    }
+
+                    Text {
+                        width: parent.width
+                        visible: page.lastError !== ""
+                        wrapMode: Text.WordWrap
+                        color: Theme.error
+                        font.pixelSize: Theme.fontSizeSmall
+                        text: "Hyprland said: " + page.lastError
+                    }
+
+                    ButtonRow {
+                        spacing: Theme.gap
+
+                        PillButton {
+                            text: "Discard changes"
+                            enabled: page.look.dirty === true
+                            tooltip: "Go back to what hyprland.lua says, on the desktop too."
+                            onClicked: App.run("look.discard", {})
+                        }
+                        PillButton {
+                            text: "Clear all"
+                            danger: true
+                            enabled: page.titlebars ? page.setHere > 0 : (page.look.count || 0) > 0
+                            tooltip: "Stop setting anything here. Once saved, the look block "
+                                     + "is taken out of hyprland.lua."
+                            onClicked: page.titlebars
+                                ? App.confirm(
+                                    "Clear every title bar setting?",
+                                    "The bar's settings on this page; the buttons stay. Your own "
+                                    + "config's values take over again once you save.",
+                                    "Clear", true,
+                                    function () { App.run("look.resetAll", { pages: ["titlebars"] }) })
+                                : App.confirm(
+                                    "Clear every look and behavior setting?",
+                                    "Both pages' settings, kept in the same block. Your own config's "
+                                    + "values take over again once you save. Title bars keep theirs.",
+                                    "Clear", true,
+                                    function () { App.run("look.resetAll", { pages: ["look", "behavior"] }) })
+                        }
                     }
                 }
-            }
 
-            Item {
-                Layout.preferredHeight: Theme.pad
+                Loader {
+                    Layout.fillWidth: true
+                    active: page.topExtras !== null
+                    visible: active
+                    sourceComponent: page.topExtras
+                }
+
+                Repeater {
+                    model: page.groups
+
+                    Card {
+                        id: groupCard
+                        required property var modelData
+                        Layout.fillWidth: true
+                        // A layout's card, while another layout is in use.
+                        visible: groupCard.modelData.keys.some(k => (page.byKey[k] || {}).shown !== false)
+                        title: groupCard.modelData.label
+                        spacing: Theme.pad
+
+                        // The tab bar's thirty settings start folded under its
+                        // switch; only the user's click opens them.
+                        readonly property bool foldable: groupCard.modelData.id === "group_bar"
+                        property bool folded: foldable
+
+                        Repeater {
+                            model: groupCard.modelData.keys
+
+                            LookOptionRow {
+                                required property var modelData
+                                required property int index
+                                host: page
+                                key: modelData
+                                folded: groupCard.folded && index > 0
+                            }
+                        }
+
+                        PillButton {
+                            visible: groupCard.foldable
+                            text: groupCard.folded
+                                  ? "Show its " + (groupCard.modelData.keys.length - 1) + " settings"
+                                  : "Fold them away"
+                            onClicked: groupCard.folded = !groupCard.folded
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.preferredHeight: Theme.pad
+                }
             }
+        }
+
+        Loader {
+            Layout.row: 0
+            Layout.column: page.sideBySide ? 1 : 0
+            Layout.fillWidth: !page.sideBySide
+            Layout.fillHeight: page.sideBySide
+            Layout.preferredWidth: page.sideBySide ? 420 : -1
+            Layout.preferredHeight: page.sideBySide ? -1 : 280
+            active: page.sidePane !== null
+            visible: active
+            sourceComponent: page.sidePane
         }
     }
 }

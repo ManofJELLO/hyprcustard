@@ -48,6 +48,7 @@ pub mod settings;
 pub mod shader;
 pub mod theirs;
 pub mod theme;
+pub mod titlebars;
 pub mod toolkit_themes;
 pub mod walls;
 
