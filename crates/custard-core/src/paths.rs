@@ -229,8 +229,67 @@ fn backup_order(name: &str, prefix: &str) -> (String, u32) {
     (format!("{date}-{time}"), seq)
 }
 
+/// Why a file cannot be written, when it cannot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unwritable {
+    /// It is in the Nix store, put there by Home Manager or NixOS.
+    Nix,
+    /// It, or the folder it is in, is read-only to this user.
+    ReadOnly,
+}
+
+/// The file a write to `path` lands in: the one a symlink points to, so a
+/// file linked from a dotfiles repo (GNU Stow and the like) or from the Nix
+/// store is written where it lives, never replaced by a copy.
+pub fn write_target(path: &Path) -> PathBuf {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => {
+            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        }
+        _ => path.to_path_buf(),
+    }
+}
+
+/// Whether `path`, an existing file, cannot be written here, and why: in the
+/// Nix store, or without write permission on it or on its folder (an
+/// atomic write renames into the folder).
+pub fn unwritable(path: &Path) -> Option<Unwritable> {
+    use std::os::unix::fs::MetadataExt;
+    let target = write_target(path);
+    if target.starts_with("/nix/store") {
+        return Some(Unwritable::Nix);
+    }
+    let me = std::fs::metadata("/proc/self").map(|m| m.uid()).ok();
+    // Write permission for this user: the owner's bit when it is theirs, the
+    // others' bit otherwise. The group's is taken on trust, as the groups
+    // this user is in are not at hand; a refusal then still reads plainly.
+    let can_write = |p: &Path| match std::fs::metadata(p) {
+        Ok(m) if Some(m.uid()) == me => m.mode() & 0o200 != 0,
+        Ok(m) => m.mode() & 0o022 != 0,
+        Err(_) => true,
+    };
+    let folder = target.parent().unwrap_or(Path::new("/"));
+    (!can_write(&target) || !can_write(folder)).then_some(Unwritable::ReadOnly)
+}
+
+/// A refused write's message, in place of the bare "Permission denied".
+pub fn refused(path: &Path, why: Unwritable) -> Error {
+    Error::other(match why {
+        Unwritable::Nix => format!(
+            "{} is managed by Nix (Home Manager or NixOS): it is in the read-only Nix store, \
+             so nothing was written. Make the change in your Nix configuration instead",
+            contract(path)
+        ),
+        Unwritable::ReadOnly => format!(
+            "{} is read-only, or its folder is, so nothing was written. Check its permissions",
+            contract(path)
+        ),
+    })
+}
+
 /// Write `contents` to `path` atomically: write a sibling temp file, fsync it,
-/// then rename over the target.
+/// then rename over the target. A symlink is followed: the file it points
+/// to is written, and the link stays a link.
 ///
 /// A half-written `hyprland.lua` is a broken session, so this never truncates
 /// the real file.
@@ -240,6 +299,21 @@ pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
 
 /// [`write_atomic`], for bytes that are not text.
 pub fn write_atomic_bytes(path: &Path, contents: &[u8]) -> Result<()> {
+    let target = write_target(path);
+    // Checked first: a rename needs only the folder, so it would replace a
+    // file its owner made read-only.
+    if let Some(why) = unwritable(&target) {
+        return Err(refused(path, why));
+    }
+    let path = target.as_path();
+    let plain = |e: std::io::Error, at: &Path| {
+        use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
+        if matches!(e.kind(), PermissionDenied | ReadOnlyFilesystem) {
+            refused(path, Unwritable::ReadOnly)
+        } else {
+            Error::io(at, e)
+        }
+    };
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
     }
@@ -255,7 +329,7 @@ pub fn write_atomic_bytes(path: &Path, contents: &[u8]) -> Result<()> {
     ));
 
     {
-        let mut f = std::fs::File::create(&tmp).map_err(|e| Error::io(&tmp, e))?;
+        let mut f = std::fs::File::create(&tmp).map_err(|e| plain(e, &tmp))?;
         f.write_all(contents).map_err(|e| Error::io(&tmp, e))?;
         f.sync_all().map_err(|e| Error::io(&tmp, e))?;
     }
@@ -267,7 +341,7 @@ pub fn write_atomic_bytes(path: &Path, contents: &[u8]) -> Result<()> {
 
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
-        Error::io(path, e)
+        plain(e, path)
     })?;
 
     // Make the rename itself durable.
@@ -296,6 +370,49 @@ pub fn read_to_string(path: &Path) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_write_through_a_symlink_lands_in_the_file_it_points_to() {
+        // As GNU Stow links a dotfiles repo into ~/.config.
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("dots/hypr");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(repo.join("hyprland.lua"), "old\n").unwrap();
+        let config = dir.path().join("config/hypr");
+        std::fs::create_dir_all(&config).unwrap();
+        let link = config.join("hyprland.lua");
+        std::os::unix::fs::symlink(repo.join("hyprland.lua"), &link).unwrap();
+
+        write_atomic(&link, "new\n").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(repo.join("hyprland.lua")).unwrap(), "new\n");
+        assert!(unwritable(&link).is_none());
+    }
+
+    #[test]
+    fn a_read_only_file_or_folder_is_refused_in_plain_words() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("hyprland.lua");
+        std::fs::write(&file, "mine\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
+        assert_eq!(unwritable(&file), Some(Unwritable::ReadOnly));
+        // A rename would only need the folder: refused before it.
+        let e = write_atomic(&file, "theirs\n").unwrap_err().to_string();
+        assert!(e.contains("is read-only"), "{e}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine\n");
+
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+        assert_eq!(unwritable(&file), Some(Unwritable::ReadOnly));
+        let e = write_atomic(&file, "theirs\n").unwrap_err().to_string();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(e.contains("is read-only"), "{e}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine\n");
+
+        let nix = refused(Path::new("/home/u/.config/hypr/hyprland.lua"), Unwritable::Nix);
+        assert!(nix.to_string().contains("managed by Nix"), "{nix}");
+    }
+
     use super::*;
 
     #[test]

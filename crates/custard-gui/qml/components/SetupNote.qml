@@ -2,8 +2,8 @@ import QtQuick
 import dev.hyprcustard.gui
 
 // Above the pages when the app has no Lua config to write into: Hyprland
-// older than 0.57, a hyprland.conf not rewritten in Lua yet, or nothing at
-// all. The app then saves nothing into the Hyprland config (a file with only
+// older than 0.57, a hyprland.conf not rewritten in Lua yet, nothing at
+// all, or a config it cannot write (in the Nix store, or read-only). The app then saves nothing into the Hyprland config (a file with only
 // its own settings would leave Hyprland without the user's keybinds), and
 // this says why.
 //
@@ -34,6 +34,8 @@ Card {
     title: note.ready ? "Found your Lua config"
          : note.setup.state === "old" ? "This Hyprland reads hyprland.conf"
          : note.setup.state === "conf" ? "Your config is still hyprland.conf"
+         : note.setup.state === "readonly" ? (note.setup.nix ? "Your config is managed by Nix"
+                                                             : "Your config is read-only")
          : "No Hyprland config yet"
 
     Text {
@@ -57,6 +59,16 @@ Card {
                     + "in Lua (the Hyprland wiki, wiki.hypr.land, shows how) and this app can add "
                     + "to it. Until then nothing is saved into your Hyprland config, as a file with "
                     + "only this app's settings in it would leave Hyprland without your keybinds."
+            case "readonly":
+                return (note.setup.nix
+                        ? path + " is managed by Nix (Home Manager or NixOS): it is in the "
+                          + "read-only Nix store, so this app saves nothing into it."
+                        : path + " is read-only, or its folder is, so this app saves nothing "
+                          + "into it.")
+                    + " Changes still show on the desktop as you make them, until Hyprland "
+                    + "reloads. To keep one, " + (note.setup.nix
+                        ? "set it in your Nix configuration."
+                        : "make the file writable and save again.")
             default:
                 return "There is no " + path + ", so there is nothing to add this app's settings "
                     + "to. Nothing is saved into your Hyprland config until there is one: a file "

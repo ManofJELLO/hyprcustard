@@ -34,6 +34,10 @@ pub enum Setup {
     ConfOnly,
     /// No config at all where the app looks.
     Missing,
+    /// The config is there but cannot be written: in the Nix store (Home
+    /// Manager or NixOS), or read-only to this user. Changes still show
+    /// live; nothing is saved into it.
+    ReadOnly,
 }
 
 impl Setup {
@@ -44,6 +48,7 @@ impl Setup {
             Setup::Old => "old",
             Setup::ConfOnly => "conf",
             Setup::Missing => "missing",
+            Setup::ReadOnly => "readonly",
         }
     }
 }
@@ -67,6 +72,8 @@ pub fn running_version() -> Option<(u32, u32)> {
 pub fn check(path: &Path, version: Option<(u32, u32)>) -> Setup {
     if version.is_some_and(|v| v < FIRST_LUA) {
         Setup::Old
+    } else if path.exists() && crate::paths::unwritable(path).is_some() {
+        Setup::ReadOnly
     } else if path.exists() {
         Setup::Ready
     } else if path.with_file_name("hyprland.conf").exists() {
@@ -83,8 +90,9 @@ pub fn view(path: &Path, version: Option<(u32, u32)>) -> Value {
         "state": state.name(),
         "path": crate::paths::contract(path),
         "version": version.map(|(a, b)| format!("{a}.{b}")),
+        "nix": crate::paths::unwritable(path) == Some(crate::paths::Unwritable::Nix),
         // Only where it would be read: not under an older Hyprland.
-        "example": state != Setup::Old && state != Setup::Ready && Path::new(EXAMPLE).is_file(),
+        "example": matches!(state, Setup::ConfOnly | Setup::Missing) && Path::new(EXAMPLE).is_file(),
     })
 }
 
@@ -92,6 +100,11 @@ pub fn view(path: &Path, version: Option<(u32, u32)>) -> Value {
 /// to a config, it never makes one up.
 pub fn require(path: &Path) -> Result<()> {
     if path.exists() {
+        // A read-only config is refused here, before anything else is
+        // written, with the same words as a refused write.
+        if let Some(why) = crate::paths::unwritable(path) {
+            return Err(crate::paths::refused(path, why));
+        }
         Ok(())
     } else {
         Err(Error::other(format!(
@@ -143,6 +156,21 @@ mod tests {
         std::fs::write(&lua, "-- mine\n").unwrap();
         assert_eq!(check(&lua, Some((0, 58))), Setup::Ready);
         assert_eq!(check(&lua, Some((1, 0))), Setup::Ready);
+    }
+
+    #[test]
+    fn a_read_only_config_is_its_own_state_and_refused_plainly() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let lua = dir.path().join("hyprland.lua");
+        std::fs::write(&lua, "-- mine\n").unwrap();
+        std::fs::set_permissions(&lua, std::fs::Permissions::from_mode(0o444)).unwrap();
+        assert_eq!(check(&lua, Some((0, 57))), Setup::ReadOnly);
+        assert_eq!(view(&lua, None)["state"], "readonly");
+        assert_eq!(view(&lua, None)["example"], false);
+        let e = require(&lua).unwrap_err().to_string();
+        assert!(e.contains("is read-only"), "{e}");
+        assert_eq!(std::fs::read_to_string(&lua).unwrap(), "-- mine\n");
     }
 
     #[test]

@@ -3,6 +3,23 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Split configs, the last two hand-overs.** Fishsticks & Custard's lines
+  and the keys for the bar's launcher and power menu are now found and
+  taken over in every file your config loads, not only in hyprland.lua.
+  Each file's launcher and power keys are bound again at the end of that
+  same file, where the names they use (such as `mainMod`) still exist.
+- **Configs linked from elsewhere stay linked.** A config file that is a
+  symlink (GNU Stow, a dotfiles repo, Home Manager) is now saved into the
+  file it points to; before, a save replaced the link with a copy.
+- **Read-only configs, including Nix.** A config in the Nix store (Home
+  Manager or NixOS) or without write permission gets a note at the top of
+  the window saying why nothing is saved, and changes still show live. A
+  save into any read-only file is refused in plain words, never replaced.
+- The package depends on a font (`ttf-font`), so a minimal Arch install
+  shows text rather than empty boxes.
+
 ## 0.21.1
 
 - **Bar: the window's title and what is playing no longer run into each
