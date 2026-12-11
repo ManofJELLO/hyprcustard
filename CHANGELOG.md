@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.21.2
 
 - **Split configs, the last two hand-overs.** Fishsticks & Custard's lines
   and the keys for the bar's launcher and power menu are now found and
