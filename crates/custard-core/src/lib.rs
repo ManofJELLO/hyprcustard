@@ -46,6 +46,7 @@ pub mod procs;
 pub mod rules;
 pub mod session;
 pub mod settings;
+pub mod setup;
 pub mod shader;
 pub mod theirs;
 pub mod theme;

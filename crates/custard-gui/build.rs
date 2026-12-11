@@ -28,6 +28,7 @@ fn main() {
         "qml/components/Tip.qml",
         "qml/components/ThemePreview.qml",
         "qml/components/KeepDialog.qml",
+        "qml/components/SetupNote.qml",
         "qml/components/Toast.qml",
         "qml/components/Toggle.qml",
         "qml/pages/ActionEditor.qml",

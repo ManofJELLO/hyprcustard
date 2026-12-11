@@ -403,9 +403,9 @@ impl Session {
     /// Write the config if it changed, after a backup.
     pub(super) fn write_config_text(&mut self, path: &Path, old: &str, new: &str) -> Result<()> {
         if new != old {
-            if path.exists() {
-                paths::backup(path, self.settings.backups_to_keep)?;
-            }
+            // Into a config that is there, never a new one: see `setup`.
+            crate::setup::require(path)?;
+            paths::backup(path, self.settings.backups_to_keep)?;
             paths::write_atomic(path, new)?;
             self.hand_rules = super::read_hand_rules(path);
         }

@@ -58,6 +58,8 @@ pub struct Live {
     pub motion: motion::LiveMotion,
     /// The kinds of input device connected, for the Input page's cards.
     pub devices: crate::devices::Present,
+    /// The running Hyprland's `major.minor`, when it says.
+    pub version: Option<(u32, u32)>,
     /// Whether custard-watch is running.
     pub watch_running: bool,
     /// What custard-watch last reported.
@@ -345,7 +347,13 @@ impl Session {
             drafts: BTreeMap::new(),
             theme,
             themes,
-            live: Live::default(),
+            // The version now, not with the first probe: the window's note
+            // about an older Hyprland must be there from its first frame,
+            // not arrive and push the page down.
+            live: Live {
+                version: if cfg!(test) { None } else { crate::setup::running_version() },
+                ..Live::default()
+            },
             problems,
             palettes,
             colors_built: None,
@@ -773,7 +781,8 @@ impl Session {
     /// taken first, and the write is atomic.
     pub fn save(&mut self) -> Result<String> {
         let path = self.settings.resolved_config_path();
-        let existing = if path.exists() { paths::read_to_string(&path)? } else { String::new() };
+        crate::setup::require(&path)?;
+        let existing = paths::read_to_string(&path)?;
 
         // The shader block is rewritten only when something in it changed. A
         // save from the Look page must leave it byte for byte as it was:
@@ -1131,6 +1140,8 @@ impl Session {
         // Past what one `json!` can nest.
         state["guard"] = self.guard_view();
         state["input"] = self.input_view();
+        state["setup"] =
+            crate::setup::view(&self.settings.resolved_config_path(), self.live.version);
         state
     }
 
@@ -1808,6 +1819,27 @@ impl Session {
             c if c.starts_with("bar.") => self.bar_command(c, payload),
             c if c.starts_with("bars.") => self.titlebars_command(c, payload),
             c if c.starts_with("input.") => self.input_command(c, payload),
+            "setup.startFromExample" => {
+                let path = self.settings.resolved_config_path();
+                if self.live.version.is_some_and(|v| v < crate::setup::FIRST_LUA) {
+                    return Err(Error::other(
+                        "this Hyprland reads hyprland.conf, not a Lua config; nothing was written",
+                    ));
+                }
+                crate::setup::start_from_example(&path, Path::new(crate::setup::EXAMPLE))?;
+                // What the app learns from their own lines, now that there
+                // are some. Unsaved changes in the app stay.
+                self.config_curves = read_config_curves(&path);
+                self.config_animations = read_config_animations(&path);
+                self.config_values = read_config_values(&path);
+                self.config_buttons = read_config_buttons(&path);
+                self.hyprpm_at_login = read_hyprpm_at_login(&path);
+                self.hand_rules = read_hand_rules(&path);
+                Ok(Some(format!(
+                    "Started {} from Hyprland's example config; Hyprland reads it on its next reload",
+                    paths::contract(&path)
+                )))
+            }
 
             other => Err(Error::other(format!("unknown command `{other}`"))),
         }
@@ -1945,6 +1977,7 @@ impl Session {
             None => block::remove_with(&text, &colors::follow::MARKERS)?,
         };
         if next != text {
+            crate::setup::require(&path)?;
             paths::backup(&path, self.settings.backups_to_keep)?;
             paths::write_atomic(&path, &next)?;
             self.hand_rules = read_hand_rules(&path);
@@ -3172,6 +3205,7 @@ pub fn probe_live() -> Live {
         look: if running { look::read_live().unwrap_or_default() } else { BTreeMap::new() },
         motion: if running { motion::read_live().unwrap_or_default() } else { Default::default() },
         devices: crate::devices::detect(),
+        version: if running { crate::setup::running_version() } else { None },
         watch_running: !colors::follow::running_pids().is_empty(),
         watch_status: colors::follow::read_status(),
     }
@@ -3879,6 +3913,25 @@ mod tests {
         assert!(s.command("input.setKeyboard", &json!({ "layouts": [] })).is_err());
         s.command("input.resetKeyboard", &json!({})).unwrap();
         assert!(!s.look.values.contains_key("input.kb_layout"));
+    }
+
+    #[test]
+    fn with_no_config_nothing_is_written_until_one_is_started() {
+        let (dir, cfg, mut s) = rule_session("");
+        std::fs::remove_file(&cfg).unwrap();
+        std::fs::write(dir.path().join("hyprland.conf"), "general {\n}\n").unwrap();
+        assert_eq!(s.state()["setup"]["state"], "conf");
+
+        // Neither Save nor a page that writes its own block makes a file.
+        s.command("look.set", &json!({ "key": "general.border_size", "value": 5 })).unwrap();
+        assert!(s.save().is_err());
+        assert!(s.write_config_text(&cfg, "", "-- the bar block\n").is_err());
+        assert!(!cfg.exists());
+        // An older Hyprland cannot be offered a Lua config.
+        s.live.version = Some((0, 54));
+        assert_eq!(s.state()["setup"]["state"], "old");
+        assert!(s.command("setup.startFromExample", &json!({})).is_err());
+        assert!(!cfg.exists());
     }
 
     #[test]

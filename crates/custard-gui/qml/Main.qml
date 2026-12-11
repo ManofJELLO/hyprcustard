@@ -602,8 +602,17 @@ ApplicationWindow {
             Layout.fillHeight: true
             Layout.rightMargin: Theme.gap
             Layout.bottomMargin: Theme.gap
+            SetupNote {
+                id: setupNote
+                anchors { left: parent.left; right: parent.right; top: parent.top }
+                z: 1
+            }
             StackLayout {
                 anchors.fill: parent
+                // Under the setup note while it shows; it shows from the
+                // first frame and goes only when closed, so this never moves
+                // by itself.
+                anchors.topMargin: setupNote.visible ? setupNote.height + Theme.gap : 0
                 // The well's edge is where a scrolled page goes under.
                 clip: true
                 // In acrylic the rim cannot paint the window's color over

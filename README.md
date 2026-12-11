@@ -125,7 +125,10 @@ same time.
 ## What you need
 
 * **Hyprland 0.57 or newer, with a Lua config** (`~/.config/hypr/hyprland.lua`). Hyprland 0.57
-  replaced `hyprland.conf` with Lua.
+  replaced `hyprland.conf` with Lua. The app adds to a Lua config and never makes one up: with
+  only a `hyprland.conf`, or no config at all, it saves nothing into your Hyprland config (a file
+  holding only its settings would leave Hyprland without your keybinds) and says so at the top
+  of the window. With no config at all, it can start one from Hyprland's own example.
 * **ffmpeg**, to read wallpapers for colors and make wallpaper previews.
 * **adw-gtk3** (`adw-gtk-theme` on Arch), so GTK 3 apps can take on your color scheme. The app
   only switches to it when you ask.
