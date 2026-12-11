@@ -1071,6 +1071,7 @@ pub const FIELDS: &[Field] = &[
     f("ui", "accent", "Accent", "system follows the desktop, or a hex color such as #D71921", Kind::Text, "\"system\""),
     f("ui", "theme", "Tray icon light or dark", "auto follows the desktop. With the popup's own colors, the popup's too", Kind::Choice(&["auto", "dark", "light"]), "\"auto\""),
     f("ui", "style", "Popup style", "original: FSC's own hairline pills. neumorphic, neubrutalism, acrylic: as this app's styles, in the popup's colors. Acrylic's frost is the opacity above. FSC's tray switches it too", Kind::Choice(&["original", "neumorphic", "neubrutalism", "acrylic"]), "\"original\""),
+    f("ui", "caret", "Styled caret", "The text field's caret drawn in the style, as this app draws it: acrylic's glowing line, neubrutalism's thick block, neumorphic's lit line; FSC's red glow in the original style. Off: a thin accent line", Kind::Bool, "true"),
     f("ui", "palette", "Popup colors", "qt: your Qt theme (qt6ct, KDE). gtk: your GTK theme and gtk.css. app: FSC's own, with the accent above. FSC's tray switches it too", Kind::Choice(&["qt", "gtk", "app"]), "\"qt\""),
     f("ui", "tray_icon", "Tray icon", "A red dot in its corner means it is recording", Kind::Choice(&["police-box", "fishbone", "fez"]), "\"police-box\""),
     f("ui", "visualiser", "Visualizer", "spectrum: frequency bars. loudness: level over time", Kind::Choice(&["spectrum", "loudness"]), "\"spectrum\""),
