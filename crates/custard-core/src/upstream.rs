@@ -58,7 +58,9 @@ const FSC_ACK_KEYS: &[(&str, &str)] = &[
     ("keys.talk", "macOS and Windows only; on Hyprland the Keybinds page binds fsc listen"),
     ("keys.look", "macOS and Windows only; on Hyprland the FSC page binds fsc look"),
     // FSC 0.10.0-beta.5..7: the popup on macOS's system glass.
-    ("ui.glass", "macOS only: the system's glass behind the popup; nothing on Hyprland"),
+    ("ui.glass", "macOS only: the system's glass behind the popup; nothing on Hyprland"),    // FSC 0.16.5: the Windows zip updates itself; on Linux the package
+    // manager does.
+    ("updates.check", "Windows only: on Linux pacman, Nix or Homebrew keep FSC up to date"),
 ];
 
 /// `fsc` subcommands no key or button of hyprcustard's runs.
@@ -96,7 +98,9 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     (
         "position",
         "takes where the popup sits; the page's Pinned to setting and FSC's tray cover it",
-    ),
+    ),    // FSC 0.16.5: the Windows zip's own updater.
+    ("update", "Windows only: on Linux the package manager updates FSC"),
+    ("apply-update", "Windows only, and run by fscd itself as it quits"),
 ];
 
 /// Plugin uniforms that are not for shaders to declare.

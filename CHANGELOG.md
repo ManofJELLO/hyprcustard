@@ -3,6 +3,41 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.23.0
+
+- **Bar: Wi-Fi and Bluetooth in one mark.** A new **Wireless** module
+  shows Wi-Fi (or the wired network) and Bluetooth together: the usual
+  Wi-Fi arcs, lit by the signal, with a small star in the corner for
+  Bluetooth that turns blue while a device is connected. Click it for a
+  panel in the bar's style:
+  - Wi-Fi and Bluetooth on/off switches.
+  - Join a Wi-Fi network; a new one asks for its password right in its
+    row. Disconnect from or forget a saved one.
+  - Connect, disconnect or forget a paired Bluetooth device, with its
+    battery level; look for new devices and pair them.
+
+  Wi-Fi works through NetworkManager or iwd, whichever your machine runs;
+  a network that needs more than a password opens your Wi-Fi app. A new
+  bar has Wireless in place of the separate Bluetooth and Network marks.
+  On an existing bar, turn it on under "What it shows" on the Bar page;
+  that turns the two separate marks off.
+- **Bar: a sound panel.** Right-click the volume for a panel under it:
+  the output and the input with their volumes and a choice of device,
+  and each app playing or recording with its own volume and mute. "Right-
+  click on volume" on the Bar page can still run a mixer instead.
+- **Bluetooth headsets: Headphones or Headset.** The sound panel switches
+  a Bluetooth headset between Headphones (full sound, no mic) and Headset
+  (mic on, call quality), for one that connects the wrong way. It needs
+  `pw-dump` and `wpctl`, from the pipewire and wireplumber packages.
+- **Both panels keep still while open.** A device, network or app that
+  turns up is counted at the bottom (**Show** adds it), and one that goes
+  stays grayed in its place, so nothing moves under the pointer.
+- **hyprtoolkit apps match the app's look.** hyprpwcenter, hyprlauncher
+  and other hyprtoolkit apps are a new target on the Colors page. They
+  take the app's theme, style (neumorphic, neubrutalism, acrylic or flat
+  as far as hyprtoolkit can draw it), font and icon theme, and follow
+  when you change them.
+
 ## 0.22.0
 
 - **Bar: a shouting tiger for the volume.** The volume's speaker is now a
