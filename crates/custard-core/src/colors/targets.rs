@@ -32,6 +32,9 @@ const GTK_FILE: &str = "hyprcustard-colors.css";
 /// The app's own: never read as part of the user's config.
 pub const HYPR_FILE: &str = "hyprcustard-colors.lua";
 
+/// hyprtoolkit's colors file, beside its `hyprtoolkit.conf`.
+const TOOLKIT_FILE: &str = "hyprcustard-hyprtoolkit.conf";
+
 /// The names given an alpha copy, for translucent bars and popups.
 const ALPHA_ROLES: &[&str] = &[
     "background",
@@ -120,6 +123,8 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
     let dunst_base = config_home.join("dunst").join("dunstrc");
     let starship_config = starship::config_path(config_home);
     let shell_dir = quickshell_dir(config_home);
+    let toolkit_config = config_home.join("hypr").join("hyprtoolkit.conf");
+    let toolkit_file = toolkit_config.with_file_name(TOOLKIT_FILE);
 
     let mut list = vec![
         Target {
@@ -226,6 +231,25 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
             wired: dunst_base.is_file(),
             usage: "Sets the notification colors and frames. Dunst only reads this \
                     folder when you have your own dunstrc."
+                .into(),
+            warning: String::new(),
+            fix: String::new(),
+            replaces: false,
+        },
+        Target {
+            id: "hyprtoolkit",
+            name: "hyprtoolkit apps",
+            installed: hyprtoolkit_installed(),
+            line: format!("source = {}", toolkit_file.to_string_lossy()),
+            file: toolkit_file,
+            config: toolkit_config,
+            place: "at the end of",
+            wired: false,
+            usage: "hyprpwcenter, hyprlauncher, hyprshutdown and Hyprland's own dialogs draw \
+                    with hyprtoolkit, which reads its colors from hyprtoolkit.conf. An app that \
+                    was open when that file was first made needs a restart; after that, open \
+                    apps follow each new scheme. Settings of your own after the line win over \
+                    the scheme's."
                 .into(),
             warning: String::new(),
             fix: String::new(),
@@ -512,6 +536,20 @@ fn loads(config: &Path, file: &Path) -> bool {
     })
 }
 
+/// Whether hyprtoolkit is installed: its library, under any soname, or one
+/// of the apps built on it, for a system that keeps the library elsewhere.
+fn hyprtoolkit_installed() -> bool {
+    let lib = ["/usr/lib", "/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu"]
+        .iter()
+        .filter_map(|d| std::fs::read_dir(d).ok())
+        .flatten()
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().starts_with("libhyprtoolkit.so"));
+    lib || ["hyprpwcenter", "hyprlauncher", "hyprshutdown", "hyprland-dialog"]
+        .iter()
+        .any(|p| crate::paths::which(p).is_some())
+}
+
 /// The folder of the Quickshell config in use.
 ///
 /// The one a running Quickshell was started with (`-c name` or `-p path`),
@@ -786,6 +824,26 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
             }
             out
         }
+        "hyprtoolkit" => {
+            // hyprtoolkit draws a button's text in `background` on an accent
+            // that is light, and in `bright_text` on one that is dark, so
+            // bright_text has to be light whatever the scheme.
+            let mut out = header("#");
+            let bright = if scheme.dark { r("on_surface") } else { r("on_primary") };
+            for (k, v) in [
+                ("background", r("surface")),
+                ("base", r("surface_container")),
+                ("alternate_base", r("outline_variant")),
+                ("text", r("on_surface")),
+                ("bright_text", bright),
+                ("link_text", r("tertiary")),
+                ("accent", r("primary")),
+                ("accent_secondary", r("secondary")),
+            ] {
+                out.push_str(&format!("{k} = rgb({})\n", v.trim_start_matches('#')));
+            }
+            out
+        }
         "starship" => starship::render(scheme, &header("#"), &terminal),
         "gtk3" | "gtk4" => toolkits::gtk_css(scheme, id == "gtk4", &header(" *")),
         "qt6ct" => format!("{}{}", header(";"), toolkits::qt_palette(scheme, 22)),
@@ -981,6 +1039,17 @@ pub fn reload(target: &Target, scheme: &Scheme) -> Option<String> {
                 Err(e) => format!("could not reload: {e}"),
             }
         }),
+        // hyprtoolkit watches hyprtoolkit.conf, not the files it sources, so
+        // the same text written back over it in place makes open apps read
+        // the new colors.
+        "hyprtoolkit" => {
+            if target.wired {
+                if let Ok(text) = std::fs::read_to_string(&target.config) {
+                    let _ = std::fs::write(&target.config, text);
+                }
+            }
+            None
+        }
         "waybar" => signal("waybar", SIGUSR2),
         "kitty" => signal("kitty", SIGUSR1),
         "ghostty" => signal("ghostty", SIGUSR2),
@@ -1116,6 +1185,23 @@ mod tests {
         assert!(kitty.contains("color1 #fb4934") && kitty.contains("color15 #fbf1c7"));
         let ghostty = render("ghostty", &s, 1.0);
         assert!(ghostty.contains("palette = 4=#83a598"));
+        let toolkit = render("hyprtoolkit", &s, 1.0);
+        assert!(toolkit.contains("accent = rgb(83a598)\n"), "{toolkit}");
+        assert!(toolkit.contains("text = rgb(") && toolkit.contains("alternate_base = rgb("));
+    }
+
+    #[test]
+    fn hyprtoolkit_is_wired_by_a_source_line_in_its_own_config() {
+        let (_dir, list) = setup();
+        let t = target(&list, "hyprtoolkit");
+        assert!(t.config.ends_with("hypr/hyprtoolkit.conf"));
+        assert_eq!(t.file, t.config.with_file_name("hyprcustard-hyprtoolkit.conf"));
+        assert!(!t.wired);
+        write(t, &gruvbox(), 1.0).unwrap();
+        wire(t, 0).unwrap();
+        let text = std::fs::read_to_string(&t.config).unwrap();
+        assert!(text.contains(&format!("source = {}", t.file.display())), "{text}");
+        assert!(all_again(&list, "hyprtoolkit").wired);
     }
 
     #[test]
