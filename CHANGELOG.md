@@ -3,6 +3,12 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Bar: do not disturb keeps the notification mark's look.** With do not
+  disturb on, the bar shows the same "#!" mark, dimmed and struck
+  through, rather than a crossed-out box.
+
 ## 0.23.0
 
 - **Bar: Wi-Fi and Bluetooth in one mark.** A new **Wireless** module

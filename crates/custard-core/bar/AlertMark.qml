@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Shapes
 
 // The notification mark, drawn rather than taken from a font: a crunchbang,
@@ -7,7 +8,8 @@ import QtQuick.Shapes
 //  - none: hollow, in the text color, its inside ruled with fine lines;
 //  - waiting: filled red (in neubrutalism over a hard ink shadow; an
 //    outline as well would leave too little red at bar size);
-//  - quiet (do not disturb): a hollow square, crossed out, dimmed.
+//  - quiet (do not disturb): the hollow mark, dimmed, struck through
+//    from corner to corner.
 // Every state takes the same width, so the bar never shifts when it
 // changes.
 Item {
@@ -78,13 +80,13 @@ Item {
         return mark.hash(i, o, 1 + o) + mark.bang(i, mark.bangX + o, o);
     }
 
-    // Do not disturb: a square, centered in the crunchbang's place, and an
-    // X inside it that keeps clear of its sides.
-    readonly property int boxSide: mark.size - 2
-    readonly property real boxX: Math.round((mark.fullWidth - mark.boxSide) / 2) + mark.line / 2
-    readonly property real boxY: 1 + mark.line / 2
-    readonly property real boxS: mark.boxSide - mark.line
-    readonly property real cross: Math.max(2, Math.round(mark.boxSide / 5))
+    // Do not disturb's strike: from the bottom left corner to the top
+    // right, a little heavier than the outline, with the mark cut away a
+    // pixel either side of it so the two never blur together.
+    readonly property real strike: Math.max(1.5, mark.line * 1.6)
+    readonly property real strikeGap: Math.max(1, mark.line)
+    readonly property string strikePath: "M " + mark.p(mark.strike / 2, mark.size - mark.strike / 2)
+        + "L " + mark.p(mark.fullWidth - mark.strike / 2, mark.strike / 2)
 
     // The fine lines inside the hollow mark.
     Item {
@@ -106,10 +108,13 @@ Item {
         }
     }
 
+    // The mark itself; while quiet, shown through the cut below instead.
     Shape {
+        id: art
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         visible: !mark.quiet
+        layer.enabled: mark.quiet
 
         // Neubrutalism's hard shadow, down and to the right.
         ShapePath {
@@ -123,10 +128,37 @@ Item {
             strokeWidth: mark.lit ? 0 : mark.line
             strokeColor: mark.lit ? "transparent" : mark.lineColor
             fillColor: mark.lit ? Theme.red : "transparent"
-            fillItem: mark.state === "none" ? rules : null
+            fillItem: mark.lit ? null : rules
             fillRule: ShapePath.OddEvenFill
             joinStyle: ShapePath.MiterJoin
             PathSvg { path: mark.crunchbang(mark.inset, 0) }
+        }
+    }
+
+    // Where the mark is cut away for the strike.
+    Shape {
+        id: cut
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        visible: false
+        layer.enabled: true
+        ShapePath {
+            strokeWidth: mark.strike + 2 * mark.strikeGap
+            strokeColor: "black"
+            fillColor: "transparent"
+            capStyle: ShapePath.FlatCap
+            PathSvg { path: mark.strikePath }
+        }
+    }
+    // Made when it turns quiet, after the mark has its layer.
+    Loader {
+        anchors.fill: art
+        active: mark.quiet
+        sourceComponent: MultiEffect {
+            source: art
+            maskEnabled: true
+            maskInverted: true
+            maskSource: cut
         }
     }
 
@@ -136,27 +168,11 @@ Item {
         visible: mark.quiet
 
         ShapePath {
-            strokeWidth: mark.line
-            strokeColor: mark.lineColor
-            fillColor: "transparent"
-            joinStyle: ShapePath.MiterJoin
-            PathSvg {
-                path: "M " + mark.p(mark.boxX, mark.boxY) + "h " + mark.boxS + " v " + mark.boxS
-                      + " h " + (-mark.boxS) + " Z"
-            }
-        }
-        ShapePath {
-            strokeWidth: mark.line
+            strokeWidth: mark.strike
             strokeColor: mark.lineColor
             fillColor: "transparent"
             capStyle: ShapePath.FlatCap
-            PathSvg {
-                path: {
-                    const a = mark.boxX + mark.cross, b = mark.boxX + mark.boxS - mark.cross;
-                    const c = mark.boxY + mark.cross, d = mark.boxY + mark.boxS - mark.cross;
-                    return "M " + mark.p(a, c) + "L " + mark.p(b, d) + "M " + mark.p(b, c) + "L " + mark.p(a, d);
-                }
-            }
+            PathSvg { path: mark.strikePath }
         }
     }
 }
