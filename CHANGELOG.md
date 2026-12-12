@@ -3,6 +3,21 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.22.0
+
+- **Bar: a shouting tiger for the volume.** The volume's speaker is now a
+  speech bubble that is a tiger shouting, drawn rather than taken from a
+  font. Its speed lines grow longer as the volume rises; muted, they go
+  and it dims. Pick an orange or a black-and-white tiger on the Bar page,
+  under "Volume's tiger". It is shown when the bar uses icons.
+- **Bar: less empty space on the right.** The spaces between the
+  right-hand modules (volume, Bluetooth, network, temperatures,
+  notifications…) now follow the font size and are about half what they
+  were, which leaves more room on screens narrower than an ultrawide.
+  Numbers still never push their neighbors, and each now sits against
+  its icon, so a thermometer or battery icon stays put as the number
+  changes.
+
 ## 0.21.2
 
 - **Split configs, the last two hand-overs.** Fishsticks & Custard's lines

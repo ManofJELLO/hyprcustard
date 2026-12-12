@@ -186,7 +186,7 @@ dependencies = [
 
 [[package]]
 name = "custard-core"
-version = "0.21.2"
+version = "0.22.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "custard-gui"
-version = "0.21.2"
+version = "0.22.0"
 dependencies = [
  "custard-core",
  "cxx",
@@ -216,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "custard-watch"
-version = "0.21.2"
+version = "0.22.0"
 dependencies = [
  "chrono",
  "custard-core",
