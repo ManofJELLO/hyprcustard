@@ -16,6 +16,7 @@
 pub mod adopt;
 pub mod extract;
 pub mod follow;
+pub mod hyprtoolkit;
 pub mod named;
 pub mod papirus;
 pub mod pins;

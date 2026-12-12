@@ -35,7 +35,8 @@ What you can do with it:
 * **Wallpaper**: browse your wallpapers and put one up, through the wallpaper program you
   already use.
 * **Colors**: one color scheme, from a palette, your wallpaper or a color you pick, written for
-  Hyprland, Waybar, Quickshell, Rofi, Dunst, kitty, Ghostty, Starship, and GTK and Qt apps. It can keep
+  Hyprland, Waybar, Quickshell, Rofi, Dunst, kitty, Ghostty, Starship, GTK and Qt apps, and
+  hyprtoolkit apps such as hyprpwcenter. It can keep
   following your wallpaper as it changes.
 * **Icons and cursors**: choose an icon theme and a cursor theme for every app at once.
 * **GTK and Qt themes and fonts**: preview the GTK 3 and Kvantum themes you have installed, drawn
@@ -434,6 +435,7 @@ For the wallpaper and a picked color you also choose:
 | GTK 3 and GTK 4 apps | window, accent and libadwaita colors |
 | Qt apps | the whole Qt palette, through qt6ct, qt5ct or Kvantum |
 | Papirus icons | a copy of Papirus with its folders in the scheme's accent |
+| hyprtoolkit apps (hyprpwcenter, hyprlauncher, hyprshutdown, Hyprland's dialogs) | this app's look as far as hyprtoolkit can draw it: its theme's colors, its style (rounding, outlines, acrylic's see-through window), its font and the icon theme |
 
 Each app gets a colors file next to its config. That file only takes effect once the app's
 config loads it, and your configs are yours, so for each app the page shows whether it does,
@@ -441,8 +443,9 @@ the one line it needs, and an **Add it for me** button. The button backs the con
 Quickshell is the exception: its file is a QML singleton beside your `shell.qml`, so there is
 no line to add. Use `HyprcustardColors.primary` and the other names in your shell's QML.
 
-After **Apply**, running apps reload where they can: Hyprland, Waybar, Quickshell, kitty, Ghostty
-and Dunst change at once, and Rofi on its next open. GTK and Qt apps that are already open keep their
+After **Apply**, running apps reload where they can: Hyprland, Waybar, Quickshell, kitty, Ghostty,
+Dunst and hyprtoolkit apps change at once, and Rofi on its next open. hyprtoolkit apps also follow
+a change of the app's theme, style or font, without an Apply. GTK and Qt apps that are already open keep their
 colors until you restart them.
 
 **Your own colors.** A Waybar style or Rofi theme usually sets its own colors, which hide the

@@ -246,10 +246,12 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
             place: "at the end of",
             wired: false,
             usage: "hyprpwcenter, hyprlauncher, hyprshutdown and Hyprland's own dialogs draw \
-                    with hyprtoolkit, which reads its colors from hyprtoolkit.conf. An app that \
-                    was open when that file was first made needs a restart; after that, open \
-                    apps follow each new scheme. Settings of your own after the line win over \
-                    the scheme's."
+                    with hyprtoolkit. They get this app's look as far as hyprtoolkit can draw \
+                    it: its theme's colors, its style (rounding, outlines, acrylic's see-through \
+                    window), its font and the icon theme, rewritten whenever one of those \
+                    changes. An app that was open when hyprtoolkit.conf was first made needs a \
+                    restart; after that, open apps follow. Settings of your own after the line \
+                    win."
                 .into(),
             warning: String::new(),
             fix: String::new(),
@@ -824,26 +826,7 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
             }
             out
         }
-        "hyprtoolkit" => {
-            // hyprtoolkit draws a button's text in `background` on an accent
-            // that is light, and in `bright_text` on one that is dark, so
-            // bright_text has to be light whatever the scheme.
-            let mut out = header("#");
-            let bright = if scheme.dark { r("on_surface") } else { r("on_primary") };
-            for (k, v) in [
-                ("background", r("surface")),
-                ("base", r("surface_container")),
-                ("alternate_base", r("outline_variant")),
-                ("text", r("on_surface")),
-                ("bright_text", bright),
-                ("link_text", r("tertiary")),
-                ("accent", r("primary")),
-                ("accent_secondary", r("secondary")),
-            ] {
-                out.push_str(&format!("{k} = rgb({})\n", v.trim_start_matches('#')));
-            }
-            out
-        }
+        "hyprtoolkit" => super::hyprtoolkit::render(&super::hyprtoolkit::Look::plain(scheme)),
         "starship" => starship::render(scheme, &header("#"), &terminal),
         "gtk3" | "gtk4" => toolkits::gtk_css(scheme, id == "gtk4", &header(" *")),
         "qt6ct" => format!("{}{}", header(";"), toolkits::qt_palette(scheme, 22)),
@@ -880,7 +863,12 @@ pub fn write(target: &Target, scheme: &Scheme, opacity: f64) -> Result<()> {
         let dir = target.file.parent().unwrap_or(Path::new("."));
         return toolkits::write_kvantum(dir, &base, scheme, &header);
     }
-    let mut text = render(target.id, scheme, opacity);
+    let mut text = if target.id == "hyprtoolkit" && !cfg!(test) {
+        // The app's look, not only the scheme's colors.
+        super::hyprtoolkit::render(&super::hyprtoolkit::Look::saved(scheme))
+    } else {
+        render(target.id, scheme, opacity)
+    };
     // The user's own names handed over to the scheme, defined last so they
     // win over the same names above.
     if let Some(kind) = super::adopt::Kind::of(target.id) {
@@ -1186,8 +1174,10 @@ mod tests {
         let ghostty = render("ghostty", &s, 1.0);
         assert!(ghostty.contains("palette = 4=#83a598"));
         let toolkit = render("hyprtoolkit", &s, 1.0);
-        assert!(toolkit.contains("accent = rgb(83a598)\n"), "{toolkit}");
-        assert!(toolkit.contains("text = rgb(") && toolkit.contains("alternate_base = rgb("));
+        assert!(toolkit.contains("accent = rgba(83a598ff)\n"), "{toolkit}");
+        assert!(
+            toolkit.contains("rounding_large = ") && toolkit.contains("alternate_base = rgba(")
+        );
     }
 
     #[test]

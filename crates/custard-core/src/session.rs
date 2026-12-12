@@ -1309,6 +1309,12 @@ impl Session {
                 result
             }
         };
+        // hyprtoolkit wears the app's look, which these may have changed.
+        let restyles = matches!(name, "settings.update" | "config.update" | "colors.apply")
+            || ["theme.", "icons.", "toolkits."].iter().any(|p| name.starts_with(p));
+        if result.is_ok() && restyles {
+            self.restyle_hyprtoolkit();
+        }
         // Whatever it did may have changed what the desktop pages show.
         self.refresh_desk();
         result
@@ -2063,6 +2069,35 @@ impl Session {
     }
 
     /// The apps a scheme can be written for, as the disk has them now.
+    /// Write hyprtoolkit's palette again in the app's look as it is now,
+    /// when its colors target is on and has been written before, and tell
+    /// open hyprtoolkit apps. Nothing happens when the text is the same.
+    fn restyle_hyprtoolkit(&mut self) {
+        if self.settings.colors.off.iter().any(|o| o == "hyprtoolkit") {
+            return;
+        }
+        let list = self.color_targets();
+        let Some(target) = list.iter().find(|t| t.id == "hyprtoolkit") else { return };
+        if !target.installed || !target.file.is_file() {
+            return;
+        }
+        let look = colors::hyprtoolkit::Look::of(
+            &self.theme,
+            &self.settings,
+            self.colors_applied.as_ref(),
+            &paths::apps_config_home(),
+        );
+        let text = colors::hyprtoolkit::render(&look);
+        if std::fs::read_to_string(&target.file).ok().as_deref() == Some(text.as_str()) {
+            return;
+        }
+        if paths::write_atomic(&target.file, &text).is_ok() {
+            if let Some(scheme) = self.colors_applied.clone() {
+                colors::targets::reload(target, &scheme);
+            }
+        }
+    }
+
     fn color_targets(&self) -> Vec<colors::targets::Target> {
         colors::targets::all(&paths::apps_config_home(), &self.settings.resolved_config_path())
     }
@@ -3432,7 +3467,7 @@ fn read_look(path: &Path) -> Result<Look> {
     look::read(&paths::read_to_string(path)?)
 }
 
-fn read_config(path: &Path) -> Result<Config> {
+pub(crate) fn read_config(path: &Path) -> Result<Config> {
     if !path.exists() {
         return Ok(Config::default());
     }
@@ -4835,6 +4870,32 @@ mod tests {
 
         let msg = s.command("colors.fix", &json!({ "id": "gtk4" })).unwrap().unwrap();
         assert_eq!(msg, "There was nothing to change");
+    }
+
+    /// hyprtoolkit's palette follows the app's style once it has been
+    /// written, without a new Apply.
+    #[test]
+    fn hyprtoolkit_follows_the_app_style() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        let Some(t) = s.color_targets().into_iter().find(|t| t.id == "hyprtoolkit") else {
+            return;
+        };
+        if !t.installed {
+            return; // nothing to follow on a machine without hyprtoolkit
+        }
+        std::fs::create_dir_all(t.file.parent().unwrap()).unwrap();
+        std::fs::write(&t.file, "# old\n").unwrap();
+        let mut settings = serde_json::to_value(&s.settings).unwrap();
+        settings["style"] = json!("neubrutalism");
+        s.command("settings.update", &json!({ "settings": settings })).unwrap();
+        let text = std::fs::read_to_string(&t.file).unwrap();
+        assert!(text.contains("rounding_large = 0\n"), "{text}");
+        assert!(text.contains("alternate_base = rgba(000000ff)"), "{text}");
+        settings["style"] = json!("neumorphic");
+        s.command("settings.update", &json!({ "settings": settings })).unwrap();
+        let text = std::fs::read_to_string(&t.file).unwrap();
+        assert!(text.contains("rounding_large = 12\n"), "{text}");
+        std::fs::remove_file(&t.file).unwrap();
     }
 
     /// Flipping a toggle on the Settings page writes that toggle alone:
