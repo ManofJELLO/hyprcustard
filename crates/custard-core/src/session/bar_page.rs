@@ -646,6 +646,7 @@ impl Session {
             "monitors": scan.map(|s| s.monitors.clone()).unwrap_or_default(),
             "nerdFont": machine.nerd_font,
             "mixerFound": machine.mixer,
+            "profileTools": machine.profiles,
             "bluetoothFound": machine.bluetooth,
             "terminalFound": machine.terminal,
             "laptop": machine.laptop,

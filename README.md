@@ -573,8 +573,10 @@ missing.
   a blur behind them and a sound. Only one program can show notifications, so if your config
   starts dunst, mako, swaync or another, the page hands it over, and **Give it back** restores it.
 * **Sound panel**: right-click the volume for a panel under it, in the bar's style: the output
-  and the input with their volumes and, when there is more than one, a choice of device, and
-  each app playing or recording with its own volume and mute. It keeps still while open: an app
+  and the input with their volumes and, when there is more than one, a choice of device; a
+  Bluetooth headset's **Headphones** (full sound, no mic) or **Headset** (mic on, call quality)
+  switch, for one that connects the wrong way (needs `pw-dump` and `wpctl`, from pipewire and
+  wireplumber); and each app playing or recording with its own volume and mute. It keeps still while open: an app
   or a device that turns up is counted at the bottom (**Show** adds it), and one that goes stays
   grayed in its place. **Open** your mixer from it for anything more, or have right-click run
   the mixer instead. Also `qs ipc -p ~/.config/quickshell/hyprcustard call sound toggle`.

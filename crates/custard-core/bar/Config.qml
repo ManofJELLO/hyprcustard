@@ -104,6 +104,8 @@ Singleton {
     readonly property string mixer: get("mixer", "")
     // Right-click on the volume opens the bar's sound panel; off, the mixer.
     readonly property bool soundPanel: get("sound_panel", true)
+    // pw-dump and wpctl, for the sound panel's headphones or headset switch.
+    readonly property bool profileTools: get("profile_tools", false)
     readonly property string bluetoothApp: get("bluetooth", "")
     // Whether the bar serves notifications, where they pop up, for how long
     // when the app does not say, how wide, and how many at once.

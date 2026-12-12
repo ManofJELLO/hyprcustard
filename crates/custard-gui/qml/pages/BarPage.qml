@@ -705,7 +705,11 @@ Item {
                     label: "Right-click on volume"
                     hint: page.choice.sound_panel !== false
                           ? "The bar's own panel, in its style: the output and the input with their "
-                            + "devices, and each app playing or recording with its own volume."
+                            + "devices, a Bluetooth headset's headphones or headset switch, and each app "
+                            + "playing or recording with its own volume."
+                            + (page.bar.profileTools ? ""
+                               : " The headset switch needs pw-dump and wpctl (the pipewire and "
+                                 + "wireplumber packages).")
                           : "Runs the mixer below."
                     Dropdown {
                         width: 260

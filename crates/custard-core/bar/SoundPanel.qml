@@ -1,13 +1,15 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import Quickshell.Widgets
 
 // The bar's sound panel, in the bar's style: the output and the input, each
-// with its volume and a choice of device when there is more than one, and
-// the apps playing or recording, each with its own volume. Right-click on
+// with its volume and a choice of device when there is more than one, a
+// Bluetooth headset's headphones or headset switch, and the apps playing or
+// recording, each with its own volume. Right-click on
 // the volume opens it under the volume (unless the Bar page has it run a
 // mixer instead), and so does `qs ipc -p <this folder> call sound toggle`.
 //
@@ -29,6 +31,98 @@ PanelWindow {
     property var outputs: []
     property var inputs: []
     property var apps: []
+    // The Bluetooth audio devices' ids, as they were when it opened.
+    property var btRows: []
+
+    // Bluetooth audio devices and the two ways they can work, read with
+    // pw-dump (Quickshell's PipeWire service has no card profiles):
+    // [{ id, name, mode, phones, headset }], where `phones` and `headset`
+    // are the best available profile of each kind ({ index, description })
+    // or null. A profile with a microphone is the headset kind (HFP/HSP,
+    // phone-call sound); one with only an output the headphones kind (A2DP,
+    // full sound). Kept fresh while the panel is closed too, so it opens
+    // with them already known.
+    property var bluetooth: []
+
+    Process {
+        id: dump
+        command: ["pw-dump"]
+        stdout: StdioCollector {
+            onStreamFinished: root.readDump(text)
+        }
+    }
+    // PipeWire's devices change in bursts; read once they settle.
+    Timer {
+        id: dumpSoon
+        interval: 400
+        onTriggered: if (Config.profileTools && Config.soundPanel) dump.running = true
+    }
+    onAudioChanged: dumpSoon.restart()
+    Component.onCompleted: dumpSoon.restart()
+
+    function readDump(text) {
+        let all = [];
+        try {
+            all = JSON.parse(text);
+        } catch (e) {
+            return;
+        }
+        const out = [];
+        for (const o of all) {
+            if (o.type !== "PipeWire:Interface:Device" || !o.info)
+                continue;
+            const p = o.info.props || {};
+            if (p["device.api"] !== "bluez5" || p["media.class"] !== "Audio/Device")
+                continue;
+            const params = o.info.params || {};
+            const best = { phones: null, headset: null };
+            for (const prof of params.EnumProfile || []) {
+                if (prof.available === "no")
+                    continue;
+                const kind = root.kindOf(prof);
+                if (kind !== "" && (!best[kind] || prof.priority > best[kind].priority))
+                    best[kind] = { index: prof.index, priority: prof.priority, description: prof.description || prof.name };
+            }
+            const active = (params.Profile || [])[0];
+            out.push({
+                id: o.id,
+                name: p["device.description"] || p["device.alias"] || p["device.name"] || "Bluetooth headset",
+                // Which kind is in use: "phones", "headset", or "" (off).
+                mode: active ? root.kindOf(active) : "",
+                phones: best.phones,
+                headset: best.headset
+            });
+        }
+        root.bluetooth = out;
+    }
+
+    // A profile's kind, by the names PipeWire's Bluetooth support gives
+    // them: a2dp-sink… and bap-sink… play only (headphones);
+    // headset-head-unit… and the duplex ones have the microphone too
+    // (headset). Its `classes` are no help here: a Bluetooth card's often
+    // list nothing until the profile is in use. Others go by them.
+    function kindOf(prof) {
+        const name = String(prof.name || "");
+        if (name === "off" || name === "")
+            return "";
+        if (/^headset-head-unit|duplex/.test(name))
+            return "headset";
+        if (/^(a2dp|bap)-sink/.test(name))
+            return "phones";
+        const classes = (prof.classes || []).slice(1).map(c => c[0]);
+        if (classes.indexOf("Audio/Sink") < 0)
+            return "";
+        return classes.indexOf("Audio/Source") >= 0 ? "headset" : "phones";
+    }
+
+    function btOf(id) { return root.bluetooth.find(b => b.id === id) ?? null; }
+
+    // Switch a device to a profile. Shown at once; pw-dump confirms it.
+    function setProfile(id, index, mode) {
+        Quickshell.execDetached(["wpctl", "set-profile", String(id), String(index)]);
+        root.bluetooth = root.bluetooth.map(b => b.id === id ? Object.assign({}, b, { mode: mode }) : b);
+        dumpSoon.restart();
+    }
 
     // Every audio node PipeWire has now.
     readonly property var audio: Pipewire.nodes.values.filter(n => n && n.audio)
@@ -38,7 +132,8 @@ PanelWindow {
     // What turned up since the panel opened.
     readonly property int fresh: {
         const seen = root.outputs.concat(root.inputs, root.apps).map(r => r.id);
-        return root.audio.filter(n => seen.indexOf(n.id) < 0).length;
+        return root.audio.filter(n => seen.indexOf(n.id) < 0).length
+             + root.bluetooth.filter(b => root.btRows.indexOf(b.id) < 0).length;
     }
 
     // Bound while the panel is open, so their names and volumes are known.
@@ -49,6 +144,7 @@ PanelWindow {
     readonly property int rowHeight: Math.round(Theme.fontSize * 2.5)
     readonly property int labelHeight: Math.round(Theme.fontSize * 2.1)
     readonly property int sectionGap: 10
+    readonly property int hintHeight: Math.round(Theme.fontSize * 1.7)
     readonly property int innerWidth: Math.round(Theme.fontSize * 32)
     readonly property int nameWidth: Math.round(Theme.fontSize * 13)
     readonly property int maxHeight: screen ? Math.round(screen.height * 0.8) : 700
@@ -58,8 +154,12 @@ PanelWindow {
     function sectionHeight(n) {
         return root.labelHeight + root.rowHeight + (n > 1 ? n * root.rowHeight : 0);
     }
+    function btHeight(n) {
+        return root.labelHeight + n * root.rowHeight + root.hintHeight;
+    }
     function listHeight() {
         return root.sectionHeight(root.outputs.length) + root.sectionGap
+             + (root.btRows.length > 0 ? root.btHeight(root.btRows.length) + root.sectionGap : 0)
              + root.sectionHeight(root.inputs.length) + root.sectionGap
              + root.labelHeight + Math.max(1, root.apps.length) * root.rowHeight;
     }
@@ -78,6 +178,7 @@ PanelWindow {
         root.atX = x;
         root.take();
         open = true;
+        dumpSoon.restart();
         keys.forceActiveFocus();
     }
 
@@ -90,6 +191,7 @@ PanelWindow {
         root.outputs = rows(root.devices(true));
         root.inputs = rows(root.devices(false));
         root.apps = rows(root.streams());
+        root.btRows = root.bluetooth.map(b => b.id);
         root.frozenHeight = Math.min(root.maxHeight,
                                      2 * root.pad + 2 * root.gap + 2 * root.rowHeight + 8 + root.listHeight());
         list.contentY = 0;
@@ -289,6 +391,125 @@ PanelWindow {
         }
     }
 
+    // One way a Bluetooth headset can work, as a button: chosen while it is
+    // the one in use.
+    component ModeButton: Item {
+        id: mode
+        property var panel: null
+        property string label: ""
+        property int glyph: 0
+        property bool chosen: false
+        property bool active: true
+        signal picked()
+
+        width: modeText.implicitWidth + 28
+        height: Math.round((mode.panel?.rowHeight ?? 30) * 0.8)
+        opacity: mode.active ? 1 : 0.45
+
+        Rectangle {
+            visible: !Config.shaped
+            anchors.fill: parent
+            radius: 2
+            color: mode.chosen ? Theme.glass(Theme.selection)
+                 : modeHover.hovered ? Qt.rgba(Theme.selection.r, Theme.selection.g, Theme.selection.b,
+                                               Config.opacity * 0.6)
+                 : Theme.glass(Theme.hardBackground)
+        }
+        Rectangle {
+            visible: mode.chosen && !Config.shaped
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 2
+            color: Theme.aqua
+        }
+        Neu {
+            visible: Config.shaped
+            anchors.fill: parent
+            sunk: (mode.chosen || modeHover.hovered) !== Theme.raiseChosen
+            depth: Theme.depthSmall
+            radius: 6
+            lit: mode.chosen
+        }
+        Text {
+            id: modeText
+            anchors.centerIn: parent
+            text: (Config.glyphs && mode.glyph ? String.fromCodePoint(mode.glyph) + "  " : "") + mode.label
+            color: mode.chosen && Config.brutal ? Theme.ink
+                 : mode.chosen && Config.shaped ? Theme.aqua : Theme.foreground
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSize
+        }
+        HoverHandler {
+            id: modeHover
+            enabled: mode.active && !mode.chosen
+            cursorShape: Qt.PointingHandCursor
+        }
+        TapHandler {
+            enabled: mode.active && !mode.chosen
+            onTapped: mode.picked()
+        }
+    }
+
+    // A Bluetooth headset: its name, when there are more than one, and its
+    // headphones and headset buttons.
+    component BtRow: Item {
+        id: bt
+        property var panel: null
+        required property var modelData
+        readonly property var dev: bt.panel?.btOf(bt.modelData) ?? null
+        readonly property bool gone: !bt.dev
+        property string kept: ""
+        onDevChanged: if (bt.dev) bt.kept = bt.dev.name
+        Component.onCompleted: if (bt.dev) bt.kept = bt.dev.name
+        property bool named: true
+
+        width: parent ? parent.width : 0
+        height: bt.panel?.rowHeight ?? 0
+        opacity: bt.gone ? 0.45 : 1
+
+        Text {
+            id: btName
+            visible: bt.named || bt.gone
+            anchors {
+                left: parent.left
+                right: modes.left
+                rightMargin: 10
+                verticalCenter: parent.verticalCenter
+            }
+            text: bt.kept + (bt.gone ? " (gone)" : "")
+            elide: Text.ElideRight
+            color: Theme.foreground
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSize
+        }
+        Row {
+            id: modes
+            anchors {
+                left: btName.visible ? undefined : parent.left
+                right: btName.visible ? parent.right : undefined
+                verticalCenter: parent.verticalCenter
+            }
+            spacing: Config.shaped ? 2 * Theme.reach(Theme.depthSmall) : 8
+            ModeButton {
+                panel: bt.panel
+                visible: bt.gone || !!bt.dev.phones
+                label: "Headphones"
+                glyph: 0xf02cb
+                active: !bt.gone
+                chosen: !bt.gone && bt.dev.mode === "phones"
+                onPicked: bt.panel.setProfile(bt.dev.id, bt.dev.phones.index, "phones")
+            }
+            ModeButton {
+                panel: bt.panel
+                visible: bt.gone || !!bt.dev.headset
+                label: "Headset"
+                glyph: 0xf02ce
+                active: !bt.gone
+                chosen: !bt.gone && bt.dev.mode === "headset"
+                onPicked: bt.panel.setProfile(bt.dev.id, bt.dev.headset.index, "headset")
+            }
+        }
+    }
+
     // A section's title, with its one device's name when it has only one.
     component Label: Text {
         id: lab
@@ -483,6 +704,34 @@ PanelWindow {
                         sink: true
                     }
                     Item { width: 1; height: root.sectionGap }
+                    Column {
+                        visible: root.btRows.length > 0
+                        width: body.width
+                        Label {
+                            panel: root
+                            width: body.width
+                            text: "Bluetooth" + (root.btRows.length === 1 && root.btOf(root.btRows[0])
+                                                 ? " · " + root.btOf(root.btRows[0]).name : "")
+                        }
+                        Repeater {
+                            model: root.btRows
+                            delegate: BtRow {
+                                panel: root
+                                named: root.btRows.length > 1
+                            }
+                        }
+                        Text {
+                            width: body.width
+                            height: root.hintHeight
+                            verticalAlignment: Text.AlignVCenter
+                            text: "Headphones: full sound. Headset: mic on, call quality."
+                            elide: Text.ElideRight
+                            color: Theme.dim
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSize - 1
+                        }
+                        Item { width: 1; height: root.sectionGap }
+                    }
                     Section {
                         panel: root
                         title: "Input"

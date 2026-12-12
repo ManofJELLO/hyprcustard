@@ -451,6 +451,10 @@ pub struct Machine {
     /// What plays the notification sound: PipeWire's `pw-play`, else
     /// PulseAudio's `paplay`.
     pub sound_player: Option<String>,
+    /// Whether `pw-dump` (PipeWire) and `wpctl` (WirePlumber) are there,
+    /// which the sound panel reads and switches a card's profile with: a
+    /// Bluetooth headset between headphones and headset.
+    pub profiles: bool,
     /// What the laptop modules need, for the page to say what is missing.
     pub laptop: Laptop,
 }
@@ -530,6 +534,7 @@ impl Machine {
             terminal,
             lock,
             sound_player: first(SOUND_PLAYERS),
+            profiles: paths::which("pw-dump").is_some() && paths::which("wpctl").is_some(),
             laptop,
         }
     }
@@ -738,6 +743,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["caret"] = json!(settings.caret);
     out["volume_tiger"] = json!(settings.volume_tiger);
     out["sound_panel"] = json!(settings.sound_panel);
+    out["profile_tools"] = json!(machine.profiles);
     out
 }
 
@@ -1389,6 +1395,7 @@ mod tests {
             terminal: Some("foot -e".into()),
             lock: Some("hyprlock".into()),
             sound_player: Some("pw-play".into()),
+            profiles: true,
             laptop: Laptop::default(),
         };
         let mut s = BarSettings::default();
@@ -1413,6 +1420,7 @@ mod tests {
         assert_eq!(j["terminal"], "foot -e");
         assert_eq!(j["volume_tiger"], "orange");
         assert_eq!(j["sound_panel"], true, "the bar's own panel unless turned off");
+        assert_eq!(j["profile_tools"], true, "the headset switch, with pw-dump and wpctl there");
         assert_eq!(j["power"]["lock"], "hyprlock");
         assert_eq!(j["power"]["reboot"], "systemctl reboot");
         s.power_reboot = " my-reboot ".into();
