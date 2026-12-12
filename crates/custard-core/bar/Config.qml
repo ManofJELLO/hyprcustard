@@ -74,6 +74,8 @@ Singleton {
     readonly property var powerItems: get("power_items", ["lock", "logout", "suspend", "reboot", "shutdown"])
     readonly property bool powerColumn: get("power_layout", "row") === "column"
     readonly property bool powerIcons: get("power_icons", true)
+    // "orange", or "mono": the volume's tiger in black and white.
+    readonly property string volumeTiger: get("volume_tiger", "orange")
     // The screen edges a menu is held to: none is the middle of the screen,
     // one is the middle of that side, two a corner.
     readonly property bool menuTop: root.menuPosition.startsWith("top")

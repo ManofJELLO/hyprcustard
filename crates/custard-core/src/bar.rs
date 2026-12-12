@@ -186,6 +186,9 @@ pub struct BarSettings {
     pub player: String,
     /// What right-clicking the volume runs. Empty: a mixer that is installed.
     pub mixer: String,
+    /// The volume's tiger: `orange`, or `mono` (black and white, its tongue
+    /// still red).
+    pub volume_tiger: String,
     /// What clicking Bluetooth runs. Empty: a Bluetooth app that is installed.
     pub bluetooth: String,
     /// How warm the night light makes the screen, in kelvin. Under 6500,
@@ -305,6 +308,7 @@ impl Default for BarSettings {
             workspace_labels: Vec::new(),
             player: String::new(),
             mixer: String::new(),
+            volume_tiger: "orange".into(),
             bluetooth: String::new(),
             night_light_temperature: 4000,
             notifications: false,
@@ -398,6 +402,9 @@ impl BarSettings {
             .collect();
         if self.power_layout != "column" {
             self.power_layout = "row".into();
+        }
+        if self.volume_tiger != "mono" {
+            self.volume_tiger = "orange".into();
         }
         self
     }
@@ -721,6 +728,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     });
     // Added apart: the object is as big as json! will build in one go.
     out["caret"] = json!(settings.caret);
+    out["volume_tiger"] = json!(settings.volume_tiger);
     out
 }
 
@@ -1097,6 +1105,7 @@ mod control_tests {
             launcher_icon_size: 1000,
             power_items: ["shutdown", "lock", "nope", "lock"].map(String::from).to_vec(),
             power_layout: "grid".into(),
+            volume_tiger: "purple".into(),
             ..Default::default()
         }
         .sanitized();
@@ -1106,6 +1115,7 @@ mod control_tests {
         assert_eq!((s.launcher_grid_rows, s.launcher_icon_size), (2, 128));
         assert_eq!(s.power_items, ["lock", "shutdown"]);
         assert_eq!(s.power_layout, "row");
+        assert_eq!(s.volume_tiger, "orange");
         for style in BAR_STYLES {
             let s = BarSettings { style: style.to_string(), ..Default::default() }.sanitized();
             assert_eq!(s.style, *style);
@@ -1392,6 +1402,7 @@ mod tests {
         );
         assert_eq!(j["bluetooth"], "blueman-manager");
         assert_eq!(j["terminal"], "foot -e");
+        assert_eq!(j["volume_tiger"], "orange");
         assert_eq!(j["power"]["lock"], "hyprlock");
         assert_eq!(j["power"]["reboot"], "systemctl reboot");
         s.power_reboot = " my-reboot ".into();

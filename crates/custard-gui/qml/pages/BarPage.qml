@@ -715,6 +715,19 @@ Item {
                 }
                 FieldRow {
                     width: parent.width
+                    visible: page.hasModule("volume")
+                    label: "Volume's tiger"
+                    hint: page.choice.icons === "glyphs" || (page.choice.icons !== "text" && page.bar.nerdFont)
+                          ? "" : "Shown when the bar shows icons (Icons, above); with words it shows Vol."
+                    Dropdown {
+                        width: 260
+                        model: ["Orange", "Black and white"]
+                        currentIndex: page.choice.volume_tiger === "mono" ? 1 : 0
+                        onActivated: function (index) { page.set({ volume_tiger: index === 1 ? "mono" : "orange" }) }
+                    }
+                }
+                FieldRow {
+                    width: parent.width
                     visible: page.hasModule("bluetooth")
                     label: "Click on Bluetooth"
                     hint: page.bar.bluetoothFound ? "Empty runs " + page.bar.bluetoothFound + "."

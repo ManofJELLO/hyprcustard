@@ -2,9 +2,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
 
-// The default output's volume, by the tiger (TigerMark): its waves show the
-// level, and it shuts its mouth when muted. Click mutes, scroll changes it
-// by 1%, right-click opens the mixer the Bar page names.
+// The default output's volume, by the shouting tiger (TigerMark): its speed
+// lines show the level, and it shuts its mouth when muted. Click mutes,
+// scroll changes it by 1%, right-click opens the mixer the Bar page names.
 Module {
     id: vol
 
@@ -28,6 +28,7 @@ Module {
         id: tigerIcon
         TigerMark {
             muted: vol.muted || !vol.ready
+            mono: Config.volumeTiger === "mono"
             waves: vol.percent === 0 ? 0 : Math.min(3, Math.ceil(vol.percent / 34))
             size: Math.min(Math.round(Theme.fontSize * 1.65), Config.height - 8)
         }
