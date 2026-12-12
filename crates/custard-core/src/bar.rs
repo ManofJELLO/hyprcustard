@@ -92,6 +92,8 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Panel.qml", include_str!("../bar/Panel.qml").as_bytes()),
     ("Launcher.qml", include_str!("../bar/Launcher.qml").as_bytes()),
     ("PowerMenu.qml", include_str!("../bar/PowerMenu.qml").as_bytes()),
+    ("SoundPanel.qml", include_str!("../bar/SoundPanel.qml").as_bytes()),
+    ("SoundSlider.qml", include_str!("../bar/SoundSlider.qml").as_bytes()),
     ("neu.frag.qsb", include_bytes!("../bar/neu.frag.qsb")),
 ];
 
@@ -184,7 +186,12 @@ pub struct BarSettings {
     pub workspace_labels: Vec<String>,
     /// The media player to show, by part of its name. Empty: whichever plays.
     pub player: String,
-    /// What right-clicking the volume runs. Empty: a mixer that is installed.
+    /// Whether right-clicking the volume opens the bar's own sound panel
+    /// (outputs, inputs and the apps playing), drawn in the bar's style.
+    /// Off: it runs [`BarSettings::mixer`].
+    pub sound_panel: bool,
+    /// What right-clicking the volume runs when the sound panel is off, and
+    /// what the panel's link opens. Empty: a mixer that is installed.
     pub mixer: String,
     /// The volume's tiger: `orange`, or `mono` (black and white, its tongue
     /// still red).
@@ -307,6 +314,7 @@ impl Default for BarSettings {
             workspaces_per_monitor: false,
             workspace_labels: Vec::new(),
             player: String::new(),
+            sound_panel: true,
             mixer: String::new(),
             volume_tiger: "orange".into(),
             bluetooth: String::new(),
@@ -729,6 +737,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     // Added apart: the object is as big as json! will build in one go.
     out["caret"] = json!(settings.caret);
     out["volume_tiger"] = json!(settings.volume_tiger);
+    out["sound_panel"] = json!(settings.sound_panel);
     out
 }
 
@@ -1403,6 +1412,7 @@ mod tests {
         assert_eq!(j["bluetooth"], "blueman-manager");
         assert_eq!(j["terminal"], "foot -e");
         assert_eq!(j["volume_tiger"], "orange");
+        assert_eq!(j["sound_panel"], true, "the bar's own panel unless turned off");
         assert_eq!(j["power"]["lock"], "hyprlock");
         assert_eq!(j["power"]["reboot"], "systemctl reboot");
         s.power_reboot = " my-reboot ".into();

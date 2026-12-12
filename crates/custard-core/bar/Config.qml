@@ -102,6 +102,8 @@ Singleton {
     readonly property var workspaceLabels: get("workspace_labels", [])
     readonly property string player: get("player", "")
     readonly property string mixer: get("mixer", "")
+    // Right-click on the volume opens the bar's sound panel; off, the mixer.
+    readonly property bool soundPanel: get("sound_panel", true)
     readonly property string bluetoothApp: get("bluetooth", "")
     // Whether the bar serves notifications, where they pop up, for how long
     // when the app does not say, how wide, and how many at once.

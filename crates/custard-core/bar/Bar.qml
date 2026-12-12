@@ -10,6 +10,7 @@ PanelWindow {
     required property var launcher
     required property var powerMenu
     required property var notes
+    required property var sound
     screen: modelData
 
     // The buttons call these; say so at once if either is missing, rather
@@ -144,7 +145,7 @@ PanelWindow {
                     box.mediaRoom - padLeft - padRight - edgeRightSpace)))
             }
             TrayModule { bar: bar; shown: Config.has("tray") }
-            VolumeModule { shown: Config.has("volume") }
+            VolumeModule { shown: Config.has("volume"); sound: bar.sound; barLeft: bar.margins.left; barScreen: bar.screen }
             BrightnessModule { shown: Config.has("brightness") }
             NightLightModule { shown: Config.has("night_light") }
             BluetoothModule { shown: Config.has("bluetooth") }

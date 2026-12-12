@@ -19,6 +19,7 @@ ShellRoot {
             launcher: launcherWindow
             powerMenu: powerWindow
             notes: noteCenter
+            sound: soundWindow
         }
     }
 
@@ -28,6 +29,8 @@ ShellRoot {
     // Notifications, while the Bar page has them on: the server, the
     // popups and the list.
     NotificationCenter { id: noteCenter }
+    // The sound panel, under the volume.
+    SoundPanel { id: soundWindow }
 
     // `qs ipc -p <this folder> call launcher toggle`, and `... call power
     // toggle`: what a key binding runs.
@@ -48,6 +51,14 @@ ShellRoot {
         function close(): void { noteCenter.closePanel(); }
         function dnd(): void { noteCenter.toggleDnd(); }
         function clear(): void { noteCenter.clear(); }
+    }
+    // `... call sound toggle`: the sound panel, at the right of the focused
+    // monitor.
+    IpcHandler {
+        target: "sound"
+        function toggle(): void { soundWindow.toggleAt(Config.menuScreen(), -1); }
+        function open(): void { soundWindow.showAt(Config.menuScreen(), -1); }
+        function close(): void { soundWindow.hide(); }
     }
     IpcHandler {
         target: "power"

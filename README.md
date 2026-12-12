@@ -572,6 +572,12 @@ missing.
   bell that opens it. Choose where they pop up, how long they stay, how many show at once,
   a blur behind them and a sound. Only one program can show notifications, so if your config
   starts dunst, mako, swaync or another, the page hands it over, and **Give it back** restores it.
+* **Sound panel**: right-click the volume for a panel under it, in the bar's style: the output
+  and the input with their volumes and, when there is more than one, a choice of device, and
+  each app playing or recording with its own volume and mute. It keeps still while open: an app
+  or a device that turns up is counted at the bottom (**Show** adds it), and one that goes stays
+  grayed in its place. **Open** your mixer from it for anything more, or have right-click run
+  the mixer instead. Also `qs ipc -p ~/.config/quickshell/hyprcustard call sound toggle`.
 * **At login**: **Start it at login** adds a `HyprCustard bar` block to `hyprland.lua`. If your
   config already starts a bar (Waybar, your own Quickshell, and others), the page shows those
   lines. **Start it instead** comments them out so only this bar starts, and **Give them

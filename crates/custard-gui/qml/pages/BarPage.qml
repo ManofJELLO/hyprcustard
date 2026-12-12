@@ -703,8 +703,24 @@ Item {
                     width: parent.width
                     visible: page.hasModule("volume")
                     label: "Right-click on volume"
-                    hint: page.bar.mixerFound ? "Empty runs " + page.bar.mixerFound + ", which is installed."
-                                              : "No mixer was found (pwvucontrol, pavucontrol…); name a command to run."
+                    hint: page.choice.sound_panel !== false
+                          ? "The bar's own panel, in its style: the output and the input with their "
+                            + "devices, and each app playing or recording with its own volume."
+                          : "Runs the mixer below."
+                    Dropdown {
+                        width: 260
+                        model: ["The bar's sound panel", "A mixer program"]
+                        currentIndex: page.choice.sound_panel === false ? 1 : 0
+                        onActivated: function (index) { page.set({ sound_panel: index === 0 }) }
+                    }
+                }
+                FieldRow {
+                    width: parent.width
+                    visible: page.hasModule("volume")
+                    label: "Mixer"
+                    hint: (page.bar.mixerFound ? "Empty runs " + page.bar.mixerFound + ", which is installed."
+                                               : "No mixer was found (pwvucontrol, pavucontrol…); name a command to run.")
+                          + (page.choice.sound_panel !== false ? " The sound panel links to it." : "")
                     LineEdit {
                         width: parent.width
                         mono: true

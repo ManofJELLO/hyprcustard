@@ -4,9 +4,15 @@ import Quickshell.Services.Pipewire
 
 // The default output's volume, by the shouting tiger (TigerMark): its speed
 // lines show the level, and go when muted. Click mutes, scroll changes it
-// by 1%, right-click opens the mixer the Bar page names.
+// by 1%, right-click opens the bar's sound panel under it, or the mixer the
+// Bar page names when it has the panel off.
 Module {
     id: vol
+
+    // The sound panel, and where the bar sits, to open the panel under this.
+    property var sound: null
+    property real barLeft: 0
+    property var barScreen: null
 
     readonly property var sink: Pipewire.defaultAudioSink
     PwObjectTracker { objects: vol.sink ? [vol.sink] : [] }
@@ -35,13 +41,20 @@ Module {
     }
     tooltip: (vol.sink?.description ?? "No audio output")
              + (vol.ready ? (vol.muted ? "\nMuted" : "\n" + vol.percent + "%") : "")
+             + (Config.soundPanel ? "\nRight-click for the sound panel" : "")
     padLeft: Theme.groupPad
     padRight: Theme.modulePad
 
     buttons: Qt.LeftButton | Qt.RightButton
     onClicked: mouse => {
-        if (mouse.button === Qt.RightButton) Config.run(Config.mixer);
-        else if (ready) sink.audio.muted = !sink.audio.muted;
+        if (mouse.button === Qt.RightButton) {
+            if (Config.soundPanel && vol.sound)
+                vol.sound.toggleAt(vol.barScreen, vol.barLeft + vol.mapToItem(null, vol.width / 2, 0).x);
+            else
+                Config.run(Config.mixer);
+        } else if (ready) {
+            sink.audio.muted = !sink.audio.muted;
+        }
     }
     onScrolled: wheel => {
         if (!ready || wheel.angleDelta.y === 0) return;
