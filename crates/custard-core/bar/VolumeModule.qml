@@ -3,8 +3,8 @@ import Quickshell
 import Quickshell.Services.Pipewire
 
 // The default output's volume, by the shouting tiger (TigerMark): its speed
-// lines show the level, and it shuts its mouth when muted. Click mutes,
-// scroll changes it by 1%, right-click opens the mixer the Bar page names.
+// lines show the level, and go when muted. Click mutes, scroll changes it
+// by 1%, right-click opens the mixer the Bar page names.
 Module {
     id: vol
 
