@@ -20,6 +20,7 @@ ShellRoot {
             powerMenu: powerWindow
             notes: noteCenter
             sound: soundWindow
+            wireless: wirelessWindow
         }
     }
 
@@ -31,6 +32,8 @@ ShellRoot {
     NotificationCenter { id: noteCenter }
     // The sound panel, under the volume.
     SoundPanel { id: soundWindow }
+    // Wi-Fi and Bluetooth, under the wireless mark.
+    WirelessPanel { id: wirelessWindow }
 
     // `qs ipc -p <this folder> call launcher toggle`, and `... call power
     // toggle`: what a key binding runs.
@@ -59,6 +62,13 @@ ShellRoot {
         function toggle(): void { soundWindow.toggleAt(Config.menuScreen(), -1); }
         function open(): void { soundWindow.showAt(Config.menuScreen(), -1); }
         function close(): void { soundWindow.hide(); }
+    }
+    // `... call wireless toggle`: the Wi-Fi and Bluetooth panel.
+    IpcHandler {
+        target: "wireless"
+        function toggle(): void { wirelessWindow.toggleAt(Config.menuScreen(), -1); }
+        function open(): void { wirelessWindow.showAt(Config.menuScreen(), -1); }
+        function close(): void { wirelessWindow.hide(); }
     }
     IpcHandler {
         target: "power"

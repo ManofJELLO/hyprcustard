@@ -11,6 +11,7 @@ PanelWindow {
     required property var powerMenu
     required property var notes
     required property var sound
+    required property var wireless
     screen: modelData
 
     // The buttons call these; say so at once if either is missing, rather
@@ -148,6 +149,12 @@ PanelWindow {
             VolumeModule { shown: Config.has("volume"); sound: bar.sound; barLeft: bar.margins.left; barScreen: bar.screen }
             BrightnessModule { shown: Config.has("brightness") }
             NightLightModule { shown: Config.has("night_light") }
+            WirelessModule {
+                shown: Config.has("wireless")
+                panel: bar.wireless
+                barLeft: bar.margins.left
+                barScreen: bar.screen
+            }
             BluetoothModule { shown: Config.has("bluetooth") }
             NetworkModule { shown: Config.has("network") }
             // The green edge opens the system group, so it goes on whichever

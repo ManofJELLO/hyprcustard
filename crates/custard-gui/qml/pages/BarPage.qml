@@ -42,7 +42,12 @@ Item {
         // Kept in the bar's own order, whatever order they were turned on in.
         var all = (page.bar.modules || []).map(function (m) { return m.id })
         var now = page.choice.modules || []
-        page.set({ modules: all.filter(function (m) { return m === id ? on : now.indexOf(m) >= 0 }) })
+        // Wireless shows what Bluetooth and Network do, in one mark: turning
+        // it on turns them off (either can be turned back on).
+        var replaced = id === "wireless" && on ? ["bluetooth", "network"] : []
+        page.set({ modules: all.filter(function (m) {
+            return m === id ? on : now.indexOf(m) >= 0 && replaced.indexOf(m) < 0
+        }) })
     }
 
     function onMonitor(name) {
@@ -611,6 +616,13 @@ Item {
                                      + "so it stays hidden until one is installed.")
                         if (page.hasModule("night_light") && laptop.sunset === false)
                             out.push("Night light: needs hyprsunset, so it stays hidden until it is installed.")
+                        if (page.hasModule("wireless"))
+                            out.push("Wireless: Wi-Fi and Bluetooth in one stardust mark, the network's signal in "
+                                     + "its rays and Bluetooth in its corner sparkle. Click it for a panel that joins "
+                                     + "Wi-Fi networks (through NetworkManager or iwd) and connects and pairs "
+                                     + "Bluetooth devices."
+                                     + (page.bar.wifiAppFound ? " Its Wi-Fi link opens " + page.bar.wifiAppFound + "."
+                                        : ""))
                         return out
                     }
                     visible: notes.length > 0
@@ -748,8 +760,8 @@ Item {
                 }
                 FieldRow {
                     width: parent.width
-                    visible: page.hasModule("bluetooth")
-                    label: "Click on Bluetooth"
+                    visible: page.hasModule("bluetooth") || page.hasModule("wireless")
+                    label: page.hasModule("bluetooth") ? "Click on Bluetooth" : "Bluetooth app"
                     hint: page.bar.bluetoothFound ? "Empty runs " + page.bar.bluetoothFound + "."
                                                   : "No Bluetooth app was found (blueman, overskride, bluetui…); name a command to run."
                     LineEdit {

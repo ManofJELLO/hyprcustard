@@ -580,6 +580,15 @@ missing.
   or a device that turns up is counted at the bottom (**Show** adds it), and one that goes stays
   grayed in its place. **Open** your mixer from it for anything more, or have right-click run
   the mixer instead. Also `qs ipc -p ~/.config/quickshell/hyprcustard call sound toggle`.
+* **Wireless**: Wi-Fi (or the wired network) and Bluetooth in one mark, drawn as stardust
+  rather than the usual arcs: the rays break into dust as the signal fills them, and a sparkle
+  in the corner is Bluetooth. Click it for a panel in the bar's style: switch Wi-Fi and
+  Bluetooth on or off; join a network (a new one asks for its password in its own row),
+  disconnect from or forget one; connect, disconnect or forget a paired device, or look for a
+  new one and pair it. Wi-Fi goes through NetworkManager or iwd, whichever runs it; a network
+  that wants more than a password (WPA Enterprise) opens your Wi-Fi app. A new bar has it in
+  place of the separate Bluetooth and Network marks, which turning it on also turns off. Like
+  the sound panel it keeps still while open. Also `... call wireless toggle`.
 * **At login**: **Start it at login** adds a `HyprCustard bar` block to `hyprland.lua`. If your
   config already starts a bar (Waybar, your own Quickshell, and others), the page shows those
   lines. **Start it instead** comments them out so only this bar starts, and **Give them

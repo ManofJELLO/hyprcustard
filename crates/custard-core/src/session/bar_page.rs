@@ -648,6 +648,7 @@ impl Session {
             "mixerFound": machine.mixer,
             "profileTools": machine.profiles,
             "bluetoothFound": machine.bluetooth,
+            "wifiAppFound": machine.wifi_app,
             "terminalFound": machine.terminal,
             "laptop": machine.laptop,
             "soundPlayer": machine.sound_player,

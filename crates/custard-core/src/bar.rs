@@ -92,6 +92,11 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Panel.qml", include_str!("../bar/Panel.qml").as_bytes()),
     ("Launcher.qml", include_str!("../bar/Launcher.qml").as_bytes()),
     ("PowerMenu.qml", include_str!("../bar/PowerMenu.qml").as_bytes()),
+    ("StardustMark.qml", include_str!("../bar/StardustMark.qml").as_bytes()),
+    ("WifiBackend.qml", include_str!("../bar/WifiBackend.qml").as_bytes()),
+    ("WifiNm.qml", include_str!("../bar/WifiNm.qml").as_bytes()),
+    ("WirelessModule.qml", include_str!("../bar/WirelessModule.qml").as_bytes()),
+    ("WirelessPanel.qml", include_str!("../bar/WirelessPanel.qml").as_bytes()),
     ("SoundPanel.qml", include_str!("../bar/SoundPanel.qml").as_bytes()),
     ("SoundSlider.qml", include_str!("../bar/SoundSlider.qml").as_bytes()),
     ("neu.frag.qsb", include_bytes!("../bar/neu.frag.qsb")),
@@ -114,6 +119,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("volume", "Volume"),
     ("brightness", "Brightness"),
     ("night_light", "Night light"),
+    ("wireless", "Wireless"),
     ("bluetooth", "Bluetooth"),
     ("network", "Network"),
     ("cpu", "CPU"),
@@ -128,6 +134,18 @@ pub const MODULES: &[(&str, &str)] = &[
 
 /// Mixers the volume module can open, best first.
 const MIXERS: &[&str] = &["pwvucontrol", "pavucontrol", "pavucontrol-qt", "hyprpwcenter"];
+
+/// Modules the Wireless module stands in for: it shows Wi-Fi (or the wired
+/// network) and Bluetooth in one mark, so a new bar has it instead of them,
+/// and the Bar page turns them off when it is turned on.
+pub const WIRELESS_REPLACES: &[&str] = &["bluetooth", "network"];
+
+/// Wi-Fi apps with a window of their own, best first: NetworkManager's
+/// editor, iwd's.
+const WIFI_APPS: &[&str] = &["nm-connection-editor", "iwgtk"];
+
+/// Wi-Fi apps that run in a terminal: NetworkManager's, iwd's.
+const WIFI_TUIS: &[&str] = &["nmtui", "impala"];
 
 /// Bluetooth apps with a window of their own, best first.
 const BLUETOOTH_APPS: &[&str] = &["blueman-manager", "overskride", "blueberry"];
@@ -309,7 +327,11 @@ impl Default for BarSettings {
             font: String::new(),
             font_size: 11,
             icons: "auto".into(),
-            modules: MODULES.iter().map(|(id, _)| id.to_string()).collect(),
+            modules: MODULES
+                .iter()
+                .map(|(id, _)| id.to_string())
+                .filter(|id| !WIRELESS_REPLACES.contains(&id.as_str()))
+                .collect(),
             clock_format: "ddd MM/dd  h:mm AP".into(),
             workspaces_per_monitor: false,
             workspace_labels: Vec::new(),
@@ -444,6 +466,9 @@ pub struct Machine {
     pub mixer: Option<String>,
     /// The Bluetooth app found, as a command.
     pub bluetooth: Option<String>,
+    /// The Wi-Fi app found, as a command: what the wireless panel offers for
+    /// what it does not do itself, such as an enterprise network.
+    pub wifi_app: Option<String>,
     /// The terminal found, as the command an app's own command follows.
     pub terminal: Option<String>,
     /// The screen locker found, as a command.
@@ -506,14 +531,24 @@ impl Machine {
         }
         let first =
             |list: &[&str]| list.iter().find(|p| paths::which(p).is_some()).map(|p| p.to_string());
-        let bluetooth = first(BLUETOOTH_APPS).or_else(|| {
-            let tui = BLUETOOTH_TUIS.iter().find(|p| paths::which(p).is_some())?;
-            let (term, args) = crate::hyprpm::terminal()?;
-            let mut argv = vec![term.to_string_lossy().into_owned()];
-            argv.extend(args);
-            argv.push(tui.to_string());
-            Some(argv.iter().map(|a| crate::walls::startup::quote(a)).collect::<Vec<_>>().join(" "))
-        });
+        // An app with a window of its own, else one that runs in a terminal.
+        let app_or_tui = |apps: &[&str], tuis: &[&str]| {
+            first(apps).or_else(|| {
+                let tui = tuis.iter().find(|p| paths::which(p).is_some())?;
+                let (term, args) = crate::hyprpm::terminal()?;
+                let mut argv = vec![term.to_string_lossy().into_owned()];
+                argv.extend(args);
+                argv.push(tui.to_string());
+                Some(
+                    argv.iter()
+                        .map(|a| crate::walls::startup::quote(a))
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                )
+            })
+        };
+        let bluetooth = app_or_tui(BLUETOOTH_APPS, BLUETOOTH_TUIS);
+        let wifi_app = app_or_tui(WIFI_APPS, WIFI_TUIS);
         let terminal = crate::hyprpm::terminal().map(|(term, args)| {
             std::iter::once(term.to_string_lossy().into_owned())
                 .chain(args)
@@ -531,6 +566,7 @@ impl Machine {
             nerd_font: nerd_font(),
             mixer: first(MIXERS),
             bluetooth,
+            wifi_app,
             terminal,
             lock,
             sound_player: first(SOUND_PLAYERS),
@@ -744,6 +780,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["volume_tiger"] = json!(settings.volume_tiger);
     out["sound_panel"] = json!(settings.sound_panel);
     out["profile_tools"] = json!(machine.profiles);
+    out["wifi_app"] = json!(machine.wifi_app.clone().unwrap_or_default());
     out
 }
 
@@ -1392,6 +1429,7 @@ mod tests {
             nerd_font: false,
             mixer: Some("pavucontrol".into()),
             bluetooth: Some("blueman-manager".into()),
+            wifi_app: Some("iwgtk".into()),
             terminal: Some("foot -e".into()),
             lock: Some("hyprlock".into()),
             sound_player: Some("pw-play".into()),
@@ -1421,6 +1459,10 @@ mod tests {
         assert_eq!(j["volume_tiger"], "orange");
         assert_eq!(j["sound_panel"], true, "the bar's own panel unless turned off");
         assert_eq!(j["profile_tools"], true, "the headset switch, with pw-dump and wpctl there");
+        assert_eq!(j["wifi_app"], "iwgtk");
+        let modules = BarSettings::default().modules;
+        assert!(modules.contains(&"wireless".to_string()), "a new bar has the one mark");
+        assert!(!modules.iter().any(|m| WIRELESS_REPLACES.contains(&m.as_str())));
         assert_eq!(j["power"]["lock"], "hyprlock");
         assert_eq!(j["power"]["reboot"], "systemctl reboot");
         s.power_reboot = " my-reboot ".into();
