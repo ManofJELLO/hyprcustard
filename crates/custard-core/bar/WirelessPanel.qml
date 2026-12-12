@@ -395,7 +395,7 @@ PanelWindow {
         font.pixelSize: Theme.fontSize
     }
 
-    // A Wi-Fi network: its signal as stardust, its name, a lock when it
+    // A Wi-Fi network: its signal as arcs, its name, a lock when it
     // has a password, and what can be done with it. Clicking a network not
     // joined joins it; a new secured one first asks for its password here,
     // in its own row.
@@ -461,7 +461,7 @@ PanelWindow {
                 }
             }
 
-            StardustMark {
+            WirelessMark {
                 id: sig
                 anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                 size: Math.round(Theme.fontSize * 1.15)

@@ -580,9 +580,9 @@ missing.
   or a device that turns up is counted at the bottom (**Show** adds it), and one that goes stays
   grayed in its place. **Open** your mixer from it for anything more, or have right-click run
   the mixer instead. Also `qs ipc -p ~/.config/quickshell/hyprcustard call sound toggle`.
-* **Wireless**: Wi-Fi (or the wired network) and Bluetooth in one mark, drawn as stardust
-  rather than the usual arcs: the rays break into dust as the signal fills them, and a sparkle
-  in the corner is Bluetooth. Click it for a panel in the bar's style: switch Wi-Fi and
+* **Wireless**: Wi-Fi (or the wired network) and Bluetooth in one mark: Wi-Fi's
+  arcs, lit by the signal, and a star in the corner for Bluetooth, blue while a device is
+  connected. Click it for a panel in the bar's style: switch Wi-Fi and
   Bluetooth on or off; join a network (a new one asks for its password in its own row),
   disconnect from or forget one; connect, disconnect or forget a paired device, or look for a
   new one and pair it. Wi-Fi goes through NetworkManager or iwd, whichever runs it; a network

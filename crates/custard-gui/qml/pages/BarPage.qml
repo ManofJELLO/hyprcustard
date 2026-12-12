@@ -617,8 +617,8 @@ Item {
                         if (page.hasModule("night_light") && laptop.sunset === false)
                             out.push("Night light: needs hyprsunset, so it stays hidden until it is installed.")
                         if (page.hasModule("wireless"))
-                            out.push("Wireless: Wi-Fi and Bluetooth in one stardust mark, the network's signal in "
-                                     + "its rays and Bluetooth in its corner sparkle. Click it for a panel that joins "
+                            out.push("Wireless: Wi-Fi and Bluetooth in one mark, the network's signal in "
+                                     + "its arcs and Bluetooth in its corner star, blue while a device is connected. Click it for a panel that joins "
                                      + "Wi-Fi networks (through NetworkManager or iwd) and connects and pairs "
                                      + "Bluetooth devices."
                                      + (page.bar.wifiAppFound ? " Its Wi-Fi link opens " + page.bar.wifiAppFound + "."

@@ -3,9 +3,9 @@ import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Io
 
-// Wi-Fi (or the wired network) and Bluetooth in one mark, the stardust
-// (StardustMark): the rays are the network's signal, the corner sparkle
-// Bluetooth. Click opens the wireless panel under it. It stands in for the
+// Wi-Fi (or the wired network) and Bluetooth in one mark (WirelessMark):
+// the arcs are the network's signal, the corner star Bluetooth, blue while
+// a device is connected. Click opens the wireless panel under it. It stands in for the
 // Network and Bluetooth modules, to save their room.
 //
 // The network is read as the Network module reads it, from the default
@@ -40,7 +40,7 @@ Module {
 
     Component {
         id: dust
-        StardustMark {
+        WirelessMark {
             mode: wl.kind === "wifi" ? "wifi" : wl.kind === "ethernet" ? "wired" : wl.wifiOff ? "off" : "offline"
             // Three bands: under a third, under two thirds, and above.
             level: wl.strength >= 67 ? 3 : wl.strength >= 34 ? 2 : wl.strength > 0 ? 1 : 0
