@@ -149,8 +149,21 @@ LookPage {
                             + "theme's colors, from " + barsPage.bars.styleFile + ", which the app "
                             + "rewrites when the style, theme or scheme changes. Anything you set "
                             + "further down wins over the style. Window borders, corners and shadows "
-                            + "stay as the Look page sets them."
+                            + "stay as the Look page sets them. The buttons carry the app's own "
+                            + "marks: a hash to close, a parted diamond to maximize and Hyprland's "
+                            + "drop to float, from a small font the app puts in your fonts folder."
                             + (barsPage.bars.followSaved ? "" : " Save to put it on your windows.")
+                }
+
+                Text {
+                    width: parent.width
+                    visible: barsPage.follow && barsPage.bars.followSaved === true
+                             && barsPage.bars.marks === "next"
+                    wrapMode: Text.WordWrap
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSize
+                    text: "Hyprland reads fonts only as it starts, so the marks show from your next "
+                          + "login. Until then the buttons wear ×, + and ◇."
                 }
 
                 Text {

@@ -272,6 +272,13 @@ pub struct Session {
 }
 
 impl Session {
+    /// Bring title bars in the app's style up to this version: the marks'
+    /// font installed and the style file written for it. Their next login
+    /// draws the marks. For the window to call once it starts.
+    pub fn update_titlebar_style(&mut self) {
+        self.restyle_titlebars(false);
+    }
+
     /// Give a bar set up by an older version this version's QML; a running
     /// one reloads itself. For the window to call once it starts: reading
     /// the state (`--print-state`) must not write files.
@@ -910,7 +917,11 @@ impl Session {
         if self.look.bars_style_file.is_some() {
             self.look.bars_style_file = Some(bars_file.to_string_lossy().into_owned());
             guard_test_write(&bars_file);
-            paths::write_atomic(&bars_file, &titlebars::style_file(&self.app_look()))?;
+            let marks = titlebars::Marks::install();
+            paths::write_atomic(
+                &bars_file,
+                &titlebars::style_file(&self.app_look(), marks.as_ref()),
+            )?;
         }
         updated = if self.look.is_empty() {
             block::remove_with(&updated, &look::MARKERS)?
@@ -934,6 +945,13 @@ impl Session {
         // keeping it up to date.
         if self.look.bars_style_file.is_none() && bars_file.is_file() {
             let _ = std::fs::remove_file(&bars_file);
+            // And the marks' font, unless buttons set here still use one.
+            let marked = self.look.bar_buttons.iter().flatten().any(|b| {
+                titlebars::MARKS.iter().any(|(m, _)| b.icon.contains(titlebars::mark_char(m)))
+            });
+            if !marked {
+                titlebars::Marks::remove();
+            }
         }
         // Saving is keeping: whoever pressed Save could reach it.
         self.guard_keep();
@@ -2133,7 +2151,8 @@ impl Session {
     fn restyle_titlebars(&mut self, reloaded: bool) {
         let Some(file) = self.saved_look.bars_style_file.clone() else { return };
         let file = PathBuf::from(file);
-        let text = titlebars::style_file(&self.app_look());
+        let marks = titlebars::Marks::install();
+        let text = titlebars::style_file(&self.app_look(), marks.as_ref());
         let changed = std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str());
         if changed {
             guard_test_write(&file);
@@ -3749,6 +3768,14 @@ mod tests {
             wall_busy: false,
             desk: Desk::default(),
         };
+        // Not the default, ~/.config/hypr/hyprland.lua: whatever is written
+        // beside the config would land in the real folder. Applying a scheme
+        // did, and overwrote the real colors and title bar files.
+        s.settings.config_path = paths::app_config_dir()
+            .join("hypr")
+            .join("hyprland.lua")
+            .to_string_lossy()
+            .into_owned();
         s.refresh_desk();
         s
     }
@@ -4060,7 +4087,7 @@ mod tests {
         // Buttons set on the page leave the style's out. They start as the
         // style's.
         s.command("bars.startButtons", &json!({ "fromStyle": true })).unwrap();
-        assert_eq!(s.look.bar_buttons, Some(titlebars::styled(&s.app_look()).1));
+        assert_eq!(s.look.bar_buttons, Some(titlebars::styled(&s.app_look(), false).1));
         s.save().unwrap();
         let written = std::fs::read_to_string(&cfg_path).unwrap();
         assert!(

@@ -851,6 +851,13 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
 /// skipped when Kvantum is on its built-in theme, which has no files — the
 /// page says so.
 pub fn write(target: &Target, scheme: &Scheme, opacity: f64) -> Result<()> {
+    if cfg!(test) {
+        assert!(
+            target.file.starts_with(std::env::temp_dir()),
+            "a test would write {}",
+            target.file.display()
+        );
+    }
     if let Some(dir) = target.file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
     }
@@ -883,7 +890,11 @@ pub fn write(target: &Target, scheme: &Scheme, opacity: f64) -> Result<()> {
             } else {
                 super::hyprtoolkit::Look::saved(scheme)
             };
-            crate::paths::write_atomic(&bars, &crate::titlebars::style_file(&look))?;
+            let marks = crate::titlebars::Marks::install();
+            crate::paths::write_atomic(
+                &bars,
+                &crate::titlebars::style_file(&look, marks.as_ref()),
+            )?;
         }
     }
     let mut text = if target.id == "hyprtoolkit" && !cfg!(test) {

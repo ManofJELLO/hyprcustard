@@ -3,6 +3,18 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Title bar buttons wear the app's own marks.** With **Match the app's
+  style** on, close is the hash from the bar's "#!" notification mark,
+  maximize a diamond parted across the middle, and float Hyprland's drop,
+  all drawn like the notification mark: hollow, with fine rules inside.
+  hyprbars can only draw text on a button, so the marks come in a small
+  font, Hyprcustard Marks, which the app puts in
+  `~/.local/share/fonts/hyprcustard`. Hyprland reads fonts only as it
+  starts, so the marks show from your next login; until then the buttons
+  wear ×, + and ◇.
+
 ## 0.24.0
 
 - **Title bars in the app's style.** On the Title bars page, **Match the

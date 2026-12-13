@@ -401,6 +401,7 @@ impl cxx_qt::Initialize for qobject::Backend {
 
         let mut session = Session::load();
         session.update_bar_files();
+        session.update_titlebar_style();
         let problems = session.messages();
         self.as_mut().rust_mut().session = Some(session);
         self.as_mut().push_state();

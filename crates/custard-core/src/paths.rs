@@ -24,6 +24,13 @@ pub fn apps_config_home() -> PathBuf {
     config_home()
 }
 
+/// `$XDG_DATA_HOME` or `~/.local/share`.
+pub fn data_home() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(
+        || dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".local/share"),
+    )
+}
+
 /// `~/.config/hypr`.
 pub fn hypr_dir() -> PathBuf {
     config_home().join("hypr")

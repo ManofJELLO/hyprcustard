@@ -35,6 +35,14 @@ impl Session {
             "styleFile": paths::contract(
                 &self.settings.resolved_config_path().with_file_name(titlebars::STYLE_FILE),
             ),
+            // The buttons' marks: "live" when this Hyprland draws them,
+            // "next" when it starts too early to and the next login will,
+            // "none" before the style has installed their font.
+            "marks": match titlebars::Marks::installed() {
+                Some(m) if m.live() => "live",
+                Some(_) => "next",
+                None => "none",
+            },
             "floatingOnly": self.look.bars_floating_only,
             "floatingOnlySaved": self.saved_look.bars_floating_only,
             "built": so.is_some(),
@@ -72,7 +80,10 @@ impl Session {
                 // The style's own three, when the bars are in the app's style.
                 let from_style = payload.get("fromStyle").and_then(Value::as_bool) == Some(true);
                 self.look.bar_buttons = Some(if from_style {
-                    titlebars::styled(&self.app_look()).1
+                    // The marks only once this Hyprland can draw them: the
+                    // page's buttons go in as they are.
+                    let live = titlebars::Marks::installed().is_some_and(|m| m.live());
+                    titlebars::styled(&self.app_look(), live).1
                 } else {
                     titlebars::starter()
                 });
@@ -171,8 +182,12 @@ impl Session {
         // In the app's style, the style's values come under the ones set
         // here and over everything else, and the colors file leaves the
         // bar's colors to it.
+        // The preview's Hyprland starts after the font is installed, so it
+        // draws the marks whenever the font is there.
         let styled =
-            self.look.bars_style_file.as_ref().map(|_| titlebars::styled(&self.app_look()));
+            self.look.bars_style_file.as_ref().map(|_| {
+                titlebars::styled(&self.app_look(), titlebars::Marks::installed().is_some())
+            });
         let from_style = |key: &str| {
             styled
                 .as_ref()

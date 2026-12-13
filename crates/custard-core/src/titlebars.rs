@@ -14,7 +14,7 @@
 //! banner over the screen. On loading, hyprbars has Hyprland read the config
 //! again, and the guarded lines take effect then.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use material_colors::color::Rgb;
 use serde::{Deserialize, Serialize};
@@ -164,6 +164,171 @@ pub const FLOATING_ONLY: &str = "-- Title bars on floating windows only.\n\
                                  hl.window_rule({ match = { float = false }, [\"hyprbars:no_bar\"] = true })\n\
                                  end\n";
 
+/// The family of the app's own font for the buttons' marks. hyprbars draws a
+/// button's icon as text in the bar's font and can show no picture, so the
+/// marks the bar draws in QML reach it as glyphs: the crunchbang's hash for
+/// close, a diamond parted across the middle for maximize, and Hyprland's
+/// drop for float. `scripts/marks-font.py` draws them.
+pub const MARKS_FAMILY: &str = "Hyprcustard Marks";
+
+const MARKS_FONT: &[u8] = include_bytes!("../fonts/HyprcustardMarks.ttf");
+const MARKS_FILE: &str = "HyprcustardMarks.ttf";
+
+/// Close, maximize and float: each mark, as the Lua escape that writes it,
+/// and the plain stand-in a bar wears until Hyprland can draw the mark.
+/// The marks sit in Supplementary Private Use Area-B, clear of Nerd Fonts.
+pub const MARKS: [(&str, &str); 3] =
+    [("\\u{100A01}", "×"), ("\\u{100A02}", "+"), ("\\u{100A03}", "◇")];
+
+/// A button's size with a mark on it: hyprbars draws the icon at 0.62 of
+/// the size, and 21 gives the 13 pixels the marks are drawn on, so at
+/// scale 1 every edge lands on a pixel.
+const MARK_BUTTON: i64 = 21;
+
+/// A mark's character, from its Lua escape.
+pub fn mark_char(escape: &str) -> char {
+    let hex = escape.trim_start_matches("\\u{").trim_end_matches('}');
+    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32).unwrap_or('?')
+}
+
+/// The marks font, installed for the user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Marks {
+    /// The installed file.
+    pub path: PathBuf,
+    /// When it was written, in Unix seconds.
+    pub since: i64,
+}
+
+impl Marks {
+    /// Where the font goes: the user's own font folder, which fontconfig
+    /// reads by default.
+    pub fn path() -> PathBuf {
+        crate::paths::data_home().join("fonts").join("hyprcustard").join(MARKS_FILE)
+    }
+
+    /// The font, when this version's is installed.
+    pub fn installed() -> Option<Marks> {
+        if cfg!(test) {
+            return None;
+        }
+        Self::at(&Self::path())
+    }
+
+    fn at(path: &Path) -> Option<Marks> {
+        if std::fs::read(path).ok()? != MARKS_FONT {
+            return None;
+        }
+        let since = std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs() as i64;
+        Some(Marks { path: path.to_path_buf(), since })
+    }
+
+    /// Install the font unless this version's is there, and say where it is.
+    /// fontconfig is asked to take note; a font folder it has not cached
+    /// yet is read anyway when a program starts.
+    pub fn install() -> Option<Marks> {
+        if cfg!(test) {
+            return None;
+        }
+        let path = Self::path();
+        if let Some(m) = Self::at(&path) {
+            return Some(m);
+        }
+        crate::paths::write_atomic_bytes(&path, MARKS_FONT).ok()?;
+        if let Some(dir) = path.parent() {
+            let _ = std::process::Command::new("fc-cache")
+                .arg(dir)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
+        Self::at(&path)
+    }
+
+    /// Take the font away again, and its folder when that is left empty.
+    pub fn remove() {
+        if cfg!(test) {
+            return;
+        }
+        let path = Self::path();
+        if std::fs::remove_file(&path).is_ok() {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::remove_dir(dir);
+            }
+        }
+    }
+
+    /// Whether the running Hyprland can draw the marks: it reads the font
+    /// folders once, as it starts, so only one started after the font was
+    /// installed has them. Two seconds' grace for the boot time's rounding.
+    pub fn live(&self) -> bool {
+        compositor_started().is_some_and(|t| t > self.since + 2)
+    }
+
+    /// The style file's test of the same, run by Hyprland's Lua as it reads
+    /// the file: when Hyprland itself started, from `/proc`, against when the
+    /// font was installed. The start time is in clock ticks after boot, 100
+    /// a second on Linux.
+    fn lua_test(&self) -> String {
+        format!(
+            "-- The buttons' marks are drawn in the {MARKS_FAMILY} font, which Hyprland\n\
+             -- sees only from its first start after the font was installed; until\n\
+             -- then the buttons wear plain stand-ins.\n\
+             local marks = (function()\n    \
+             local ok, ready = pcall(function()\n        \
+             local font = io.open({path})\n        \
+             if not font then return false end\n        \
+             font:close()\n        \
+             local stat, own = io.open(\"/proc/stat\"), io.open(\"/proc/self/stat\")\n        \
+             local boot = tonumber(stat:read(\"a\"):match(\"btime (%d+)\"))\n        \
+             local fields = own:read(\"a\"):match(\"%) (.*)\")\n        \
+             stat:close()\n        \
+             own:close()\n        \
+             local n = 0\n        \
+             for field in fields:gmatch(\"%S+\") do\n            \
+             n = n + 1\n            \
+             if n == 20 then return boot + tonumber(field) / 100 > {since} end\n        \
+             end\n        \
+             return false\n    \
+             end)\n    \
+             return ok and ready\n\
+             end)()\n",
+            path = lua_quote(&self.path.to_string_lossy()),
+            since = self.since + 2,
+        )
+    }
+}
+
+/// When the Hyprland this app runs under started, in Unix seconds. Read
+/// once: it cannot change while the app runs.
+fn compositor_started() -> Option<i64> {
+    static STARTED: std::sync::OnceLock<Option<i64>> = std::sync::OnceLock::new();
+    *STARTED.get_or_init(read_compositor_started)
+}
+
+fn read_compositor_started() -> Option<i64> {
+    if cfg!(test) {
+        return None;
+    }
+    let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
+    let pid = crate::hyprctl::instances().ok()?.into_iter().find(|i| i.instance == signature)?.pid;
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let ticks: i64 = stat.rsplit_once(") ")?.1.split_whitespace().nth(19)?.parse().ok()?;
+    let boot: i64 = std::fs::read_to_string("/proc/stat")
+        .ok()?
+        .lines()
+        .find_map(|l| l.strip_prefix("btime "))?
+        .trim()
+        .parse()
+        .ok()?;
+    Some(boot + ticks / 100)
+}
+
 /// `#aarrggbb`, as [`LookValue::Color`] holds a color.
 fn argb(c: Rgb, alpha: f64) -> String {
     let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -183,7 +348,11 @@ fn argb(c: Rgb, alpha: f64) -> String {
 ///
 /// Every style joins the bar to its window and runs the border around both.
 /// The window's own border, corners and shadow stay the user's.
-pub fn styled(look: &AppLook) -> (Vec<(&'static str, LookValue)>, Vec<Button>) {
+///
+/// With `marks`, the buttons carry the app's marks (see [`MARKS_FAMILY`]),
+/// sized to draw them sharp, and the bar's font names the marks' font after
+/// its own; without, the plain stand-ins.
+pub fn styled(look: &AppLook, marks: bool) -> (Vec<(&'static str, LookValue)>, Vec<Button>) {
     use LookValue::{Bool, Color, Int, Text};
     let c = &look.colors;
     let dark = look.dark;
@@ -260,16 +429,27 @@ pub fn styled(look: &AppLook) -> (Vec<(&'static str, LookValue)>, Vec<Button>) {
             size = 14;
         }
     }
-    if let Some(font) = look.font.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
-        values.push(("plugin.hyprbars.bar_text_font", Text(font.to_string())));
+    let font = look.font.as_deref().map(str::trim).filter(|f| !f.is_empty());
+    match (font, marks) {
+        // Pango takes a family list and draws each character in the first
+        // that has it, so titles stay in their font. hyprbars' own default
+        // is Sans.
+        (f, true) => values.push((
+            "plugin.hyprbars.bar_text_font",
+            Text(format!("{}, {MARKS_FAMILY}", f.unwrap_or("Sans"))),
+        )),
+        (Some(f), false) => values.push(("plugin.hyprbars.bar_text_font", Text(f.to_string()))),
+        (None, false) => {}
     }
     let buttons = starter()
         .into_iter()
         .zip(faces.iter().zip(icons.iter()))
-        .map(|(b, (face, icon))| Button {
+        .zip(MARKS)
+        .map(|((b, (face, icon)), (mark, plain))| Button {
             bg: argb(*face, face_alpha),
             fg: argb(*icon, 1.0),
-            size,
+            size: if marks { MARK_BUTTON } else { size },
+            icon: if marks { mark_char(mark).to_string() } else { plain.to_string() },
             ..b
         })
         .collect();
@@ -277,9 +457,12 @@ pub fn styled(look: &AppLook) -> (Vec<(&'static str, LookValue)>, Vec<Button>) {
 }
 
 /// The style file's text: the options, then the buttons unless the page
-/// sets its own, all behind the plugin check.
-pub fn style_file(look: &AppLook) -> String {
-    let (values, buttons) = styled(look);
+/// sets its own, all behind the plugin check. With the marks font
+/// installed, the file itself checks, each time Hyprland reads it, whether
+/// Hyprland can draw the marks yet, and the buttons wear the stand-ins until
+/// it can: a session started before the font was installed never sees it.
+pub fn style_file(look: &AppLook, marks: Option<&Marks>) -> String {
+    let (values, buttons) = styled(look, marks.is_some());
     let mut out = format!(
         "-- Title bars in hyprcustard's look: the {} style, in the colors of {}.\n\
          -- Rewritten when the style, the theme or the scheme changes, so change\n\
@@ -288,6 +471,9 @@ pub fn style_file(look: &AppLook) -> String {
         look.name.replace('\n', " ")
     );
     out.push_str(&format!("{STYLED} = true\n"));
+    if let Some(m) = marks {
+        out.push_str(&m.lua_test());
+    }
     out.push_str(GUARD);
     out.push('\n');
     let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
@@ -297,9 +483,17 @@ pub fn style_file(look: &AppLook) -> String {
         out.push('\n');
     }
     out.push_str(&format!("    if {STYLE_BUTTONS} ~= false then\n"));
-    for b in &buttons {
+    for (b, (mark, plain)) in buttons.iter().zip(MARKS) {
+        let mut line = b.lua();
+        if marks.is_some() {
+            line = line.replacen(
+                &format!("icon = {}", lua_quote(&b.icon)),
+                &format!("icon = marks and \"{mark}\" or {}", lua_quote(plain)),
+                1,
+            );
+        }
         out.push_str("        ");
-        out.push_str(&b.lua());
+        out.push_str(&line);
         out.push('\n');
     }
     out.push_str("    end\nend\n");
@@ -672,9 +866,9 @@ mod tests {
         let value = |values: &[(&str, LookValue)], key: &str| {
             values.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()).expect(key)
         };
-        let (neu, neu_buttons) = styled(&app_look("neumorphic"));
-        let (brutal, brutal_buttons) = styled(&app_look("neubrutalism"));
-        let (acrylic, _) = styled(&app_look("acrylic"));
+        let (neu, neu_buttons) = styled(&app_look("neumorphic"), false);
+        let (brutal, brutal_buttons) = styled(&app_look("neubrutalism"), false);
+        let (acrylic, _) = styled(&app_look("acrylic"), false);
         let look = app_look("neumorphic");
         // Neumorphic: the bar is the window's own color, icons on hover.
         assert_eq!(
@@ -706,7 +900,7 @@ mod tests {
 
     #[test]
     fn the_style_file_waits_for_the_plugin_and_can_leave_its_buttons_out() {
-        let text = style_file(&app_look("neubrutalism"));
+        let text = style_file(&app_look("neubrutalism"), None);
         let guard = text.find(GUARD).expect(&text);
         assert!(text[..guard].contains("hyprcustard_titlebars = true"), "{text}");
         assert!(text.contains("bar_text_weight = \"bold\""), "{text}");
@@ -721,6 +915,45 @@ mod tests {
         );
         assert!(!theirs.contains("= false"));
         assert!(style_line(path, true).contains("hyprcustard_titlebar_buttons = false\npcall"));
+    }
+
+    #[test]
+    fn with_the_marks_the_buttons_wear_them_once_hyprland_can_draw_them() {
+        let mut look = app_look("neubrutalism");
+        look.font = Some("Their Font".into());
+        let (values, buttons) = styled(&look, true);
+        let font = values.iter().find(|(k, _)| *k == "plugin.hyprbars.bar_text_font");
+        assert_eq!(font.unwrap().1, LookValue::Text("Their Font, Hyprcustard Marks".into()));
+        let icons: Vec<_> = buttons.iter().map(|b| b.icon.clone()).collect();
+        assert_eq!(icons, vec!["\u{100A01}", "\u{100A02}", "\u{100A03}"]);
+        assert!(buttons.iter().all(|b| b.size == 21), "drawn on 13 pixels");
+        // No font of their own: hyprbars' default goes first.
+        let (values, _) = styled(&app_look("neumorphic"), true);
+        assert!(values.contains(&(
+            "plugin.hyprbars.bar_text_font",
+            LookValue::Text("Sans, Hyprcustard Marks".into())
+        )));
+        let (_, plain) = styled(&look, false);
+        assert_eq!(plain[0].icon, "×");
+
+        let marks = Marks { path: "/home/u/.local/share/fonts/m.ttf".into(), since: 1000 };
+        let text = style_file(&look, Some(&marks));
+        let test = text.find("local marks = (function()").expect(&text);
+        assert!(test < text.find(GUARD).unwrap(), "{text}");
+        assert!(text.contains("io.open(\"/home/u/.local/share/fonts/m.ttf\")"), "{text}");
+        assert!(text.contains("> 1002 end"), "{text}");
+        assert!(text.contains("icon = marks and \"\\u{100A01}\" or \"×\","), "{text}");
+        assert!(text.contains("icon = marks and \"\\u{100A03}\" or \"◇\","), "{text}");
+        assert_eq!(text.matches("icon = marks and").count(), 3);
+        // Without the font, nothing of the marks.
+        assert!(!style_file(&look, None).contains("marks"));
+    }
+
+    #[test]
+    fn the_marks_font_is_a_truetype_font_with_its_name() {
+        assert_eq!(&MARKS_FONT[..4], &[0, 1, 0, 0]);
+        let utf16: Vec<u8> = MARKS_FAMILY.encode_utf16().flat_map(|u| u.to_be_bytes()).collect();
+        assert!(MARKS_FONT.windows(utf16.len()).any(|w| w == utf16.as_slice()));
     }
 
     #[test]
