@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.24.0
 
 - **Title bars in the app's style.** On the Title bars page, **Match the
   app's style** draws hyprbars' bars and buttons the way the app draws
