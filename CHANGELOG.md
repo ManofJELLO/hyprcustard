@@ -5,6 +5,22 @@ workflow puts each version's section on its GitHub release.
 
 ## Unreleased
 
+- **Title bars in the app's style.** On the Title bars page, **Match the
+  app's style** draws hyprbars' bars and buttons the way the app draws
+  its own shapes, in your theme's colors:
+  - Neumorphic: the bar in the window's own color, with quiet round
+    buttons whose icons show on hover.
+  - Neubrutalism: the accent at full strength, with a bold black title
+    and black buttons.
+  - Frosted acrylic: a see-through, blurred bar.
+
+  The bars follow when you change the style, theme or color scheme. They
+  come from `hyprcustard-titlebars.lua` beside `hyprland.lua`, which the
+  app rewrites; anything you set on the page still wins over the style.
+- **Title bars on floating windows only.** A new switch leaves tiled
+  windows without a bar. A floating window keeps its bar, and you can
+  drag the window by it. The bar comes and goes as a window floats or
+  tiles.
 - **Bar: do not disturb keeps the notification mark's look.** With do not
   disturb on, the bar shows the same "#!" mark, dimmed and struck
   through, rather than a crossed-out box.

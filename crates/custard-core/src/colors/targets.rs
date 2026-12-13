@@ -695,9 +695,19 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
                 ),
                 ("decoration.shadow.color", &LookValue::Color(argb(&r("shadow"), "ee"))),
             ]));
+            // The title bars' colors, unless the bars are in the app's style,
+            // whose file sets them.
             let bars = title_bar_colors(scheme);
             out.push('\n');
-            out.push_str(&config_call(&bars.iter().map(|(k, v)| (*k, v)).collect::<Vec<_>>()));
+            let call = config_call(&bars.iter().map(|(k, v)| (*k, v)).collect::<Vec<_>>());
+            out.push_str(&call.replacen(
+                crate::titlebars::GUARD,
+                &format!(
+                    "if hl.plugin and hl.plugin.hyprbars and not {} then",
+                    crate::titlebars::STYLED
+                ),
+                1,
+            ));
             out
         }
         "waybar" => {
@@ -863,6 +873,19 @@ pub fn write(target: &Target, scheme: &Scheme, opacity: f64) -> Result<()> {
         let dir = target.file.parent().unwrap_or(Path::new("."));
         return toolkits::write_kvantum(dir, &base, scheme, &header);
     }
+    // Title bars in the app's style follow the scheme too, when the look
+    // block loads their file: it is there only then.
+    if target.id == "hyprland" {
+        let bars = target.file.with_file_name(crate::titlebars::STYLE_FILE);
+        if bars.is_file() {
+            let look = if cfg!(test) {
+                super::hyprtoolkit::Look::plain(scheme)
+            } else {
+                super::hyprtoolkit::Look::saved(scheme)
+            };
+            crate::paths::write_atomic(&bars, &crate::titlebars::style_file(&look))?;
+        }
+    }
     let mut text = if target.id == "hyprtoolkit" && !cfg!(test) {
         // The app's look, not only the scheme's colors.
         super::hyprtoolkit::render(&super::hyprtoolkit::Look::saved(scheme))
@@ -1021,6 +1044,14 @@ pub fn reload(target: &Target, scheme: &Scheme) -> Option<String> {
     }
     match target.id {
         "hyprland" => crate::hyprctl::is_running().then(|| {
+            // Title bars in the app's style have buttons, which hyprbars only
+            // lets go of when the config is read again.
+            if target.file.with_file_name(crate::titlebars::STYLE_FILE).is_file() {
+                return match crate::hyprctl::reload_config_only() {
+                    Ok(()) => "reloaded".to_string(),
+                    Err(e) => format!("could not reload: {e}"),
+                };
+            }
             let code = format!("dofile({})", lua_quote(&target.file.to_string_lossy()));
             match crate::look::eval(&code) {
                 Ok(()) => "reloaded".to_string(),
@@ -1261,8 +1292,11 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("inactive_border = \"rgba(504945ff)\""));
-        // The title bars too, only once hyprbars is loaded.
-        let bars = &text[text.find("if hl.plugin and hl.plugin.hyprbars then").expect(&text)..];
+        // The title bars too, only once hyprbars is loaded, and only while
+        // they are not in the app's style.
+        let bars = &text[text
+            .find("if hl.plugin and hl.plugin.hyprbars and not hyprcustard_titlebars then")
+            .expect(&text)..];
         assert!(bars.contains("bar_color = \"rgba("), "{bars}");
         assert!(bars.contains("col = {"), "{bars}");
     }

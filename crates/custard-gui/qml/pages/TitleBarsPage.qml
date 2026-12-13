@@ -31,6 +31,14 @@ LookPage {
         App.run("bars.setButton", { index: index, button: b })
     }
 
+    // The app's style, as Settings names it.
+    readonly property string styleName: ({ neumorphic: "neumorphic", neubrutalism: "neubrutalism",
+                                           acrylic: "Frosted acrylic" })[barsPage.bars.style] || "neumorphic"
+    readonly property bool follow: barsPage.bars.follow === true
+    // Nothing about the bars set anywhere yet: matching the app is the
+    // place to start.
+    readonly property bool fresh: !barsPage.managed && barsPage.hand.length === 0 && barsPage.setHere === 0
+
     // Their buttons Save cannot comment out, by line.
     readonly property string stuckLines: App.linesIn(barsPage.hand.filter(function (h) { return !h.movable }))
     // Line numbers of their own add_button calls: "lines 40, 46".
@@ -121,10 +129,97 @@ LookPage {
                 }
             }
 
+            // --- in the app's style ------------------------------------------
+            Card {
+                Layout.fillWidth: true
+                title: "Style"
+                spacing: Theme.pad
+
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSize
+                    text: !barsPage.follow
+                          ? "Match the app's " + barsPage.styleName + " style: the bar and its "
+                            + "buttons drawn the way the app draws its own shapes, in your theme's "
+                            + "colors. They change with the app's style, theme and color scheme. "
+                            + "Anything you set further down still wins over the style."
+                          : "The bars match the app's " + barsPage.styleName + " style and your "
+                            + "theme's colors, from " + barsPage.bars.styleFile + ", which the app "
+                            + "rewrites when the style, theme or scheme changes. Anything you set "
+                            + "further down wins over the style. Window borders, corners and shadows "
+                            + "stay as the Look page sets them."
+                            + (barsPage.bars.followSaved ? "" : " Save to put it on your windows.")
+                }
+
+                Text {
+                    width: parent.width
+                    visible: barsPage.follow && !barsPage.managed && barsPage.hand.length > 0
+                    wrapMode: Text.WordWrap
+                    color: Theme.warn
+                    font.pixelSize: Theme.fontSize
+                    text: "The style brings its own close, maximize and float buttons, so Save "
+                          + "comments out yours (" + barsPage.handLines + "). To keep yours, bring "
+                          + "them here under Buttons: the style then leaves its own out."
+                }
+
+                ButtonRow {
+                    spacing: Theme.gap
+                    PillButton {
+                        visible: !barsPage.follow
+                        primary: barsPage.fresh
+                        text: "Match the app's style"
+                        tooltip: "Draw the title bars in the app's style and colors"
+                        onClicked: App.run("bars.follow", { on: true })
+                    }
+                    PillButton {
+                        visible: barsPage.follow
+                        text: barsPage.bars.followSaved ? "Stop matching the app" : "Don't"
+                        onClicked: App.run("bars.follow", { on: false })
+                    }
+                }
+            }
+
+            // --- which windows -----------------------------------------------
+            Card {
+                Layout.fillWidth: true
+                title: "Which windows"
+
+                Toggle {
+                    id: floatingOnly
+                    width: Math.min(implicitWidth, parent.width)
+                    text: "Floating windows only"
+                    checked: barsPage.bars.floatingOnly === true
+                    onToggled: {
+                        App.run("bars.floatingOnly", { on: floatingOnly.checked })
+                        floatingOnly.checked = Qt.binding(() => barsPage.bars.floatingOnly === true)
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSize
+                    text: (barsPage.bars.floatingOnly
+                           ? "Tiled windows have no bar, and move with your keys and mouse binds as "
+                             + "before. A floating window has one, and you can drag it by its bar. "
+                             + "The bar comes and goes as a window floats or tiles."
+                           : "Every window has a bar. Turn this on to keep them to floating windows, "
+                             + "which you can then drag by the bar, and leave tiled windows bare.")
+                          + (barsPage.bars.floatingOnly !== barsPage.bars.floatingOnlySaved
+                             ? " Save to put it on your windows." : "")
+                          + (barsPage.bars.floatingOnly
+                             ? " The preview shows its windows with bars either way." : "")
+                }
+            }
+
             // --- the color scheme sets their colors --------------------------
             Card {
                 Layout.fillWidth: true
-                visible: barsPage.bars.schemeColors === true
+                // In the app's style, the colors file leaves the bars alone.
+                visible: barsPage.bars.schemeColors === true && !barsPage.follow
                 Text {
                     width: parent.width
                     wrapMode: Text.WordWrap
@@ -159,7 +254,14 @@ LookPage {
                     wrapMode: Text.WordWrap
                     color: Theme.fgDim
                     font.pixelSize: Theme.fontSize
-                    text: barsPage.hand.length > 0
+                    text: barsPage.follow
+                          ? "The style draws close, maximize, and float or tile, in its own look."
+                            + (barsPage.hand.length > 0
+                               ? " Your hyprland.lua adds " + App.plural(barsPage.hand.length, "button")
+                                 + " (" + barsPage.handLines + "), which Save comments out: bring them "
+                                 + "here to keep them instead."
+                               : " To change them, set your own here, starting from the style's.")
+                          : barsPage.hand.length > 0
                           ? "Your hyprland.lua adds " + App.plural(barsPage.hand.length, "button")
                             + " (" + barsPage.handLines + "). They stay yours until you bring them "
                             + "here or start over; either way Save comments your lines out, so no "
@@ -180,13 +282,20 @@ LookPage {
                         onClicked: App.run("bars.takeTheirs", {})
                     }
                     PillButton {
+                        visible: barsPage.follow
+                        text: "Set my own"
+                        tooltip: "Edit the buttons here, starting from the style's three"
+                        onClicked: App.run("bars.startButtons", { fromStyle: true })
+                    }
+                    PillButton {
+                        visible: !barsPage.follow
                         primary: barsPage.hand.length === 0
                         text: barsPage.hand.length > 0 ? "Start over with the usual three"
                                                        : "Add the usual three"
                         onClicked: App.run("bars.startButtons", {})
                     }
                     PillButton {
-                        visible: barsPage.hand.length === 0
+                        visible: !barsPage.follow && barsPage.hand.length === 0
                         text: "Add one"
                         onClicked: App.run("bars.addButton", {})
                     }
@@ -388,7 +497,9 @@ LookPage {
                     }
                     PillButton {
                         text: "Stop setting buttons here"
-                        tooltip: barsPage.hand.length > 0
+                        tooltip: barsPage.follow
+                                 ? "Go back to the style's buttons"
+                                 : barsPage.hand.length > 0
                                  ? "Leave the buttons to your own lines in hyprland.lua"
                                  : "Leave the buttons out of the look block; with none of your "
                                    + "own, the bar has none"

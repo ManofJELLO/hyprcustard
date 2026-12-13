@@ -36,13 +36,13 @@ const SPEC: &str = include_str!("../../../../style/spec.toml");
 /// cards and buttons, and small shapes.
 const RADIUS: (i64, i64) = (12, 8);
 
-fn spec() -> &'static toml::Table {
+pub(crate) fn spec() -> &'static toml::Table {
     static SPEC_TABLE: OnceLock<toml::Table> = OnceLock::new();
     SPEC_TABLE.get_or_init(|| SPEC.parse().unwrap_or_default())
 }
 
 /// A number from the spec, as a dark or a light background has it.
-fn num(table: &str, key: &str, dark: bool) -> f64 {
+pub(crate) fn num(table: &str, key: &str, dark: bool) -> f64 {
     let as_f = |v: &toml::Value| v.as_float().or_else(|| v.as_integer().map(|i| i as f64));
     let v = spec().get(table).and_then(|t| t.get(key));
     match v {
@@ -143,12 +143,12 @@ impl Look {
     }
 }
 
-fn rgb(hex: &str) -> Rgb {
+pub(crate) fn rgb(hex: &str) -> Rgb {
     scheme::parse(hex).unwrap_or(Rgb::new(128, 128, 128))
 }
 
 /// Toward white (positive) or black (negative), as `Theme.qml`'s `_shade`.
-fn shade(c: Rgb, amount: f64) -> Rgb {
+pub(crate) fn shade(c: Rgb, amount: f64) -> Rgb {
     if amount >= 0.0 {
         scheme::mix(Rgb::new(255, 255, 255), c, amount)
     } else {
@@ -201,7 +201,7 @@ fn from_hsl(h: f64, s: f64, l: f64) -> Rgb {
 /// Neubrutalism's accent at full strength, as `Theme.qml`'s `_pop`: the hue
 /// kept, saturated to at least the spec's share, at a set luminance. A gray
 /// stays gray.
-fn pop(c: Rgb, target: f64) -> Rgb {
+pub(crate) fn pop(c: Rgb, target: f64) -> Rgb {
     let (h, s, _) = to_hsl(c);
     let sat = if s < 0.08 { s } else { s.max(num("brutal", "pop_saturation", true)) };
     let (mut lo, mut hi) = (0.0, 1.0);

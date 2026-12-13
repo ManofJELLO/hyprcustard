@@ -102,12 +102,12 @@ fn visit(path: &Path, root: &Path, depth: usize, tree: &mut Tree) {
                     visit(&p, root, depth + 1, tree);
                 }
             }
-            // hyprcustard's own colors file is the app's, not the user's,
-            // wherever it is.
+            // hyprcustard's own colors and title bars files are the app's,
+            // not the user's, wherever they are.
             Include::File(f, ..)
-                if Path::new(&f)
-                    .file_name()
-                    .is_some_and(|n| n == crate::colors::targets::HYPR_FILE) => {}
+                if Path::new(&f).file_name().is_some_and(|n| {
+                    n == crate::colors::targets::HYPR_FILE || n == crate::titlebars::STYLE_FILE
+                }) => {}
             Include::File(f, line, call) => match file_path(&f, root) {
                 Some(p) => visit(&p, root, depth + 1, tree),
                 None => tree.unfollowed.push(Unfollowed { file: name.clone(), line, call }),

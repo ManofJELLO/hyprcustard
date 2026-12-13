@@ -4033,6 +4033,15 @@ pub struct Look {
     /// the plugins hyprpm has enabled. Offered on the Title bars page.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hyprpm_reload: bool,
+    /// Title bars in the app's style: the style file's path, which the
+    /// block loads ahead of its own settings (see
+    /// [`crate::titlebars::STYLE_FILE`]). `None` leaves the bars to the
+    /// settings made here and the user's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bars_style_file: Option<String>,
+    /// Title bars on floating windows only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bars_floating_only: bool,
 }
 
 fn one() -> u32 {
@@ -4051,6 +4060,8 @@ impl Default for Look {
             keep_animations: BTreeSet::new(),
             bar_buttons: None,
             hyprpm_reload: false,
+            bars_style_file: None,
+            bars_floating_only: false,
         }
     }
 }
@@ -4064,6 +4075,8 @@ impl Look {
             && self.rules.is_empty()
             && self.bar_buttons.is_none()
             && !self.hyprpm_reload
+            && self.bars_style_file.is_none()
+            && !self.bars_floating_only
     }
 
     /// How many things are set here, for the page to count.
@@ -4074,6 +4087,8 @@ impl Look {
             + self.rules.len()
             + usize::from(self.bar_buttons.is_some())
             + usize::from(self.hyprpm_reload)
+            + usize::from(self.bars_style_file.is_some())
+            + usize::from(self.bars_floating_only)
     }
 
     /// Everything set here as Lua, as it goes into the file: the
@@ -4084,12 +4099,22 @@ impl Look {
     /// something that can be taken back live, so they reach the desktop when
     /// the saved file is re-read.
     pub fn lua(&self) -> String {
-        let mut out = self.settings_lua();
+        // The title bars' style first, so what is set here wins over it.
+        let style = self.bars_style_file.as_ref().map_or_else(String::new, |f| {
+            crate::titlebars::style_line(std::path::Path::new(f), self.bar_buttons.is_some())
+        });
+        let settings = self.settings_lua();
+        let mut out = String::new();
         let rules = crate::rules::block_lua(&self.rules);
         let buttons = crate::titlebars::buttons_lua(self.bar_buttons.as_deref().unwrap_or(&[]));
+        let floating = if self.bars_floating_only {
+            crate::titlebars::FLOATING_ONLY.to_string()
+        } else {
+            String::new()
+        };
         let loader =
             if self.hyprpm_reload { crate::titlebars::LOADER.to_string() } else { String::new() };
-        for part in [rules, buttons, loader] {
+        for part in [style, settings, rules, buttons, floating, loader] {
             if part.is_empty() {
                 continue;
             }

@@ -873,7 +873,7 @@ impl Session {
         // the plugin would draw both sets.
         let mut buttons_taken = 0;
         let mut buttons_left = Vec::new();
-        if self.look.bar_buttons.is_some() {
+        if self.look.bar_buttons.is_some() || self.look.bars_style_file.is_some() {
             for hand in &self.config_buttons {
                 let Some(text) = text_of(&hand.file, &mut updated, &mut others) else { continue };
                 if let Some(next) = titlebars::take_button(text, &hand.text) {
@@ -904,6 +904,14 @@ impl Session {
             self.look.hyprpm_reload = false;
             loader_dropped = true;
         }
+        // Title bars in the app's style: their file, beside the config as it
+        // is now, written before the block that loads it.
+        let bars_file = path.with_file_name(titlebars::STYLE_FILE);
+        if self.look.bars_style_file.is_some() {
+            self.look.bars_style_file = Some(bars_file.to_string_lossy().into_owned());
+            guard_test_write(&bars_file);
+            paths::write_atomic(&bars_file, &titlebars::style_file(&self.app_look()))?;
+        }
         updated = if self.look.is_empty() {
             block::remove_with(&updated, &look::MARKERS)?
         } else {
@@ -921,6 +929,11 @@ impl Session {
                 paths::write_atomic(&part.path, &part.text)?;
                 also.push(part.name.clone());
             }
+        }
+        // The style file goes once nothing loads it, so the colors file stops
+        // keeping it up to date.
+        if self.look.bars_style_file.is_none() && bars_file.is_file() {
+            let _ = std::fs::remove_file(&bars_file);
         }
         // Saving is keeping: whoever pressed Save could reach it.
         self.guard_keep();
@@ -1314,6 +1327,10 @@ impl Session {
             || ["theme.", "icons.", "toolkits."].iter().any(|p| name.starts_with(p));
         if result.is_ok() && restyles {
             self.restyle_hyprtoolkit();
+            // And title bars in the app's style. Applying a scheme has
+            // already re-read the config for them, dropping the unsaved
+            // edits on the desktop: those go back.
+            self.restyle_titlebars(name == "colors.apply");
         }
         // Whatever it did may have changed what the desktop pages show.
         self.refresh_desk();
@@ -2095,6 +2112,37 @@ impl Session {
             if let Some(scheme) = self.colors_applied.clone() {
                 colors::targets::reload(target, &scheme);
             }
+        }
+    }
+
+    /// The app's look as it is now: theme, style, font.
+    pub(crate) fn app_look(&self) -> colors::hyprtoolkit::Look {
+        colors::hyprtoolkit::Look::of(
+            &self.theme,
+            &self.settings,
+            self.colors_applied.as_ref(),
+            &paths::apps_config_home(),
+        )
+    }
+
+    /// Write the title bars' style file again in the app's look as it is
+    /// now, when the saved look block loads it, and have Hyprland read it:
+    /// a config-only reload, since hyprbars keeps its buttons until then,
+    /// with the unsaved edits laid back over. `reloaded` when the config was
+    /// re-read already, which still calls for the edits.
+    fn restyle_titlebars(&mut self, reloaded: bool) {
+        let Some(file) = self.saved_look.bars_style_file.clone() else { return };
+        let file = PathBuf::from(file);
+        let text = titlebars::style_file(&self.app_look());
+        let changed = std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str());
+        if changed {
+            guard_test_write(&file);
+            if paths::write_atomic(&file, &text).is_err() {
+                return;
+            }
+        }
+        if (changed || reloaded) && self.live.running {
+            let _ = self.resync_look();
         }
     }
 
@@ -3965,6 +4013,67 @@ mod tests {
         s.save().unwrap();
         let written = std::fs::read_to_string(&cfg_path).unwrap();
         assert_eq!(written, "hl.config({ decoration = { rounding = 6 } })\n");
+    }
+
+    #[test]
+    fn title_bars_in_the_app_style_live_in_a_file_the_block_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg_path = dir.path().join("hyprland.lua");
+        let mine = "hl.config({ general = { gaps_in = 4 } })\n\
+                    hl.plugin.hyprbars.add_button({ bg_color = \"rgb(ff4040)\", fg_color = \"rgb(ffffff)\", size = 10, icon = \"X\", action = \"true\" })\n";
+        std::fs::write(&cfg_path, mine).unwrap();
+        let style_path = dir.path().join(titlebars::STYLE_FILE);
+        let mut s = session();
+        s.settings.config_path = cfg_path.to_string_lossy().into_owned();
+        s.settings.backups_to_keep = 0;
+        s.settings.style = "neubrutalism".into();
+        s.config_buttons = read_config_buttons(&cfg_path);
+
+        s.command("bars.follow", &json!({ "on": true })).unwrap();
+        s.command("bars.floatingOnly", &json!({ "on": true })).unwrap();
+        let view = s.state()["titlebars"].clone();
+        assert_eq!(view["follow"], true);
+        assert_eq!(view["followSaved"], false);
+        assert_eq!(view["style"], "neubrutalism");
+        // The preview has the style's bar and buttons, not their own.
+        let preview = s.titlebars_preview_lua();
+        assert!(preview.contains("bar_text_weight = \"bold\""), "{preview}");
+        assert_eq!(preview.matches("add_button(").count(), 3, "{preview}");
+        assert!(!preview.contains("rgba(ff4040ff)"), "{preview}");
+
+        s.save().unwrap();
+        let style = std::fs::read_to_string(&style_path).unwrap();
+        assert!(style.contains("hyprcustard_titlebars = true"), "{style}");
+        let written = std::fs::read_to_string(&cfg_path).unwrap();
+        let block = &written[written.find(look::MARKERS.begin).unwrap()..];
+        assert!(block.contains(&format!("pcall(dofile, \"{}\")", style_path.display())), "{block}");
+        assert!(block.contains("[\"hyprbars:no_bar\"] = true"), "{block}");
+        // The style brings its buttons, so their own one is commented out.
+        assert!(titlebars::hand_buttons(&written).is_empty(), "{written}");
+        assert_eq!(s.state()["titlebars"]["followSaved"], true);
+
+        // A new style reaches the file.
+        s.settings.style = "acrylic".into();
+        s.restyle_titlebars(false);
+        assert!(std::fs::read_to_string(&style_path).unwrap().contains("bar_blur = true"));
+
+        // Buttons set on the page leave the style's out. They start as the
+        // style's.
+        s.command("bars.startButtons", &json!({ "fromStyle": true })).unwrap();
+        assert_eq!(s.look.bar_buttons, Some(titlebars::styled(&s.app_look()).1));
+        s.save().unwrap();
+        let written = std::fs::read_to_string(&cfg_path).unwrap();
+        assert!(
+            written.contains("hyprcustard_titlebar_buttons = false\npcall(dofile"),
+            "{written}"
+        );
+
+        // Stopping takes the line out and the file away.
+        s.command("bars.follow", &json!({ "on": false })).unwrap();
+        s.save().unwrap();
+        let written = std::fs::read_to_string(&cfg_path).unwrap();
+        assert!(!written.contains(titlebars::STYLE_FILE), "{written}");
+        assert!(!style_path.exists());
     }
 
     #[test]

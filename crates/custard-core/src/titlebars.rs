@@ -14,10 +14,15 @@
 //! banner over the screen. On loading, hyprbars has Hyprland read the config
 //! again, and the guarded lines take effect then.
 
+use std::path::Path;
+
+use material_colors::color::Rgb;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::look::hypr_color;
+use crate::colors::hyprtoolkit::{self as toolkit, Look as AppLook};
+use crate::colors::scheme;
+use crate::look::{hypr_color, LookValue};
 use crate::model::lua_quote;
 
 /// The plugin's name, as hyprpm and `hyprctl plugin list` give it.
@@ -134,6 +139,186 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
 /// The name of the action `command` runs, when it is one of [`ACTIONS`].
 pub fn action_named(command: &str) -> Option<&'static str> {
     ACTIONS.iter().find(|(_, _, c)| *c == command.trim()).map(|(n, _, _)| *n)
+}
+
+/// The file the title bars in the app's style are written to, beside
+/// hyprland.lua. The look block loads it ahead of its own settings, so
+/// anything set on the page wins over the style. The app rewrites it when
+/// the style, the theme or the scheme changes.
+pub const STYLE_FILE: &str = "hyprcustard-titlebars.lua";
+
+/// The global the style file sets. The colors file leaves the bar's colors
+/// to the style while it is set, wherever the two lines are. Each reload
+/// starts Lua afresh, so it is never left over.
+pub const STYLED: &str = "hyprcustard_titlebars";
+
+/// Set to false ahead of the style file when the page sets the buttons, so
+/// the style's are left out and none is drawn twice.
+pub const STYLE_BUTTONS: &str = "hyprcustard_titlebar_buttons";
+
+/// Title bars only on floating windows: a tiled window gets none. Hyprland
+/// checks the rule again when a window floats or tiles, so the bar comes and
+/// goes with it.
+pub const FLOATING_ONLY: &str = "-- Title bars on floating windows only.\n\
+                                 if hl.plugin and hl.plugin.hyprbars then\n    \
+                                 hl.window_rule({ match = { float = false }, [\"hyprbars:no_bar\"] = true })\n\
+                                 end\n";
+
+/// `#aarrggbb`, as [`LookValue::Color`] holds a color.
+fn argb(c: Rgb, alpha: f64) -> String {
+    let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{a:02x}{:02x}{:02x}{:02x}", c.red, c.green, c.blue)
+}
+
+/// The bar and its buttons in the app's style and colors, as the renders
+/// the user chose them from:
+///
+/// - neumorphic: the bar in the window's own color, so a window reads as one
+///   card; a quiet title in the middle, and buttons that are lit dots whose
+///   icons show on hover;
+/// - neubrutalism: the accent at full strength with a bold black title on
+///   the left, and black buttons;
+/// - acrylic: the bar see-through and blurred like the app's window, with
+///   frosted buttons.
+///
+/// Every style joins the bar to its window and runs the border around both.
+/// The window's own border, corners and shadow stay the user's.
+pub fn styled(look: &AppLook) -> (Vec<(&'static str, LookValue)>, Vec<Button>) {
+    use LookValue::{Bool, Color, Int, Text};
+    let c = &look.colors;
+    let dark = look.dark;
+    let bg = toolkit::rgb(&c.bg);
+    let fg = toolkit::rgb(&c.fg);
+    let mut values: Vec<(&'static str, LookValue)> = vec![
+        ("plugin.hyprbars.bar_part_of_window", Bool(true)),
+        ("plugin.hyprbars.bar_precedence_over_border", Bool(true)),
+    ];
+    // Button faces and icons, close first.
+    let (faces, icons, size): ([Rgb; 3], [Rgb; 3], i64);
+    let mut face_alpha = 1.0;
+    match look.style.as_str() {
+        "neubrutalism" => {
+            let ink = toolkit::shade(bg, toolkit::num("brutal", "ink_shade", dark));
+            let bar = toolkit::pop(
+                toolkit::rgb(&c.accent),
+                toolkit::num("brutal", "pop_fill_luminance", dark),
+            );
+            values.extend([
+                ("plugin.hyprbars.bar_height", Int(32)),
+                ("plugin.hyprbars.bar_color", Color(argb(bar, 1.0))),
+                ("plugin.hyprbars.col.text", Color(argb(ink, 1.0))),
+                ("plugin.hyprbars.bar_text_size", Int(12)),
+                ("plugin.hyprbars.bar_text_weight", Text("bold".into())),
+                ("plugin.hyprbars.bar_text_align", Text("left".into())),
+                ("plugin.hyprbars.bar_padding", Int(12)),
+                ("plugin.hyprbars.bar_button_padding", Int(6)),
+                ("plugin.hyprbars.bar_blur", Bool(false)),
+                ("plugin.hyprbars.icon_on_hover", Bool(false)),
+            ]);
+            faces = [ink; 3];
+            icons = [Rgb::new(255, 255, 255); 3];
+            size = 17;
+        }
+        "acrylic" => {
+            let tint = look.frost.clamp(0.3, 0.95) * toolkit::num("acrylic", "window_tint", dark);
+            values.extend([
+                ("plugin.hyprbars.bar_height", Int(30)),
+                ("plugin.hyprbars.bar_color", Color(argb(bg, tint))),
+                ("plugin.hyprbars.col.text", Color(argb(fg, 1.0))),
+                ("plugin.hyprbars.bar_text_size", Int(11)),
+                ("plugin.hyprbars.bar_text_weight", Text("normal".into())),
+                ("plugin.hyprbars.bar_text_align", Text("center".into())),
+                ("plugin.hyprbars.bar_padding", Int(12)),
+                ("plugin.hyprbars.bar_button_padding", Int(7)),
+                ("plugin.hyprbars.bar_blur", Bool(true)),
+                ("plugin.hyprbars.icon_on_hover", Bool(false)),
+            ]);
+            // Frosted: white over the blur, as the app's rim.
+            face_alpha = if dark { 0.2 } else { 0.55 };
+            faces = [Rgb::new(255, 255, 255); 3];
+            icons = [fg; 3];
+            size = 15;
+        }
+        _ => {
+            // The lit edge of a raised shape, laid over the background.
+            let lit = toolkit::shade(bg, toolkit::num("neu", "shadow_light_shade", dark));
+            let face = scheme::mix(lit, bg, toolkit::num("neu", "shadow_light_alpha", dark) * 0.25);
+            values.extend([
+                ("plugin.hyprbars.bar_height", Int(30)),
+                ("plugin.hyprbars.bar_color", Color(argb(bg, 1.0))),
+                ("plugin.hyprbars.col.text", Color(argb(toolkit::rgb(&c.fg_dim), 1.0))),
+                ("plugin.hyprbars.bar_text_size", Int(11)),
+                ("plugin.hyprbars.bar_text_weight", Text("normal".into())),
+                ("plugin.hyprbars.bar_text_align", Text("center".into())),
+                ("plugin.hyprbars.bar_padding", Int(12)),
+                ("plugin.hyprbars.bar_button_padding", Int(7)),
+                ("plugin.hyprbars.bar_blur", Bool(false)),
+                ("plugin.hyprbars.icon_on_hover", Bool(true)),
+            ]);
+            faces = [face; 3];
+            icons = [toolkit::rgb(&c.error), fg, fg];
+            size = 14;
+        }
+    }
+    if let Some(font) = look.font.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
+        values.push(("plugin.hyprbars.bar_text_font", Text(font.to_string())));
+    }
+    let buttons = starter()
+        .into_iter()
+        .zip(faces.iter().zip(icons.iter()))
+        .map(|(b, (face, icon))| Button {
+            bg: argb(*face, face_alpha),
+            fg: argb(*icon, 1.0),
+            size,
+            ..b
+        })
+        .collect();
+    (values, buttons)
+}
+
+/// The style file's text: the options, then the buttons unless the page
+/// sets its own, all behind the plugin check.
+pub fn style_file(look: &AppLook) -> String {
+    let (values, buttons) = styled(look);
+    let mut out = format!(
+        "-- Title bars in hyprcustard's look: the {} style, in the colors of {}.\n\
+         -- Rewritten when the style, the theme or the scheme changes, so change\n\
+         -- them in hyprcustard. Settings made on its Title bars page win over these.\n",
+        look.style,
+        look.name.replace('\n', " ")
+    );
+    out.push_str(&format!("{STYLED} = true\n"));
+    out.push_str(GUARD);
+    out.push('\n');
+    let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
+    for line in crate::look::plain_config_call(&refs).lines() {
+        out.push_str("    ");
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str(&format!("    if {STYLE_BUTTONS} ~= false then\n"));
+    for b in &buttons {
+        out.push_str("        ");
+        out.push_str(&b.lua());
+        out.push('\n');
+    }
+    out.push_str("    end\nend\n");
+    out
+}
+
+/// The look block's lines loading the style file; `own_buttons` when the
+/// page sets the buttons.
+pub fn style_line(file: &Path, own_buttons: bool) -> String {
+    let mut out =
+        String::from("-- Title bars in the app's style, from a file the app keeps up to date.\n");
+    if own_buttons {
+        out.push_str(&format!("{STYLE_BUTTONS} = false\n"));
+    }
+    out.push_str(&format!(
+        "pcall(dofile, {})  -- hyprcustard title bars\n",
+        lua_quote(&file.to_string_lossy())
+    ));
+    out
 }
 
 /// The usual three, for someone starting from nothing: close, maximize, and
@@ -474,6 +659,91 @@ mod tests {
         assert!(runs_hyprpm(
             "hl.on('hyprland.start', function() hl.exec_cmd('hyprpm reload -n') end)\n"
         ));
+    }
+
+    fn app_look(style: &str) -> AppLook {
+        let mut look = AppLook::plain(&crate::colors::named::builtins()[0].scheme());
+        look.style = style.into();
+        look
+    }
+
+    #[test]
+    fn each_style_gives_the_bar_its_own_look() {
+        let value = |values: &[(&str, LookValue)], key: &str| {
+            values.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()).expect(key)
+        };
+        let (neu, neu_buttons) = styled(&app_look("neumorphic"));
+        let (brutal, brutal_buttons) = styled(&app_look("neubrutalism"));
+        let (acrylic, _) = styled(&app_look("acrylic"));
+        let look = app_look("neumorphic");
+        // Neumorphic: the bar is the window's own color, icons on hover.
+        assert_eq!(
+            value(&neu, "plugin.hyprbars.bar_color"),
+            LookValue::Color(format!("#ff{}", look.colors.bg.trim_start_matches('#')))
+        );
+        assert_eq!(value(&neu, "plugin.hyprbars.icon_on_hover"), LookValue::Bool(true));
+        // Neubrutalism: black ink on the accent, bold, on the left.
+        assert_eq!(
+            value(&brutal, "plugin.hyprbars.col.text"),
+            LookValue::Color("#ff000000".into())
+        );
+        assert_eq!(
+            value(&brutal, "plugin.hyprbars.bar_text_align"),
+            LookValue::Text("left".into())
+        );
+        assert!(brutal_buttons.iter().all(|b| b.bg == "#ff000000" && b.size == 17));
+        // Acrylic: see-through and blurred.
+        assert_eq!(value(&acrylic, "plugin.hyprbars.bar_blur"), LookValue::Bool(true));
+        let LookValue::Color(bar) = value(&acrylic, "plugin.hyprbars.bar_color") else { panic!() };
+        assert!(!bar.starts_with("#ff"), "{bar}");
+        // Every style joins the bar to the window, and keeps the usual three.
+        for values in [&neu, &brutal, &acrylic] {
+            assert_eq!(value(values, "plugin.hyprbars.bar_part_of_window"), LookValue::Bool(true));
+        }
+        let names: Vec<_> = neu_buttons.iter().map(|b| action_named(&b.action)).collect();
+        assert_eq!(names, vec![Some("close"), Some("maximize"), Some("float")]);
+    }
+
+    #[test]
+    fn the_style_file_waits_for_the_plugin_and_can_leave_its_buttons_out() {
+        let text = style_file(&app_look("neubrutalism"));
+        let guard = text.find(GUARD).expect(&text);
+        assert!(text[..guard].contains("hyprcustard_titlebars = true"), "{text}");
+        assert!(text.contains("bar_text_weight = \"bold\""), "{text}");
+        let skip = text.find("if hyprcustard_titlebar_buttons ~= false then").expect(&text);
+        assert_eq!(text[skip..].matches("add_button").count(), 3);
+        assert!(text.ends_with("    end\nend\n"), "{text}");
+
+        let path = Path::new("/home/u/.config/hypr/hyprcustard-titlebars.lua");
+        let theirs = style_line(path, false);
+        assert!(
+            theirs.contains("pcall(dofile, \"/home/u/.config/hypr/hyprcustard-titlebars.lua\")")
+        );
+        assert!(!theirs.contains("= false"));
+        assert!(style_line(path, true).contains("hyprcustard_titlebar_buttons = false\npcall"));
+    }
+
+    #[test]
+    fn the_look_block_loads_the_style_before_its_own_settings() {
+        let mut look = crate::look::Look::default();
+        look.values.insert("plugin.hyprbars.bar_height".into(), LookValue::Int(40));
+        look.bars_style_file = Some("/c/hyprcustard-titlebars.lua".into());
+        look.bars_floating_only = true;
+        let lua = look.lua();
+        let style = lua.find("pcall(dofile, \"/c/hyprcustard-titlebars.lua\")").expect(&lua);
+        let own = lua.find("bar_height = 40").expect(&lua);
+        assert!(style < own, "what is set here wins: {lua}");
+        assert!(lua.contains(
+            "hl.window_rule({ match = { float = false }, [\"hyprbars:no_bar\"] = true })"
+        ));
+        assert_eq!(look.len(), 3);
+        let back: crate::look::Look =
+            serde_json::from_str(&serde_json::to_string(&look).unwrap()).unwrap();
+        assert_eq!(back, look);
+        // Neither is written when off.
+        let plain = crate::look::Look::default();
+        assert!(plain.is_empty());
+        assert!(!serde_json::to_string(&plain).unwrap().contains("bars_"));
     }
 
     #[test]

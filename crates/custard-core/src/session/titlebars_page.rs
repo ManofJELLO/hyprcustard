@@ -28,6 +28,15 @@ impl Session {
             "schemeColors": self.colors_applied.is_some() && self.scheme_reaches_hyprland(),
             // And its line comes after the look block, so it wins.
             "schemeWins": self.colors_applied.is_some() && self.scheme_comes_later(),
+            // Title bars in the app's style, and on floating windows only.
+            "follow": self.look.bars_style_file.is_some(),
+            "followSaved": self.saved_look.bars_style_file.is_some(),
+            "style": self.app_look().style,
+            "styleFile": paths::contract(
+                &self.settings.resolved_config_path().with_file_name(titlebars::STYLE_FILE),
+            ),
+            "floatingOnly": self.look.bars_floating_only,
+            "floatingOnlySaved": self.saved_look.bars_floating_only,
             "built": so.is_some(),
             "soPath": so.map(|p| paths::contract(&p)).unwrap_or_default(),
             "buttons": self.look.bar_buttons
@@ -60,7 +69,13 @@ impl Session {
         };
         match name {
             "bars.startButtons" => {
-                self.look.bar_buttons = Some(titlebars::starter());
+                // The style's own three, when the bars are in the app's style.
+                let from_style = payload.get("fromStyle").and_then(Value::as_bool) == Some(true);
+                self.look.bar_buttons = Some(if from_style {
+                    titlebars::styled(&self.app_look()).1
+                } else {
+                    titlebars::starter()
+                });
                 Ok(None)
             }
             "bars.takeTheirs" => {
@@ -85,6 +100,19 @@ impl Session {
             }
             "bars.loadAtLogin" => {
                 self.look.hyprpm_reload =
+                    payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                Ok(None)
+            }
+            "bars.follow" => {
+                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                self.look.bars_style_file = on.then(|| {
+                    let path = self.settings.resolved_config_path();
+                    path.with_file_name(titlebars::STYLE_FILE).to_string_lossy().into_owned()
+                });
+                Ok(None)
+            }
+            "bars.floatingOnly" => {
+                self.look.bars_floating_only =
                     payload.get("on").and_then(Value::as_bool).unwrap_or(true);
                 Ok(None)
             }
@@ -130,7 +158,9 @@ impl Session {
     }
 
     /// The hyprbars Lua the preview runs: every option with a value to show
-    /// and the buttons, as the desktop would have them after a save.
+    /// and the buttons, as the desktop would have them after a save. It
+    /// leaves out "floating windows only": the preview's windows are tiled,
+    /// and are there to show the bar.
     ///
     /// An option's value is the one set here, else the running plugin's,
     /// else the color scheme's, when the colors file is loaded by the
@@ -138,7 +168,19 @@ impl Session {
     /// those is left to the plugin's default. The buttons are the app's, or the
     /// user's own while the app sets none.
     pub(crate) fn titlebars_preview_lua(&self) -> String {
+        // In the app's style, the style's values come under the ones set
+        // here and over everything else, and the colors file leaves the
+        // bar's colors to it.
+        let styled =
+            self.look.bars_style_file.as_ref().map(|_| titlebars::styled(&self.app_look()));
+        let from_style = |key: &str| {
+            styled
+                .as_ref()
+                .and_then(|(v, _)| v.iter().find(|(k, _)| *k == key))
+                .map(|(_, v)| v.clone())
+        };
         let scheme: Vec<(&str, LookValue)> = match &self.colors_applied {
+            _ if styled.is_some() => Vec::new(),
             Some(s) if self.scheme_reaches_hyprland() => {
                 crate::colors::targets::title_bar_colors(s).into_iter().collect()
             }
@@ -154,6 +196,7 @@ impl Session {
                 .then(|| from_scheme(o.key))
                 .flatten()
                 .or_else(|| self.look.values.get(o.key).cloned())
+                .or_else(|| from_style(o.key))
                 .or_else(|| {
                     self.live.bars_loaded.then(|| self.live.look.get(o.key).cloned()).flatten()
                 })
@@ -169,9 +212,10 @@ impl Session {
                 values.push((o.key, v));
             }
         }
-        let buttons: Vec<Button> = match &self.look.bar_buttons {
-            Some(b) => b.clone(),
-            None => self.config_buttons.iter().filter_map(|h| h.button.clone()).collect(),
+        let buttons: Vec<Button> = match (&self.look.bar_buttons, styled) {
+            (Some(b), _) => b.clone(),
+            (None, Some((_, b))) => b,
+            (None, None) => self.config_buttons.iter().filter_map(|h| h.button.clone()).collect(),
         };
         let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
         titlebars::preview_lua(&refs, &buttons)

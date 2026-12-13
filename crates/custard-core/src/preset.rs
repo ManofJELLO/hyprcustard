@@ -581,6 +581,8 @@ pub fn to_look(preset: &Preset, current: &Look, motion_live: &LiveMotion) -> (Lo
     // not: the buttons stay as they are.
     out.bar_buttons = current.bar_buttons.clone();
     out.hyprpm_reload = current.hyprpm_reload;
+    out.bars_style_file = current.bars_style_file.clone();
+    out.bars_floating_only = current.bars_floating_only;
 
     (out, problems)
 }
@@ -813,10 +815,14 @@ mod tests {
         let mut current = Look::default();
         current.values.insert("plugin.hyprbars.bar_height".into(), LookValue::Int(24));
         current.bar_buttons = Some(crate::titlebars::starter());
+        current.bars_style_file = Some("/c/hyprcustard-titlebars.lua".into());
+        current.bars_floating_only = true;
         let p = builtin().into_iter().next().expect("a built-in theme");
         let (applied, _) = to_look(&p, &current, &LiveMotion::default());
         assert_eq!(applied.values.get("plugin.hyprbars.bar_height"), Some(&LookValue::Int(24)));
         assert_eq!(applied.bar_buttons, current.bar_buttons);
+        assert_eq!(applied.bars_style_file, current.bars_style_file);
+        assert!(applied.bars_floating_only);
     }
 
     use super::*;
