@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.25.2
 
 - **Title bar marks are drawn solid and sharp.** 0.25.1 blew small
   outlined marks up to twice their size, so they came out blocky and
