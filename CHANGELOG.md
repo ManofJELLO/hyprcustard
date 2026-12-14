@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.26.0
 
 - **Title bar marks as high as the bar's.** The marks are now the height
   of the bar's "#!" notification hash, and follow the bar's font size.
