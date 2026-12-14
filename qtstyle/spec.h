@@ -14,6 +14,7 @@ struct Pair {
     constexpr qreal operator()(bool dark) const { return dark ? onDark : onLight; }
 };
 
+constexpr Pair acrylicCardCoat{0.4, 0.2};
 constexpr int acrylicChosenRaised = 1;
 constexpr Pair acrylicDropAlpha{0.55, 0.22};
 constexpr qreal acrylicDropBlur = 1.0;
@@ -23,7 +24,6 @@ constexpr Pair acrylicInnerAlpha{0.6, 0.2};
 constexpr Pair acrylicRimAlpha{0.11, 0.6};
 constexpr qreal acrylicWellExtra = 0.05;
 constexpr Pair acrylicWellShade{-0.45, -0.12};
-constexpr Pair acrylicWindowTint{0.72, 0.9};
 constexpr Pair brutalFaceShade{0.2, 0.75};
 constexpr qreal brutalInkShade = -1.0;
 constexpr int brutalInkWidth = 3;

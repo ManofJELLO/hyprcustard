@@ -38,6 +38,7 @@ Singleton {
 
     // BEGIN style-spec: written from style/spec.toml by `make style-spec`. Do not edit
     // here: change the spec, which the window, the bar and Qt share.
+    readonly property real specAcrylicCardCoat: dark ? 0.4 : 0.2
     readonly property int specAcrylicChosenRaised: 1
     readonly property real specAcrylicDropAlpha: dark ? 0.55 : 0.22
     readonly property real specAcrylicDropBlur: 1.6
@@ -47,7 +48,6 @@ Singleton {
     readonly property real specAcrylicRimAlpha: dark ? 0.11 : 0.6
     readonly property real specAcrylicWellExtra: 0.05
     readonly property real specAcrylicWellShade: dark ? -0.45 : -0.12
-    readonly property real specAcrylicWindowTint: dark ? 0.72 : 0.9
     readonly property real specBrutalFaceShade: dark ? 0.2 : 0.75
     readonly property real specBrutalInkShade: -1.0
     readonly property int specBrutalInkWidth: 3

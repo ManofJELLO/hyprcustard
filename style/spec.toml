@@ -55,7 +55,10 @@ float_offset = 1.0
 
 # Acrylic: frosted sheets over the blurred desktop, lit from straight above.
 [acrylic]
-# A sheet's face: a little lighter than the background, frost opaque in all.
+# A sheet's face: a little lighter than the background. The opacity the user
+# sets (one for every member of the opacity sync) is a window's own tint, and
+# the bar's sheets, which have no window under them; a sheet in a window is
+# coated over that tint (card_coat), so it stands apart.
 face_shade = [0.07, 0.5]
 # A pressed-in shape: darker, and this much more opaque than a sheet.
 well_shade = [-0.45, -0.12]
@@ -69,10 +72,11 @@ inner_alpha = [0.6, 0.2]
 # How far down the shadow falls, and how soft it is, as shares of depth.
 drop_offset = 0.8
 drop_blur = 1.6
-# A window's own tint, as a share of a sheet's frost: short of a sheet's, so
-# the sheets stand apart, but enough for small text. Dark text on a light
-# tint needs more. (The window and Qt only; the bar has no window under it.)
-window_tint = [0.72, 0.9]
+# A sheet in a window: the alpha of its coat over the window's tint, so the
+# sheet lets through this share less light than the window does. At the
+# default 70% it keeps the sheets' old 70% on a window's 50% (dark) or 63%
+# (light). (The window and Qt only; the bar has no window under it.)
+card_coat = [0.4, 0.2]
 # The chosen one among several (the page on show, the focused workspace, the
 # launcher's pick, the power menu's) is a sheet lifted above the others, as
 # they all float; neumorphic presses it in instead. 1: raised, 0: pressed in.

@@ -64,6 +64,8 @@ QColor mix(const QColor& a, const QColor& b, qreal amount);
 QColor shade(const QColor& c, qreal amount);
 // `c` with alpha `alpha`.
 QColor wash(const QColor& c, qreal alpha);
+// Frosted acrylic: a card's opacity in all, coated over a window's `tint`.
+qreal cardFrost(qreal tint, bool dark);
 
 // One shape.
 struct Neu {

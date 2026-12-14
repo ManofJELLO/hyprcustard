@@ -3,6 +3,18 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Frosted acrylic's opacity is the one you set.** The acrylic slider
+  used to set the cards' opacity, and windows were drawn at only 72% of
+  it (90% in light schemes): at 60%, the app's window, Qt windows,
+  hyprtoolkit apps and title bars were 43% while the bar and terminals
+  were 60%. The slider now sets the window itself, so every see-through
+  background matches at the shared opacity; cards are coated over the
+  window as before, a little more opaque than it. At the same number,
+  windows and cards are now more opaque than they were: lower the
+  slider by 10 to 15 points for the old look.
+
 ## 0.26.0
 
 - **Title bar marks as high as the bar's.** The marks are now the height

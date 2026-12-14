@@ -370,8 +370,11 @@ QRect popupCard(const QWidget* w, const QRect& r)
 }
 
 // In the Frosted acrylic look, a see-through popup's opacity in all, the
-// same as a card's; 0 in the neumorphic look. Below, with the look.
-qreal popupFrost();
+// same as a card's on a `dark` or light window; 0 in the neumorphic look.
+// Below, with the look.
+qreal popupFrost(bool dark);
+// In that look, a see-through window's tint, as custard.conf sets it.
+qreal windowTint();
 
 // A popup's card, filled with `fill`, and its edge. In the Frosted acrylic
 // look it is a frosted card, as a window's are: as see-through as they
@@ -383,7 +386,7 @@ void popupPanel(QPainter* p, const QWidget* w, const QRect& r, const QColor& fil
         p->fillRect(r, fill);
         return;
     }
-    const qreal frost = popupFrost();
+    const qreal frost = popupFrost(luma(fill) < 0.5);
     Neu n;
     n.depth = kPopupDepth;
     n.radius = kRadius;
@@ -430,10 +433,10 @@ QColor popupFace(const Colors& c)
 {
     if (c.brutal)
         return c.face;
-    const qreal frost = popupFrost();
+    const qreal frost = popupFrost(c.dark);
     if (frost <= 0)
         return c.dark ? shade(c.bg, spec::neuPopupShade) : c.bg;
-    const qreal tint = frost * spec::acrylicWindowTint(c.dark);
+    const qreal tint = windowTint();
     const qreal coat = (frost - tint) / (1 - tint);
     const QColor face = shade(c.bg, spec::acrylicFaceShade(c.dark));
     // The window's share of what shows, the card's being the rest.
@@ -469,7 +472,9 @@ const QStringList kKeepSolid = { QStringLiteral("vlc"), QStringLiteral("smplayer
 
 struct Acrylic {
     bool on = false;
-    qreal frost = 0.7; // a card's opacity in all, as the app's slider sets it
+    // A window's tint, as the app's slider sets it; a card is coated over
+    // it (cardFrost).
+    qreal tint = 0.7;
 };
 
 const Acrylic& acrylic()
@@ -484,7 +489,7 @@ const Acrylic& acrylic()
         bool ok = false;
         const int percent = s.value(QStringLiteral("Acrylic/opacity")).toInt(&ok);
         if (ok)
-            a.frost = std::clamp(percent, 30, 95) / 100.0;
+            a.tint = std::clamp(percent, 30, 95) / 100.0;
         // "a, b" reads as a list.
         const QStringList skip = kKeepSolid + s.value(QStringLiteral("Acrylic/skip")).toStringList();
         const QString app = QCoreApplication::applicationName().toLower();
@@ -514,9 +519,14 @@ bool brutalLook()
 
 namespace {
 
-qreal popupFrost()
+qreal popupFrost(bool dark)
 {
-    return acrylic().on ? acrylic().frost : 0;
+    return acrylic().on ? cardFrost(acrylic().tint, dark) : 0;
+}
+
+qreal windowTint()
+{
+    return acrylic().tint;
 }
 
 // A window of the kind that turns see-through: a main window, a dialog or
@@ -590,8 +600,7 @@ QPalette frostedPalette(QPalette pal, const QPalette& from)
     for (const auto g : { QPalette::Active, QPalette::Inactive, QPalette::Disabled }) {
         QColor c = from.color(g, QPalette::Window);
         c.setAlpha(255);
-        const qreal tint = acrylic().frost * spec::acrylicWindowTint(luma(c) < 0.5);
-        c.setAlphaF(float(tint));
+        c.setAlphaF(float(acrylic().tint));
         pal.setColor(g, QPalette::Window, c);
     }
     return pal;

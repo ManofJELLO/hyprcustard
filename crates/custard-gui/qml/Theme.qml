@@ -166,6 +166,7 @@ QtObject {
 
     // BEGIN style-spec: written from style/spec.toml by `make style-spec`. Do not edit
     // here: change the spec, which the window, the bar and Qt share.
+    readonly property real specAcrylicCardCoat: dark ? 0.4 : 0.2
     readonly property int specAcrylicChosenRaised: 1
     readonly property real specAcrylicDropAlpha: dark ? 0.55 : 0.22
     readonly property real specAcrylicDropBlur: 1.6
@@ -175,7 +176,6 @@ QtObject {
     readonly property real specAcrylicRimAlpha: dark ? 0.11 : 0.6
     readonly property real specAcrylicWellExtra: 0.05
     readonly property real specAcrylicWellShade: dark ? -0.45 : -0.12
-    readonly property real specAcrylicWindowTint: dark ? 0.72 : 0.9
     readonly property real specBrutalFaceShade: dark ? 0.2 : 0.75
     readonly property real specBrutalInkShade: -1.0
     readonly property int specBrutalInkWidth: 3
@@ -238,17 +238,16 @@ QtObject {
     // a sheet lifted above the others, and pressed in otherwise
     // (style/spec.toml; the bar and the Qt style follow the same rule).
     readonly property bool raiseChosen: acrylic && specAcrylicChosenRaised === 1
-    // How opaque a card is, window tint included, from Settings (0.3 to
-    // 0.95).
-    readonly property real frost: {
+    // How opaque the window's own tint is, from Settings (0.3 to 0.95):
+    // the opacity the bar, the title bars and the terminals have too, so
+    // one value looks the same everywhere.
+    readonly property real _tint: {
         var o = (_state.settings || {}).acrylic_opacity
         return typeof o === "number" ? Math.max(0.3, Math.min(0.95, o)) : 0.7
     }
-    // The window's tint: short of a card's, so the cards stand apart from
-    // it, but enough for the sidebar's text to read. Dark text on a light
-    // tint needs more of it: a mid-toned desktop shows through a light
-    // tint as gray, the color of the small text.
-    readonly property real _tint: frost * specAcrylicWindowTint
+    // How opaque a card is in all: its coat over the window's tint, so the
+    // cards stand apart from it.
+    readonly property real frost: _tint + (1 - _tint) * specAcrylicCardCoat
     // The alpha that takes a coat over the window's tint to `a` in all.
     function _coat(a) {
         return Math.max(0, (a - _tint) / (1 - _tint))
@@ -302,7 +301,7 @@ QtObject {
     readonly property color popupFill: dark ? _shade(bg, specNeuPopupShade) : bg
     // The floor of a pressed-in shape.
     readonly property color well: acrylic ? wash(_shade(bg, specAcrylicWellShade),
-                                                 _coat(Math.min(0.95, frost + specAcrylicWellExtra)))
+                                                 _coat(Math.min(0.98, frost + specAcrylicWellExtra)))
                                           : _shade(bg, specNeuWellShade)
     // How far a raised shape stands out, and how deep a pressed one goes.
     // In neubrutalism, the hard shadow's offset: cards and buttons, small

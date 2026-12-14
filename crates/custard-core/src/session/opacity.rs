@@ -21,8 +21,8 @@ pub(super) const MEMBERS: &[(&str, &str)] = &[
     ("bar", "The bar"),
     ("popups", "Popups and panels: rofi, waybar, dunst"),
     ("terminals", "Terminal backgrounds: kitty, Ghostty"),
-    ("app", "hyprcustard's frosted cards"),
-    ("qt", "Qt apps' frosted cards (Custard)"),
+    ("app", "hyprcustard's frosted window"),
+    ("qt", "Qt apps' frosted windows (Custard)"),
     ("qt_menus", "Qt menus and tooltips (Custard)"),
     ("fsc", "FSC's popup"),
 ];
@@ -152,7 +152,7 @@ impl Session {
             app_moved |= *id == "app";
         }
         if app_moved {
-            // The app's frosted cards are what title bars and hyprtoolkit
+            // The app's frosted window is what title bars and hyprtoolkit
             // apps are frosted to.
             self.restyle_hyprtoolkit();
             self.restyle_titlebars(false);

@@ -41,6 +41,11 @@ QColor wash(const QColor& c, qreal alpha)
     return out;
 }
 
+qreal cardFrost(qreal tint, bool dark)
+{
+    return tint + (1 - tint) * spec::acrylicCardCoat(dark);
+}
+
 Colors Colors::from(const QPalette& pal)
 {
     Colors c;
@@ -69,15 +74,14 @@ Colors Colors::from(const QPalette& pal)
     c.face = c.bg;
 
     // Frosted acrylic, as the app's Theme.qml has it (style/spec.toml). The
-    // window's tint is the card opacity times the spec's window_tint; the
-    // card opacity is read back from it.
+    // window's tint is the opacity the user set; a card is coated over it.
     const qreal tint = pal.color(QPalette::Window).alphaF();
     if (tint < 1) {
         c.frosted = true;
-        c.frost = std::clamp(tint / spec::acrylicWindowTint(c.dark), 0.3, 0.95);
+        c.frost = cardFrost(tint, c.dark);
         // The alpha that takes a coat over the window's tint to `a` in all.
         const auto coat = [tint](qreal a) { return std::max<qreal>(0, (a - tint) / (1 - tint)); };
-        const qreal sunk = coat(std::min(0.95, c.frost + spec::acrylicWellExtra));
+        const qreal sunk = coat(std::min(0.98, c.frost + spec::acrylicWellExtra));
         c.face = wash(shade(c.bg, spec::acrylicFaceShade(c.dark)), coat(c.frost));
         c.well = wash(shade(c.bg, spec::acrylicWellShade(c.dark)), sunk);
         QColor base = c.base;

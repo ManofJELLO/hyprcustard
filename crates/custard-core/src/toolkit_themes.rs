@@ -448,10 +448,10 @@ pub fn set_custard_popup_opacity(config_home: &Path, percent: u8, keep: usize) -
 /// Neumorphic, Frosted acrylic and Neubrutalism styles.
 pub const CUSTARD_LOOKS: [&str; 3] = ["neumorphic", "acrylic", "neubrutalism"];
 
-/// A frosted card's opacity, in percent: the default and the range, as the
+/// A frosted window's tint, in percent: the default and the range, as the
 /// app's own slider has them.
 pub const CUSTARD_ACRYLIC_OPACITY: u8 = 70;
-/// The least and most a frosted card's opacity can be, in percent.
+/// The least and most a frosted window's tint can be, in percent.
 pub const CUSTARD_ACRYLIC_OPACITIES: (u8, u8) = (30, 95);
 
 /// Custard's look, from custard.conf: `[Style] look`, and for acrylic
@@ -460,7 +460,7 @@ pub const CUSTARD_ACRYLIC_OPACITIES: (u8, u8) = (30, 95);
 pub struct CustardLook {
     /// One of [`CUSTARD_LOOKS`].
     pub look: String,
-    /// A frosted card's opacity, in percent.
+    /// A frosted window's tint, in percent; its cards are coated over it.
     pub opacity: u8,
     /// Apps left solid in acrylic, by app or program name, lowercase.
     pub skip: Vec<String>,

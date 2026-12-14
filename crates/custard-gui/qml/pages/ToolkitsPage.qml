@@ -296,7 +296,7 @@ Item {
                 LabeledSlider {
                     width: parent.width
                     visible: page.custardLook.look === "acrylic"
-                    label: "Card opacity (%): lower shows more of the desktop"
+                    label: "Window opacity (%): lower shows more of the desktop"
                     from: 30
                     to: 95
                     stepSize: 1

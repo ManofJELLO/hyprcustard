@@ -371,7 +371,9 @@ pub fn styled(
             [text(&look.red), ink, text(&look.teal)]
         }
         "acrylic" => {
-            let tint = look.frost.clamp(0.3, 0.95) * toolkit::num("acrylic", "window_tint", dark);
+            // The window's own tint, the opacity the user set: the same as
+            // the bar's, the terminals' and the app's window.
+            let tint = look.frost.clamp(0.3, 0.95);
             values.extend([
                 ("plugin.custardbars.bar_height", Int(30)),
                 ("plugin.custardbars.bar_color", Color(argb(bg, tint))),

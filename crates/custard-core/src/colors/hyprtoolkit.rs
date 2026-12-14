@@ -70,7 +70,8 @@ pub struct Look {
     pub opacity: f64,
     /// `neumorphic`, `neubrutalism` or `acrylic`.
     pub style: String,
-    /// In acrylic, how opaque a frosted card is, window tint included.
+    /// In acrylic, how opaque a window's own tint is: the opacity the user
+    /// set. A card is coated over it (spec `acrylic.card_coat`).
     pub frost: f64,
     /// The interface font, when one is set.
     pub font: Option<String>,
@@ -292,13 +293,12 @@ pub fn render(look: &Look) -> String {
             }
         }
         "acrylic" => {
-            let frost = look.frost.clamp(0.3, 0.95);
-            let tint = frost * num("acrylic", "window_tint", dark);
-            // The alpha that takes a coat over the window's tint to `a` in
-            // all, as `Theme.qml`'s `_coat`.
-            let coat = |a: f64| ((a - tint) / (1.0 - tint)).max(0.0);
+            // The window's tint is the opacity the user set, as the app's
+            // own window has it; a card is coated over it (`card_coat`).
+            let tint = look.frost.clamp(0.3, 0.95);
             window_alpha = tint;
-            base = (shade(bg, num("acrylic", "face_shade", dark)), coat(frost));
+            base =
+                (shade(bg, num("acrylic", "face_shade", dark)), num("acrylic", "card_coat", dark));
             border = (Rgb::new(255, 255, 255), num("acrylic", "rim_alpha", dark));
             rounding = RADIUS;
         }
@@ -387,8 +387,7 @@ mod tests {
         look.frost = 0.7;
         let acrylic = render(&look);
         let alpha = |k: &str| u8::from_str_radix(&value(&acrylic, k)[11..13], 16).unwrap();
-        let tint = (0.7 * num("acrylic", "window_tint", true) * 255.0).round() as u8;
-        assert_eq!(alpha("background"), tint, "see-through as the app's window");
+        assert_eq!(alpha("background"), (0.7_f64 * 255.0).round() as u8, "as the app's window");
         assert!(alpha("base") < 255 && alpha("alternate_base") < 255);
     }
 

@@ -308,7 +308,7 @@ Item {
                 LabeledSlider {
                     visible: App.settings.style === "acrylic"
                     width: parent.width
-                    label: "Card opacity (percent): lower shows more of the desktop"
+                    label: "Window opacity (percent): lower shows more of the desktop"
                     from: 30
                     to: 95
                     stepSize: 1
