@@ -3,6 +3,13 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Title bar marks as high as the bar's.** The marks are now the height
+  of the bar's "#!" notification hash, and follow the bar's font size.
+  Hyprland's drop has its hole back: a thick ring round a drop-shaped
+  hole, split at the point.
+
 ## 0.25.2
 
 - **Title bar marks are drawn solid and sharp.** 0.25.1 blew small

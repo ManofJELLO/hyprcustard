@@ -1345,8 +1345,10 @@ impl Session {
             }
         };
         // hyprtoolkit wears the app's look, which these may have changed.
-        let restyles = matches!(name, "settings.update" | "config.update" | "colors.apply")
-            || ["theme.", "icons.", "toolkits."].iter().any(|p| name.starts_with(p));
+        // The bar's font sets the marks' height.
+        let restyles =
+            matches!(name, "settings.update" | "config.update" | "colors.apply" | "bar.set")
+                || ["theme.", "icons.", "toolkits."].iter().any(|p| name.starts_with(p));
         if result.is_ok() && restyles {
             self.restyle_hyprtoolkit();
             // And title bars in the app's style. Applying a scheme has

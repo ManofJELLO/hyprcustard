@@ -11,7 +11,8 @@
 //!   draws it lit: four bars, the same proportions, the same rounding;
 //! - maximize: a diamond parted across the middle, growing up and down;
 //!   whole while the window is maximized;
-//! - float: Hyprland's drop, split at the top.
+//! - float: Hyprland's drop, a thick ring round a drop-shaped hole, split
+//!   at its point.
 //!
 //! Each is as high as the others, and the hash and diamond as wide as high.
 
@@ -77,17 +78,29 @@ pub fn draw(name: &str, height: u32) -> Option<Mark> {
 }
 
 /// Write every mark into `dir` at `height` pixels, leaving alone the files
-/// that already hold them.
-pub fn write_all(dir: &Path, height: u32) -> Result<()> {
+/// that already hold them. A stamp of what they hold, which changes when
+/// any of them is drawn differently.
+pub fn write_all(dir: &Path, height: u32) -> Result<u64> {
+    // FNV-1a over every file, in order.
+    let mut stamp: u64 = 0xcbf2_9ce4_8422_2325;
     for name in NAMES {
         let Some(mark) = draw(name, height) else { continue };
         let bytes = mark.png()?;
+        for b in &bytes {
+            stamp = (stamp ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
         let path = dir.join(name);
         if std::fs::read(&path).ok().as_deref() != Some(bytes.as_slice()) {
             crate::paths::write_atomic_bytes(&path, &bytes)?;
         }
     }
-    Ok(())
+    Ok(stamp)
+}
+
+/// How high the bar draws its notification mark's hash with its font at
+/// `font_size`: AlertMark is 1.3 times the font, the hash two pixels less.
+pub fn bar_hash_height(font_size: u32) -> u32 {
+    ((f64::from(font_size) * 1.3).round() as u32).saturating_sub(2).max(8)
 }
 
 /// Each pixel's coverage by the shape `inside` holds, from a grid of
@@ -137,27 +150,38 @@ fn diamond(side: f64, parted: bool) -> impl Fn(f64, f64) -> bool {
 }
 
 /// Hyprland's drop, `height` pixels high: a round bottom drawn up to a
-/// point, split from the point a little way down. Its width, and the
-/// shape.
+/// point, with a hole of the same shape in it, and split from the point
+/// down into the hole. Its width, and the shape.
 fn drop(height: f64) -> (u32, impl Fn(f64, f64) -> bool) {
-    let r = (height * 0.37).round();
+    let r = (height * 0.4).round();
     let width = (2.0 * r) as u32;
     let cx = r;
     let cy = height - r;
-    // From the point at (cx, 0), the lines that touch the bowl.
-    let d = cy;
-    let run = (d * d - r * r).max(0.0).sqrt();
-    let slope = r / run;
-    let meet = run * run / d;
-    let slit = (height * 0.07).round().max(1.0);
-    let slit_end = (height * 0.38).round();
+    let outer = drop_shape(cx, cy, r, 0.0);
+    // The hole: the drop again, smaller, its bowl about the same middle.
+    let k = 0.5;
+    let inner = drop_shape(cx, cy - r * 0.1, r * k, cy - r * 0.1 - (cy - r * 0.1) * k);
+    let slit = (height * 0.1).round().max(1.0);
     let inside = move |x: f64, y: f64| {
-        let bowl = (x - cx).powi(2) + (y - cy).powi(2) <= r * r;
-        let cone = y >= 0.0 && y <= meet && (x - cx).abs() <= y * slope;
-        let split = (x - cx).abs() < slit / 2.0 && y < slit_end;
-        (bowl || cone) && !split
+        let split = (x - cx).abs() < slit / 2.0 && y < cy;
+        outer(x, y) && !inner(x, y) && !split
     };
     (width, inside)
+}
+
+/// A drop whose bowl is the circle at (cx, cy) of radius `r`, drawn up to a
+/// point at (cx, top).
+fn drop_shape(cx: f64, cy: f64, r: f64, top: f64) -> impl Fn(f64, f64) -> bool {
+    // From the point, the lines that touch the bowl.
+    let d = cy - top;
+    let run = (d * d - r * r).max(0.0).sqrt();
+    let slope = r / run.max(1e-9);
+    let meet = top + run * run / d.max(1e-9);
+    move |x, y| {
+        let bowl = (x - cx).powi(2) + (y - cy).powi(2) <= r * r;
+        let cone = y >= top && y <= meet && (x - cx).abs() <= (y - top) * slope;
+        bowl || cone
+    }
 }
 
 #[cfg(test)]
@@ -184,7 +208,7 @@ mod tests {
             let m = draw(name, 26).unwrap();
             assert_eq!(m.height, 26, "{name}");
             let full = m.alpha.iter().filter(|a| **a == 255).count();
-            assert!(full * 4 > m.alpha.len(), "{name} is solid, not an outline: {full}");
+            assert!(full * 5 > m.alpha.len(), "{name} is solid, not an outline: {full}");
             assert!((m.width as f64) > 26.0 * 0.7, "{name} is about as wide as high");
         }
     }
@@ -200,12 +224,20 @@ mod tests {
     }
 
     #[test]
-    fn the_drop_is_split_at_its_point_and_full_below() {
+    fn the_drop_has_a_hole_and_is_split_at_its_point() {
         let m = draw("float.png", 26).unwrap();
         let c = m.width / 2;
         assert_eq!(m.at(c, 3), 0, "split at the top");
-        assert_eq!(m.at(c, 20), 255, "full in the bowl");
+        assert_eq!(m.at(c, 15), 0, "a hole in the middle");
+        assert_eq!(m.at(c, 24), 255, "the ring under it");
         assert_eq!(m.at(0, 0), 0);
+    }
+
+    #[test]
+    fn the_marks_are_as_high_as_the_bars_hash() {
+        // Font 12: AlertMark at 16, its hash at 14.
+        assert_eq!(bar_hash_height(12), 14);
+        assert_eq!(bar_hash_height(11), 12);
     }
 
     #[test]

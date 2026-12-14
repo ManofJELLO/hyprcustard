@@ -233,16 +233,15 @@ pub const STYLE_BUTTONS: &str = "hyprcustard_titlebar_buttons";
 /// The style's buttons: the whole of each takes the click.
 const BUTTON_PIXELS: i64 = 26;
 
-/// Their marks' height, as the button's icon size. [`crate::marks`] draws
-/// them at exactly this times the monitor's scale, so the plugin shows them
-/// as drawn.
-const MARK_PIXELS: i64 = 20;
-
 /// The marks, installed for the user where the plugin can read them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Marks {
     /// The folder they are in.
     pub dir: PathBuf,
+    /// Their height, as the buttons' icon size: the bar's hash's.
+    pub size: i64,
+    /// What they hold, changing when they are drawn differently.
+    pub stamp: u64,
 }
 
 impl Marks {
@@ -256,17 +255,20 @@ impl Marks {
     /// nothing written.
     pub fn install() -> Option<Marks> {
         if cfg!(test) {
-            return Some(Marks { dir: PathBuf::from("/marks") });
+            return Some(Marks { dir: PathBuf::from("/marks"), size: 14, stamp: 0 });
         }
         let dir = Self::dir();
-        crate::marks::write_all(&dir, Self::pixels(Self::scale())).ok()?;
-        Some(Marks { dir })
+        let (settings, _) = crate::settings::Settings::load();
+        let size = i64::from(crate::marks::bar_hash_height(settings.bar.font_size));
+        let stamp = crate::marks::write_all(&dir, Self::pixels(size, Self::scale())).ok()?;
+        Some(Marks { dir, size, stamp })
     }
 
-    /// How many pixels high to draw the marks on a monitor at `scale`: as
-    /// many as the plugin shows them on, so it draws them one to one.
-    pub fn pixels(scale: f64) -> u32 {
-        (MARK_PIXELS as f64 * scale).round() as u32
+    /// How many pixels high to draw marks `size` high on a monitor at
+    /// `scale`: as many as the plugin shows them on, so it draws them one to
+    /// one.
+    pub fn pixels(size: i64, scale: f64) -> u32 {
+        (size as f64 * scale).round() as u32
     }
 
     /// The largest scale among the monitors, so the marks are drawn sharp
@@ -428,7 +430,7 @@ pub fn styled(
             };
             if let Some(m) = marks {
                 out.image = m.image(image);
-                out.icon_size = MARK_PIXELS;
+                out.icon_size = m.size;
                 if !active.is_empty() {
                     out.image_active = m.image(active);
                     out.active_when = "maximized".into();
@@ -451,6 +453,11 @@ pub fn style_file(look: &AppLook, marks: Option<&Marks>) -> String {
         look.style,
         look.name.replace('\n', " ")
     );
+    if let Some(m) = marks {
+        // Hyprland reads the marks only as it reads the config, so a change
+        // to them changes this file, and that is what has it reread.
+        out.push_str(&format!("-- The marks as drawn: {:016x}\n", m.stamp));
+    }
     out.push_str(&format!("{STYLED} = true\n"));
     out.push_str(GUARD);
     out.push('\n');
@@ -958,7 +965,8 @@ mod tests {
     fn with_the_marks_the_buttons_wear_them() {
         let mut look = app_look("neubrutalism");
         look.font = Some("Their Font".into());
-        let marks = Marks { dir: "/home/u/.local/share/hyprcustard/marks".into() };
+        let marks =
+            Marks { dir: "/home/u/.local/share/hyprcustard/marks".into(), size: 14, stamp: 7 };
         let (values, buttons) = styled(&look, Some(&marks));
         let font = values.iter().find(|(k, _)| *k == "plugin.custardbars.bar_text_font");
         assert_eq!(font.unwrap().1, LookValue::Text("Their Font".into()));
@@ -968,7 +976,7 @@ mod tests {
             ["close.png", "maximize.png", "float.png"]
                 .map(|f| format!("/home/u/.local/share/hyprcustard/marks/{f}"))
         );
-        assert!(buttons.iter().all(|b| b.icon_size == MARK_PIXELS && b.size == BUTTON_PIXELS));
+        assert!(buttons.iter().all(|b| b.icon_size == 14 && b.size == BUTTON_PIXELS));
         assert_eq!(buttons[1].active_when, "maximized");
         assert!(buttons[1].image_active.ends_with("/maximize-whole.png"));
         // The stand-ins stay, for a picture that cannot be read.
@@ -979,14 +987,15 @@ mod tests {
         let text = style_file(&look, Some(&marks));
         assert_eq!(text.matches("image = \"/home/u/.local/share/hyprcustard/marks/").count(), 3);
         assert!(text.contains("active_when = \"maximized\""), "{text}");
+        assert!(text.contains("-- The marks as drawn: 0000000000000007\n"), "{text}");
     }
 
     #[test]
     fn the_marks_are_drawn_as_high_as_the_plugin_shows_them() {
         // The plugin shows them at the icon size times the scale, rounded.
-        assert_eq!(Marks::pixels(1.0), MARK_PIXELS as u32);
-        assert_eq!(Marks::pixels(2.0), 2 * MARK_PIXELS as u32);
-        assert_eq!(Marks::pixels(1.25), (MARK_PIXELS as f64 * 1.25).round() as u32);
+        assert_eq!(Marks::pixels(14, 1.0), 14);
+        assert_eq!(Marks::pixels(14, 2.0), 28);
+        assert_eq!(Marks::pixels(14, 1.25), 18);
         assert!(Marks::is_mark(&Marks::dir().join("close.png").to_string_lossy()));
         assert!(!Marks::is_mark("/elsewhere/close.png"));
         assert!(!Marks::is_mark(""));
