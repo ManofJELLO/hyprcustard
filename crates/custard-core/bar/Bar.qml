@@ -47,6 +47,13 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "quickshell"
+    // Blur behind the box alone, not its shadow.
+    BlurArea {
+        window: bar
+        on: Config.blur
+        item: box
+        radius: Config.brutal ? Theme.specBrutalRadius : Config.shaped ? 8 : 2
+    }
 
     Item {
         id: box

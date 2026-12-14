@@ -32,8 +32,9 @@ pub(super) struct LayerBlur {
 }
 
 /// The `ignore_alpha` a blur rule for the bar gets: below the sheets' own
-/// opacity, so only they blur and not the clear room around them, and above
-/// most of their shadows.
+/// opacity, so they blur and the clear room around them does not. Their
+/// shadows are kept out by the bar itself, which names its sheets as the
+/// region to blur (`BlurArea.qml`) once it knows a rule blurs it.
 fn blur_ignore(opacity: f64) -> f64 {
     ((opacity - 0.1).clamp(0.0, 0.79) * 100.0).round() / 100.0
 }
@@ -550,7 +551,24 @@ impl Session {
     pub(super) fn bar_drawn(&self) -> bar::BarSettings {
         let mut out = self.settings.bar.drawn(&self.settings.style);
         out.caret = self.settings.caret;
+        out.blur = self.layer_blur(BAR_LAYER).blurred;
+        out.notify_blur = self.layer_blur(NOTIFY_LAYER).blurred;
         out
+    }
+
+    /// After a command: when a rule now blurs the bar's layers, or no
+    /// longer does, tell the bar, which names its blur region only then.
+    pub(super) fn bar_blur_after(&mut self) {
+        let now = (self.layer_blur(BAR_LAYER).blurred, self.layer_blur(NOTIFY_LAYER).blurred);
+        if self.bar_blur_written == Some(now) {
+            return;
+        }
+        let home = paths::apps_config_home();
+        if bar::installed(&home)
+            && bar::write_settings(&home, &self.bar_drawn(), &self.bar_machine()).is_ok()
+        {
+            self.bar_blur_written = Some(now);
+        }
     }
 
     pub(super) fn bar_machine(&self) -> bar::Machine {

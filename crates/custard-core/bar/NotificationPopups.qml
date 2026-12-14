@@ -44,6 +44,20 @@ PanelWindow {
     }
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "notifications"
+    // Blur behind the cards alone, not their shadows.
+    BlurArea {
+        window: root
+        on: Config.notifyBlur
+        regions: {
+            const out = [];
+            for (let i = 0; i < cards.count; i++) {
+                const it = cards.itemAt(i);
+                if (it && it.visible)
+                    out.push(it.blurArea);
+            }
+            return out;
+        }
+    }
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     HoverHandler {
@@ -51,10 +65,15 @@ PanelWindow {
     }
 
     Repeater {
+        id: cards
         model: root.center.stack.length
         delegate: Item {
             id: place
             required property int index
+            readonly property Region blurArea: Region {
+                item: placeCard.cardItem
+                radius: placeCard.cardRadius
+            }
             readonly property var held: root.center.stack[index] ?? null
             readonly property var n: held ? held.n : null
 
@@ -70,6 +89,7 @@ PanelWindow {
             }
 
             Panel {
+                id: placeCard
                 anchors { fill: parent; bottomMargin: 4 }
 
                 // A critical one's edge.

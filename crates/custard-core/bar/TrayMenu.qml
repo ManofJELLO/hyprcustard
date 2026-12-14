@@ -61,6 +61,14 @@ PopupWindow {
     readonly property int slack: room - 1
 
     color: "transparent"
+    // Blur behind the card alone, not its shadow, where the bar's rule
+    // blurs its popups (blur_popups).
+    BlurArea {
+        window: root
+        on: Config.blur
+        item: card
+        radius: Config.brutal ? Theme.specBrutalRadius : Config.shaped ? 6 : 2
+    }
     implicitWidth: card.width + 2 * room
     implicitHeight: card.height + 2 * room
     visible: false

@@ -751,3 +751,126 @@ fn the_launchers_styled_caret_loads_in_every_style() {
         .collect();
     assert!(bad.is_empty(), "QML problems:\n{}", bad.join("\n"));
 }
+
+/// `#rrggbb`'s mean channel, 0 to 255.
+fn level(hex: &str) -> u32 {
+    (0..3).map(|i| u32::from_str_radix(&hex[1 + 2 * i..3 + 2 * i], 16).unwrap()).sum::<u32>() / 3
+}
+
+#[test]
+#[ignore = "starts a nested Hyprland and Quickshell"]
+fn a_blurred_bar_blurs_its_box_and_not_its_shadow() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("config");
+    let config = dir.path().join("nested.lua");
+    // A gray desktop, and a blur that darkens it: a blurred pixel shows as
+    // dark. The rule blurs every pixel of the bar's that is not clear, the
+    // shadow's too, as an ignore_alpha set low does.
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x500\", position = \"0x0\", scale = 1 })\n\
+         hl.config({\n\
+             misc = { background_color = \"rgba(808080ff)\", disable_hyprland_logo = true,\n\
+                      disable_splash_rendering = true },\n\
+             animations = { enabled = false },\n\
+             decoration = { blur = { enabled = true, brightness = 0.3, contrast = 1.0,\n\
+                                     vibrancy = 0.0, noise = 0.0, passes = 1, size = 2 } },\n\
+         })\n\
+         hl.layer_rule({ match = { namespace = \"quickshell\" }, blur = true, ignore_alpha = 0.0 })\n",
+    )
+    .unwrap();
+
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, ..Default::default() };
+    let mut settings = BarSettings {
+        style: "acrylic".into(),
+        opacity: 0.6,
+        edge_margin: 20,
+        ..Default::default()
+    };
+    bar::install(&home, &settings, &machine, &scheme).unwrap();
+
+    let bus = private_bus();
+    let nested = start_hyprland(&config);
+    let log_path = dir.path().join("qs.log");
+    let log = std::fs::File::create(&log_path).unwrap();
+    let mut qs = Command::new(&program)
+        .arg("-p")
+        .arg(bar::dir(&home))
+        .env("WAYLAND_DISPLAY", &nested.socket)
+        .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .env("QT_QPA_PLATFORM", "wayland")
+        .stdin(Stdio::null())
+        .stdout(log.try_clone().unwrap())
+        .stderr(log)
+        .spawn()
+        .expect("start Quickshell");
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_for(10, || bar_layers(&nested.sig).first().copied()).expect("the bar maps");
+        std::thread::sleep(Duration::from_millis(800));
+        let edge = settings.edge_margin as usize;
+        let height = settings.height as usize;
+        // Inside the box, clear of its text; and in its shadow, just under it.
+        let inside = |s: &str| level(&pixel(s, 800, edge + height / 2));
+        let under = |s: &str| level(&pixel(s, 800, edge + height + 3));
+
+        // Until the app says a rule blurs the bar, the rule alone decides:
+        // it blurs the shadow with the box, as a low ignore_alpha does.
+        let dark = |a: u32, b: u32| a + 15 < b;
+        let plain = || {
+            let mut box_ = 0;
+            let mut shadow = 0;
+            wait_for(5, || {
+                box_ = inside(&nested.socket);
+                shadow = under(&nested.socket);
+                // Plain gray is 0x80: the box darkens it a little, the
+                // blur's 0.3 brightness far more.
+                (box_ < 0x50).then_some(())
+            })
+            .map(|_| (box_, shadow))
+        };
+        let (box_rule, shadow_rule) = plain().unwrap_or_else(|| {
+            panic!("the rule does not blur the bar: {}", inside(&nested.socket))
+        });
+        shot(&nested.socket, "blur-rule-only");
+
+        // Then the bar names its box, and Hyprland blurs that alone.
+        settings.blur = true;
+        bar::write_settings(&home, &settings, &machine).unwrap();
+        let shadow = wait_for(5, || {
+            let s = under(&nested.socket);
+            dark(shadow_rule, s).then_some(s)
+        })
+        .unwrap_or_else(|| {
+            shot(&nested.socket, "blur-region");
+            panic!(
+                "the shadow is still blurred: {} under the box, as {shadow_rule}",
+                under(&nested.socket)
+            )
+        });
+        shot(&nested.socket, "blur-region");
+        let boxed = inside(&nested.socket);
+        println!("box {box_rule} -> {boxed}, shadow {shadow_rule} -> {shadow}");
+        assert!(boxed.abs_diff(box_rule) <= 3, "the box stays blurred: {box_rule} -> {boxed}");
+        assert!(shadow < 0x80, "the shadow still darkens the desktop: {shadow}");
+    }));
+
+    let _ = qs.kill();
+    let _ = qs.wait();
+    drop(nested);
+    let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+    if let Err(e) = result {
+        println!("--- quickshell log ---\n{text}");
+        std::panic::resume_unwind(e);
+    }
+    let bad: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains("ERROR") || (l.contains("WARN") && l.contains(".qml")))
+        .collect();
+    assert!(bad.is_empty(), "QML problems:\n{}", bad.join("\n"));
+}

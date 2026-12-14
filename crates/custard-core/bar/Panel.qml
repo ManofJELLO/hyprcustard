@@ -9,6 +9,10 @@ Item {
     // Room around the card for its shadow.
     readonly property int pad: Theme.panelRoom
     default property alias content: inner.data
+    // What Hyprland is asked to blur behind the window: the card, and not
+    // its shadow (Config.blur).
+    readonly property Item cardItem: card
+    readonly property int cardRadius: Config.brutal ? Theme.specBrutalRadius : Config.shaped ? 10 : 2
 
     Item {
         id: card

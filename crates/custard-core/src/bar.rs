@@ -58,6 +58,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Config.qml", include_str!("../bar/Config.qml").as_bytes()),
     ("Theme.qml", include_str!("../bar/Theme.qml").as_bytes()),
     ("Bar.qml", include_str!("../bar/Bar.qml").as_bytes()),
+    ("BlurArea.qml", include_str!("../bar/BlurArea.qml").as_bytes()),
     ("Module.qml", include_str!("../bar/Module.qml").as_bytes()),
     ("Tooltip.qml", include_str!("../bar/Tooltip.qml").as_bytes()),
     ("Caret.qml", include_str!("../bar/Caret.qml").as_bytes()),
@@ -287,6 +288,17 @@ pub struct BarSettings {
     /// caller rather than kept with the bar's own choices.
     #[serde(skip)]
     pub caret: bool,
+    /// Whether a Hyprland rule blurs behind the bar's layer, and behind its
+    /// notifications'. Then the bar names the region to blur, its sheets,
+    /// so their shadows stay clear of it, whatever the rule's
+    /// `ignore_alpha`. Filled in from the rules by the caller, like `caret`:
+    /// a region turns blur on by itself, so the bar sends one only where a
+    /// rule already asks for blur.
+    #[serde(skip)]
+    pub blur: bool,
+    /// The same, for the notifications' layer.
+    #[serde(skip)]
+    pub notify_blur: bool,
 }
 
 /// The power menu's buttons, in their order, with what the page calls them.
@@ -368,6 +380,8 @@ impl Default for BarSettings {
             power_layout: "row".into(),
             power_icons: true,
             caret: false,
+            blur: false,
+            notify_blur: false,
         }
     }
 }
@@ -777,6 +791,8 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     });
     // Added apart: the object is as big as json! will build in one go.
     out["caret"] = json!(settings.caret);
+    out["blur"] = json!(settings.blur);
+    out["notify_blur"] = json!(settings.notify_blur);
     out["volume_tiger"] = json!(settings.volume_tiger);
     out["sound_panel"] = json!(settings.sound_panel);
     out["profile_tools"] = json!(machine.profiles);

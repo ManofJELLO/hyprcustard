@@ -14,6 +14,15 @@ workflow puts each version's section on its GitHub release.
   window as before, a little more opaque than it. At the same number,
   windows and cards are now more opaque than they were: lower the
   slider by 10 to 15 points for the old look.
+- **The bar's shadows are no longer blurred.** A Hyprland blur rule can
+  only leave out pixels fainter than its `ignore_alpha`, and the bar's
+  shadows are about as opaque as its sheets: a rule low enough to blur
+  the sheets blurred a dark slab around them too. Where a rule blurs the
+  bar's layer (or the notifications'), the bar now tells Hyprland exactly
+  what to blur, its sheets and cards, through ext-background-effect-v1;
+  menus, tooltips, panels and notifications too. The rule's
+  `ignore_alpha` can then be set as low as you like. Without such a rule
+  nothing changes: the bar never turns blur on by itself.
 
 ## 0.26.0
 

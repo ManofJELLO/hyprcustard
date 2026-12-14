@@ -100,6 +100,13 @@ PanelWindow {
     }
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "notifications"
+    // Blur behind the card alone, not its shadow.
+    BlurArea {
+        window: root
+        on: Config.notifyBlur
+        item: panel.cardItem
+        radius: panel.cardRadius
+    }
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     HyprlandFocusGrab {
@@ -138,6 +145,7 @@ PanelWindow {
     }
 
     Panel {
+        id: panel
         anchors.fill: parent
 
         Item {

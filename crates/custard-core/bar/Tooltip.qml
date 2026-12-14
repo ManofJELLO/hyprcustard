@@ -21,6 +21,14 @@ PopupWindow {
 
     visible: shown && text !== ""
     color: "transparent"
+    // Blur behind the card alone, not its shadow, where the bar's rule
+    // blurs its popups (blur_popups).
+    BlurArea {
+        window: tip
+        on: Config.blur
+        item: card
+        radius: Config.brutal ? Theme.specBrutalRadius : Config.shaped ? 4 : 2
+    }
     // Room around the card for its shadow, in the bar's style.
     readonly property int room: Config.shaped ? Theme.floatReach(Theme.depthSmall) + 1 : 8
     implicitWidth: card.width + 2 * room

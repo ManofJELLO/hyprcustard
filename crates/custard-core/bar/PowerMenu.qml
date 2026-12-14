@@ -133,6 +133,13 @@ PanelWindow {
     }
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell"
+    // Blur behind the card alone, not its shadow.
+    BlurArea {
+        window: root
+        on: Config.blur
+        item: panel.cardItem
+        radius: panel.cardRadius
+    }
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     onVisibleChanged: if (visible) keys.forceActiveFocus()

@@ -274,6 +274,9 @@ pub struct Session {
     wall_busy: bool,
     /// See [`Desk`].
     desk: Desk,
+    /// Whether rules blurred the bar's layer and its notifications' when
+    /// `bar.json` was last written for it; `None` before that.
+    bar_blur_written: Option<(bool, bool)>,
 }
 
 impl Session {
@@ -396,6 +399,7 @@ impl Session {
             wall_scan: None,
             wall_busy: false,
             desk: Desk::default(),
+            bar_blur_written: None,
         };
         session.read_theirs();
         session.rescan_shaders();
@@ -403,6 +407,8 @@ impl Session {
         session.rescan_presets();
         session.refresh_desk();
         session.notices = session.find_notices();
+        // A bar set up by an older app has no word yet of the rules' blur.
+        session.bar_blur_after();
         session
     }
 
@@ -1365,6 +1371,9 @@ impl Session {
         }
         // Whatever it did may have changed what the desktop pages show.
         self.refresh_desk();
+        if result.is_ok() {
+            self.bar_blur_after();
+        }
         result
     }
 
@@ -3818,6 +3827,7 @@ mod tests {
             wall_scan: None,
             wall_busy: false,
             desk: Desk::default(),
+            bar_blur_written: None,
         };
         // Not the default, ~/.config/hypr/hyprland.lua: whatever is written
         // beside the config would land in the real folder. Applying a scheme
@@ -4560,6 +4570,26 @@ mod tests {
         let err = s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap_err();
         assert!(err.to_string().contains("blur_popups"), "{err}");
         assert!(s.command("bar.blurLayer", &json!({ "namespace": "waybar" })).is_err());
+    }
+
+    #[test]
+    fn the_bar_is_told_which_of_its_layers_a_rule_blurs() {
+        // With no rule, the bar names no blur region: a region would turn
+        // blur on by itself.
+        let (_dir, _cfg, mut s) = rule_session("");
+        assert!(!s.bar_drawn().blur && !s.bar_drawn().notify_blur);
+        s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap();
+        assert!(s.bar_drawn().blur && !s.bar_drawn().notify_blur);
+        s.command("bar.blurLayer", &json!({ "namespace": "notifications" })).unwrap();
+        assert!(s.bar_drawn().notify_blur);
+        let json = crate::bar::settings_json(&s.bar_drawn(), &crate::bar::Machine::default());
+        assert_eq!((json["blur"].clone(), json["notify_blur"].clone()), (json!(true), json!(true)));
+
+        // A rule of their own counts the same.
+        let theirs =
+            "hl.layer_rule({\n    match = { namespace = \"quickshell\" },\n    blur = true,\n})\n";
+        let (_dir, _cfg, s) = rule_session(theirs);
+        assert!(s.bar_drawn().blur);
     }
 
     #[test]
