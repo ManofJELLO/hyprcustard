@@ -133,6 +133,17 @@ const HWS_ACK_LUA: &[(&str, &str)] = &[
     ("activewindowshader", "the focus-following overlay is not in the app yet"),
 ];
 
+/// Style numbers FSC's qml/Look.qml may lack or keep, by property name. The
+/// rest of the block is still held to the window's.
+const FSC_ACK_STYLE: &[(&str, &str)] = &[
+    // hyprcustard 0.27.0: acrylic's opacity is the window's tint, and a card
+    // is coated over it, where it was the card's with the window at x0.72.
+    // FSC draws its own acrylic panel the old way until it follows. Take
+    // these out then.
+    ("specAcrylicCardCoat", "new in 0.27.0; FSC's acrylic follows in a release of its own"),
+    ("specAcrylicWindowTint", "gone in 0.27.0; FSC's acrylic still tints the old way"),
+];
+
 /// Shader directives the shader editor does not read.
 const HWS_ACK_DIRECTIVES: &[(&str, &str)] = &[
     // Border shaders only, which the app does not assign yet (HWS_ACK_LUA).
@@ -327,9 +338,21 @@ fn fsc_style(root: &Path, r: &mut Report) {
     if root.join("crates/fsc-app/qml/Look.qml").exists() {
         let theirs = block(&read(root, "crates/fsc-app/qml/Look.qml"));
         let mine = block(include_str!("../../custard-gui/qml/Theme.qml"));
+        // The block's lines, but those left out on purpose.
+        let kept = |text: &Option<String>| -> Option<Vec<String>> {
+            text.as_ref().map(|t| {
+                t.lines()
+                    .filter(|l| {
+                        let name = l.split_whitespace().nth(3).unwrap_or("").trim_end_matches(':');
+                        !acked(FSC_ACK_STYLE, name)
+                    })
+                    .map(str::to_string)
+                    .collect()
+            })
+        };
         if theirs.is_none() {
             r.gone("FSC's qml/Look.qml has no style-spec block");
-        } else if theirs != mine {
+        } else if kept(&theirs) != kept(&mine) {
             r.changed("style numbers: FSC's qml/Look.qml differs from the window's Theme.qml");
         }
     }
