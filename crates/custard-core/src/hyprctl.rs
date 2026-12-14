@@ -254,6 +254,13 @@ pub struct Monitor {
     /// Pixel height.
     #[serde(default)]
     pub height: u32,
+    /// How many pixels to a logical one.
+    #[serde(default = "one")]
+    pub scale: f64,
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 /// Run a `hyprctl` command against the user's own session.

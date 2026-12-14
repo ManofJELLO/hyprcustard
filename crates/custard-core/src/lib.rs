@@ -37,6 +37,7 @@ pub mod hyprpm;
 pub mod icons;
 pub mod import;
 pub mod look;
+pub mod marks;
 pub mod model;
 pub mod motion;
 pub mod notices;

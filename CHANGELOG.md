@@ -3,6 +3,15 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Title bar marks are drawn solid and sharp.** 0.25.1 blew small
+  outlined marks up to twice their size, so they came out blocky and
+  striped. The app now draws each mark solid at exactly the size your
+  monitor shows it: the close hash is the bar's own notification hash,
+  maximize a solid diamond parted across the middle, and float a filled
+  Hyprland drop, all the same height.
+
 ## 0.25.1
 
 - **Title bar buttons are their marks alone.** With **Match the app's

@@ -401,9 +401,11 @@ LookPage {
                                         id: picture
                                         anchors.centerIn: parent
                                         visible: false
-                                        width: 13
-                                        height: 13
-                                        smooth: false
+                                        width: 18
+                                        height: 18
+                                        fillMode: Image.PreserveAspectFit
+                                        smooth: true
+                                        mipmap: true
                                         source: buttonRow.pictured ? "file://" + buttonRow.modelData.image : ""
                                     }
                                     MultiEffect {

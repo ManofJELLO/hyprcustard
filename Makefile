@@ -9,7 +9,7 @@ WATCH := custard-watch
 QMLLINT ?= qmllint
 QML_FILES := $(shell find crates/custard-gui/qml -name '*.qml')
 
-.PHONY: all build release test check install uninstall clean shots aur-bin icons shaders marks local-pkg live dots-live \
+.PHONY: all build release test check install uninstall clean shots aur-bin icons shaders local-pkg live dots-live \
 	upstream-check bump style style-gallery style-test style-spec
 
 all: release
@@ -166,10 +166,6 @@ QSB ?= /usr/lib/qt6/bin/qsb
 shaders:
 	$(QSB) --glsl "100 es,120,150" --hlsl 50 --msl 12 -o $(SHADERS)/neu.frag.qsb $(SHADERS)/neu.frag
 	cp $(SHADERS)/neu.frag.qsb crates/custard-core/bar/neu.frag.qsb
-
-# The title bar buttons' marks, drawn in scripts/marks.py.
-marks:
-	python3 scripts/marks.py crates/custard-core/marks
 
 # Write style/spec.toml's numbers into the window's and the bar's Theme.qml
 # and qtstyle/spec.h. A test fails while they differ from the spec.

@@ -411,7 +411,7 @@ mod tests {
     }
 
     fn monitor(name: &str, x: i32, y: i32, width: u32, height: u32) -> hyprctl::Monitor {
-        hyprctl::Monitor { name: name.into(), focused: false, x, y, width, height }
+        hyprctl::Monitor { name: name.into(), focused: false, x, y, width, height, scale: 1.0 }
     }
 
     #[test]

@@ -230,23 +230,13 @@ pub const STYLED: &str = "hyprcustard_titlebars";
 /// the style's are left out and none is drawn twice.
 pub const STYLE_BUTTONS: &str = "hyprcustard_titlebar_buttons";
 
-/// The marks the bar draws in QML, as PNGs for the buttons: the crunchbang's
-/// hash for close, a diamond parted across the middle for maximize (whole
-/// while the window is maximized), and Hyprland's drop for float.
-/// `scripts/marks.py` draws them, white on 13 pixels; the plugin tints them.
-const MARK_FILES: [(&str, &[u8]); 4] = [
-    ("close.png", include_bytes!("../marks/close.png")),
-    ("maximize.png", include_bytes!("../marks/maximize.png")),
-    ("maximize-whole.png", include_bytes!("../marks/maximize-whole.png")),
-    ("float.png", include_bytes!("../marks/float.png")),
-];
+/// The style's buttons: the whole of each takes the click.
+const BUTTON_PIXELS: i64 = 26;
 
-/// The marks' height: drawn at it, every edge lands on a pixel.
-const MARK_PIXELS: i64 = 13;
-
-/// The style's buttons, and their marks across all of them: two of the
-/// marks' pixels to each of theirs.
-const BUTTON_PIXELS: i64 = 2 * MARK_PIXELS;
+/// Their marks' height, as the button's icon size. [`crate::marks`] draws
+/// them at exactly this times the monitor's scale, so the plugin shows them
+/// as drawn.
+const MARK_PIXELS: i64 = 20;
 
 /// The marks, installed for the user where the plugin can read them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,20 +251,31 @@ impl Marks {
         crate::paths::data_home().join("hyprcustard").join("marks")
     }
 
-    /// Write the marks unless this version's are there, and say where they
-    /// are. Under test, a made-up folder, with nothing written.
+    /// Draw the marks for the monitors as they are, unless they are drawn
+    /// already, and say where they are. Under test, a made-up folder, with
+    /// nothing written.
     pub fn install() -> Option<Marks> {
         if cfg!(test) {
             return Some(Marks { dir: PathBuf::from("/marks") });
         }
         let dir = Self::dir();
-        for (name, bytes) in MARK_FILES {
-            let path = dir.join(name);
-            if std::fs::read(&path).ok().as_deref() != Some(bytes) {
-                crate::paths::write_atomic_bytes(&path, bytes).ok()?;
-            }
-        }
+        crate::marks::write_all(&dir, Self::pixels(Self::scale())).ok()?;
         Some(Marks { dir })
+    }
+
+    /// How many pixels high to draw the marks on a monitor at `scale`: as
+    /// many as the plugin shows them on, so it draws them one to one.
+    pub fn pixels(scale: f64) -> u32 {
+        (MARK_PIXELS as f64 * scale).round() as u32
+    }
+
+    /// The largest scale among the monitors, so the marks are drawn sharp
+    /// where they are most finely shown; 1 without Hyprland to ask.
+    fn scale() -> f64 {
+        crate::hyprctl::monitors()
+            .ok()
+            .and_then(|ms| ms.iter().map(|m| m.scale).filter(|s| *s > 0.0).reduce(f64::max))
+            .unwrap_or(1.0)
     }
 
     /// Take the marks away again, and their folder when that is left empty.
@@ -283,7 +284,7 @@ impl Marks {
             return;
         }
         let dir = Self::dir();
-        for (name, _) in MARK_FILES {
+        for name in crate::marks::NAMES {
             let _ = std::fs::remove_file(dir.join(name));
         }
         let _ = std::fs::remove_dir(&dir);
@@ -294,7 +295,7 @@ impl Marks {
         !image.is_empty() && Path::new(image).starts_with(Self::dir())
     }
 
-    /// The path of the mark `name`, a file in [`MARK_FILES`].
+    /// The path of the mark `name`, one of [`crate::marks::NAMES`].
     fn image(&self, name: &str) -> String {
         self.dir.join(name).to_string_lossy().into_owned()
     }
@@ -427,9 +428,7 @@ pub fn styled(
             };
             if let Some(m) = marks {
                 out.image = m.image(image);
-                // The whole button: twice the marks' own pixels, so they
-                // stay sharp.
-                out.icon_size = BUTTON_PIXELS;
+                out.icon_size = MARK_PIXELS;
                 if !active.is_empty() {
                     out.image_active = m.image(active);
                     out.active_when = "maximized".into();
@@ -969,7 +968,7 @@ mod tests {
             ["close.png", "maximize.png", "float.png"]
                 .map(|f| format!("/home/u/.local/share/hyprcustard/marks/{f}"))
         );
-        assert!(buttons.iter().all(|b| b.icon_size == 26), "two pixels to each of the marks'");
+        assert!(buttons.iter().all(|b| b.icon_size == MARK_PIXELS && b.size == BUTTON_PIXELS));
         assert_eq!(buttons[1].active_when, "maximized");
         assert!(buttons[1].image_active.ends_with("/maximize-whole.png"));
         // The stand-ins stay, for a picture that cannot be read.
@@ -983,12 +982,11 @@ mod tests {
     }
 
     #[test]
-    fn the_marks_are_pngs_of_thirteen_rows() {
-        for (name, bytes) in MARK_FILES {
-            assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "{name}");
-            let height = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
-            assert_eq!(height, MARK_PIXELS as u32, "{name}");
-        }
+    fn the_marks_are_drawn_as_high_as_the_plugin_shows_them() {
+        // The plugin shows them at the icon size times the scale, rounded.
+        assert_eq!(Marks::pixels(1.0), MARK_PIXELS as u32);
+        assert_eq!(Marks::pixels(2.0), 2 * MARK_PIXELS as u32);
+        assert_eq!(Marks::pixels(1.25), (MARK_PIXELS as f64 * 1.25).round() as u32);
         assert!(Marks::is_mark(&Marks::dir().join("close.png").to_string_lossy()));
         assert!(!Marks::is_mark("/elsewhere/close.png"));
         assert!(!Marks::is_mark(""));
