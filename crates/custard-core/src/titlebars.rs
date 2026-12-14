@@ -27,7 +27,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::colors::hyprtoolkit::{self as toolkit, Look as AppLook};
-use crate::colors::scheme;
 use crate::look::{hypr_color, LookValue};
 use crate::model::lua_quote;
 
@@ -245,6 +244,10 @@ const MARK_FILES: [(&str, &[u8]); 4] = [
 /// The marks' height: drawn at it, every edge lands on a pixel.
 const MARK_PIXELS: i64 = 13;
 
+/// The style's buttons, and their marks across all of them: two of the
+/// marks' pixels to each of theirs.
+const BUTTON_PIXELS: i64 = 2 * MARK_PIXELS;
+
 /// The marks, installed for the user where the plugin can read them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Marks {
@@ -303,24 +306,17 @@ fn argb(c: Rgb, alpha: f64) -> String {
     format!("#{a:02x}{:02x}{:02x}{:02x}", c.red, c.green, c.blue)
 }
 
-/// `rgb` as far toward black or white as `shade` says, at `alpha`; each
-/// taken from the style's spec for a dark or a light background.
-fn shaded(rgb: Rgb, part: &str, shade: &str, alpha: &str, dark: bool) -> String {
-    argb(toolkit::shade(rgb, toolkit::num(part, shade, dark)), toolkit::num(part, alpha, dark))
-}
-
 /// The bar and its buttons in the app's style and colors:
 ///
 /// - neumorphic: the bar in the window's own color, so a window reads as one
-///   card; a quiet title in the middle, and round buttons raised off the bar
-///   by the app's light and dark shadows, their marks showing under the
-///   pointer;
+///   card, with a quiet title in the middle;
 /// - neubrutalism: the accent at full strength with a bold black title on
-///   the left, a black rule under it, square outlined buttons on hard
-///   shadows that lift under the pointer, and a hard shadow under the
-///   window;
-/// - acrylic: the bar see-through and blurred like the app's window, with
-///   frosted buttons.
+///   the left, a black rule under it, and a hard shadow under the window;
+/// - acrylic: the bar see-through and blurred like the app's window.
+///
+/// In each, the buttons are their marks alone: close in the red of the bar's
+/// notification mark, maximize in the bar's text color, float in the
+/// scheme's teal.
 ///
 /// Every style joins the bar to its window and runs the border around both.
 /// The window's own border, corners and soft shadow stay the user's.
@@ -339,17 +335,14 @@ pub fn styled(
         ("plugin.custardbars.bar_part_of_window", Bool(true)),
         ("plugin.custardbars.bar_precedence_over_border", Bool(true)),
     ];
-    // Button faces and icons, close first.
-    let (faces, icons, size): ([String; 3], [Rgb; 3], i64);
-    match look.style.as_str() {
+    // The marks' colors: close, maximize, float.
+    let icons: [Rgb; 3] = match look.style.as_str() {
         "neubrutalism" => {
             let ink = toolkit::shade(bg, toolkit::num("brutal", "ink_shade", dark));
             let pop =
                 |rgb: Rgb| toolkit::pop(rgb, toolkit::num("brutal", "pop_fill_luminance", dark));
             let bar = pop(toolkit::rgb(&c.accent));
-            let face = toolkit::shade(bg, toolkit::num("brutal", "face_shade", dark));
             let ink_c = Color(argb(ink, 1.0));
-            let depth = toolkit::num("depth.bar", "small", dark).round() as i64;
             values.extend([
                 ("plugin.custardbars.bar_height", Int(32)),
                 ("plugin.custardbars.bar_color", Color(argb(bar, 1.0))),
@@ -358,40 +351,24 @@ pub fn styled(
                 ("plugin.custardbars.bar_text_weight", Text("bold".into())),
                 ("plugin.custardbars.bar_text_align", Text("left".into())),
                 ("plugin.custardbars.bar_padding", Int(12)),
-                ("plugin.custardbars.bar_button_padding", Int(8)),
                 ("plugin.custardbars.bar_blur", Bool(false)),
-                ("plugin.custardbars.icon_on_hover", Bool(false)),
                 ("plugin.custardbars.separator_size", Int(2)),
                 ("plugin.custardbars.col.separator", ink_c.clone()),
-                (
-                    "plugin.custardbars.button_radius",
-                    Int(toolkit::num("brutal", "radius", dark).round() as i64),
-                ),
-                ("plugin.custardbars.button_border_size", Int(2)),
-                ("plugin.custardbars.col.button_border", ink_c.clone()),
-                ("plugin.custardbars.button_shadow", Text("hard".into())),
-                ("plugin.custardbars.button_shadow_offset", Int(depth)),
-                ("plugin.custardbars.col.button_shadow", ink_c.clone()),
-                // The one style whose buttons move: a lift off the shadow
-                // under the pointer, and down into it when held.
-                (
-                    "plugin.custardbars.button_hover_lift",
-                    Int(toolkit::num("brutal", "lift", dark).round() as i64),
-                ),
                 (
                     "plugin.custardbars.window_shadow_offset",
                     Int(toolkit::num("brutal", "shadow", dark).round() as i64),
                 ),
                 ("plugin.custardbars.col.window_shadow", ink_c),
             ]);
-            faces = [argb(pop(toolkit::rgb(&c.error)), 1.0), argb(face, 1.0), argb(face, 1.0)];
-            icons = [ink; 3];
-            size = 21;
+            // The bar is a bright fill in a dark scheme too, so the marks
+            // take the deep text tone a light scheme gives colored text.
+            let text = |hex: &str| {
+                toolkit::pop(toolkit::rgb(hex), toolkit::num("brutal", "pop_text_luminance", false))
+            };
+            [text(&look.red), ink, text(&look.teal)]
         }
         "acrylic" => {
             let tint = look.frost.clamp(0.3, 0.95) * toolkit::num("acrylic", "window_tint", dark);
-            // Frosted: white over the blur, as the app's rim.
-            let frost = argb(Rgb::new(255, 255, 255), if dark { 0.2 } else { 0.55 });
             values.extend([
                 ("plugin.custardbars.bar_height", Int(30)),
                 ("plugin.custardbars.bar_color", Color(argb(bg, tint))),
@@ -400,20 +377,11 @@ pub fn styled(
                 ("plugin.custardbars.bar_text_weight", Text("normal".into())),
                 ("plugin.custardbars.bar_text_align", Text("center".into())),
                 ("plugin.custardbars.bar_padding", Int(12)),
-                ("plugin.custardbars.bar_button_padding", Int(7)),
                 ("plugin.custardbars.bar_blur", Bool(true)),
-                ("plugin.custardbars.icon_on_hover", Bool(false)),
-                ("plugin.custardbars.button_radius", Int(-1)),
-                ("plugin.custardbars.button_shadow", Text("none".into())),
-                ("plugin.custardbars.col.button_hover", Color(argb(Rgb::new(255, 255, 255), 0.18))),
-                ("plugin.custardbars.col.button_pressed", Color(argb(Rgb::new(0, 0, 0), 0.18))),
             ]);
-            faces = [frost.clone(), frost.clone(), frost];
-            icons = [fg; 3];
-            size = 19;
+            [toolkit::rgb(&look.red), fg, toolkit::rgb(&look.teal)]
         }
         _ => {
-            let depth = toolkit::num("depth.bar", "small", dark);
             values.extend([
                 ("plugin.custardbars.bar_height", Int(30)),
                 ("plugin.custardbars.bar_color", Color(argb(bg, 1.0))),
@@ -422,37 +390,25 @@ pub fn styled(
                 ("plugin.custardbars.bar_text_weight", Text("normal".into())),
                 ("plugin.custardbars.bar_text_align", Text("center".into())),
                 ("plugin.custardbars.bar_padding", Int(12)),
-                ("plugin.custardbars.bar_button_padding", Int(9)),
                 ("plugin.custardbars.bar_blur", Bool(false)),
-                ("plugin.custardbars.icon_on_hover", Bool(true)),
-                ("plugin.custardbars.button_radius", Int(-1)),
-                ("plugin.custardbars.button_shadow", Text("soft".into())),
-                (
-                    "plugin.custardbars.button_shadow_offset",
-                    Int((depth * 0.5).round().max(1.0) as i64),
-                ),
-                (
-                    "plugin.custardbars.button_shadow_range",
-                    Int((depth * toolkit::num("neu", "raised_blur", dark)).round().max(1.0) as i64),
-                ),
-                (
-                    "plugin.custardbars.col.button_shadow",
-                    Color(shaded(bg, "neu", "shadow_dark_shade", "shadow_dark_alpha", dark)),
-                ),
-                (
-                    "plugin.custardbars.col.button_shadow_light",
-                    Color(shaded(bg, "neu", "shadow_light_shade", "shadow_light_alpha", dark)),
-                ),
             ]);
-            // The face curves a little toward the light, as the app's small
-            // raised shapes do.
-            let lit = toolkit::shade(bg, toolkit::num("neu", "shadow_light_shade", dark));
-            let face = argb(scheme::mix(lit, bg, toolkit::num("neu", "convex", dark)), 1.0);
-            faces = [face.clone(), face.clone(), face];
-            icons = [toolkit::rgb(&c.error), fg, fg];
-            size = 19;
+            [toolkit::rgb(&look.red), fg, toolkit::rgb(&look.teal)]
         }
-    }
+    };
+    // The buttons are their marks alone, on a clear face the size of the
+    // button, so the whole of it still takes the click: no outline, shadow
+    // or tint, and nothing that moves under the pointer.
+    let clear = Color(argb(Rgb::new(0, 0, 0), 0.0));
+    values.extend([
+        ("plugin.custardbars.bar_button_padding", Int(4)),
+        ("plugin.custardbars.icon_on_hover", Bool(false)),
+        ("plugin.custardbars.button_radius", Int(0)),
+        ("plugin.custardbars.button_border_size", Int(0)),
+        ("plugin.custardbars.button_shadow", Text("none".into())),
+        ("plugin.custardbars.button_hover_lift", Int(0)),
+        ("plugin.custardbars.col.button_hover", clear.clone()),
+        ("plugin.custardbars.col.button_pressed", clear),
+    ]);
     if let Some(f) = look.font.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
         values.push(("plugin.custardbars.bar_text_font", Text(f.to_string())));
     }
@@ -460,13 +416,20 @@ pub fn styled(
         [("close.png", ""), ("maximize.png", "maximize-whole.png"), ("float.png", "")];
     let buttons = starter()
         .into_iter()
-        .zip(faces.iter().zip(icons.iter()))
+        .zip(icons.iter())
         .zip(images)
-        .map(|((b, (face, icon)), (image, active))| {
-            let mut out = Button { bg: face.clone(), fg: argb(*icon, 1.0), size, ..b };
+        .map(|((b, icon), (image, active))| {
+            let mut out = Button {
+                bg: argb(Rgb::new(0, 0, 0), 0.0),
+                fg: argb(*icon, 1.0),
+                size: BUTTON_PIXELS,
+                ..b
+            };
             if let Some(m) = marks {
                 out.image = m.image(image);
-                out.icon_size = MARK_PIXELS;
+                // The whole button: twice the marks' own pixels, so they
+                // stay sharp.
+                out.icon_size = BUTTON_PIXELS;
                 if !active.is_empty() {
                     out.image_active = m.image(active);
                     out.active_when = "maximized".into();
@@ -915,7 +878,6 @@ mod tests {
             value(&neu, "plugin.custardbars.bar_color"),
             LookValue::Color(format!("#ff{}", look.colors.bg.trim_start_matches('#')))
         );
-        assert_eq!(value(&neu, "plugin.custardbars.icon_on_hover"), LookValue::Bool(true));
         // Neubrutalism: black ink on the accent, bold, on the left.
         assert_eq!(
             value(&brutal, "plugin.custardbars.col.text"),
@@ -925,18 +887,38 @@ mod tests {
             value(&brutal, "plugin.custardbars.bar_text_align"),
             LookValue::Text("left".into())
         );
-        assert_eq!(
-            value(&brutal, "plugin.custardbars.button_shadow"),
-            LookValue::Text("hard".into())
-        );
-        assert_eq!(value(&brutal, "plugin.custardbars.button_hover_lift"), LookValue::Int(2));
         assert_eq!(value(&brutal, "plugin.custardbars.window_shadow_offset"), LookValue::Int(5));
-        assert!(brutal_buttons.iter().all(|b| b.fg == "#ff000000" && b.size == 21));
-        // Only neubrutalism's buttons move under the pointer.
-        for values in [&neu, &acrylic] {
-            assert!(!values.iter().any(|(k, _)| *k == "plugin.custardbars.button_hover_lift"));
+        // Maximize in the bar's ink; close and float in the scheme's red and
+        // teal, deepened to read on the bright bar.
+        assert_eq!(brutal_buttons[1].fg, "#ff000000");
+        let hue = |b: &Button| {
+            material_colors::hct::Hct::new(toolkit::rgb(&format!("#{}", &b.fg[3..]))).get_hue()
+        };
+        assert!(!(40.0..340.0).contains(&hue(&brutal_buttons[0])), "{}", brutal_buttons[0].fg);
+        assert!((150.0..260.0).contains(&hue(&brutal_buttons[2])), "{}", brutal_buttons[2].fg);
+        assert_eq!(neu_buttons[0].fg, format!("#ff{}", look.red.trim_start_matches('#')));
+        assert_eq!(neu_buttons[1].fg, format!("#ff{}", look.colors.fg.trim_start_matches('#')));
+        assert_eq!(neu_buttons[2].fg, format!("#ff{}", look.teal.trim_start_matches('#')));
+        // In every style the buttons are their marks alone, on a clear face,
+        // and nothing moves under the pointer.
+        for values in [&neu, &brutal, &acrylic] {
+            assert_eq!(
+                value(values, "plugin.custardbars.button_shadow"),
+                LookValue::Text("none".into())
+            );
+            assert_eq!(value(values, "plugin.custardbars.button_border_size"), LookValue::Int(0));
+            assert_eq!(value(values, "plugin.custardbars.button_hover_lift"), LookValue::Int(0));
+            assert_eq!(value(values, "plugin.custardbars.icon_on_hover"), LookValue::Bool(false));
+            let LookValue::Color(hover) = value(values, "plugin.custardbars.col.button_hover")
+            else {
+                panic!()
+            };
+            assert!(hover.starts_with("#00"), "{hover}");
         }
-        assert_eq!(value(&neu, "plugin.custardbars.button_shadow"), LookValue::Text("soft".into()));
+        assert!(neu_buttons
+            .iter()
+            .chain(&brutal_buttons)
+            .all(|b| b.bg.starts_with("#00") && b.size == 26));
         // Acrylic: see-through and blurred.
         assert_eq!(value(&acrylic, "plugin.custardbars.bar_blur"), LookValue::Bool(true));
         let LookValue::Color(bar) = value(&acrylic, "plugin.custardbars.bar_color") else {
@@ -987,7 +969,7 @@ mod tests {
             ["close.png", "maximize.png", "float.png"]
                 .map(|f| format!("/home/u/.local/share/hyprcustard/marks/{f}"))
         );
-        assert!(buttons.iter().all(|b| b.icon_size == 13), "drawn on 13 pixels");
+        assert!(buttons.iter().all(|b| b.icon_size == 26), "two pixels to each of the marks'");
         assert_eq!(buttons[1].active_when, "maximized");
         assert!(buttons[1].image_active.ends_with("/maximize-whole.png"));
         // The stand-ins stay, for a picture that cannot be read.

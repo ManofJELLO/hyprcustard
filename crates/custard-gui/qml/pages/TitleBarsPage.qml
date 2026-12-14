@@ -185,9 +185,11 @@ LookPage {
                             + "theme's colors, from " + barsPage.bars.styleFile + ", which the app "
                             + "rewrites when the style, theme or scheme changes. Anything you set "
                             + "further down wins over the style. Window borders, corners and shadows "
-                            + "stay as the Look page sets them. The buttons carry the app's own "
-                            + "marks: a hash to close, a parted diamond to maximize (whole while "
-                            + "the window is maximized) and Hyprland's drop to float."
+                            + "stay as the Look page sets them. The buttons are the app's own "
+                            + "marks, with nothing around them: a red hash to close, as on the "
+                            + "bar's notification mark; a parted diamond in the title's color to "
+                            + "maximize (whole while the window is maximized); and Hyprland's "
+                            + "drop in your scheme's teal to float."
                             + (barsPage.bars.followSaved ? "" : " Save to put it on your windows.")
                 }
 

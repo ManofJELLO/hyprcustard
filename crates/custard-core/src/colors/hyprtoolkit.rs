@@ -78,6 +78,12 @@ pub struct Look {
     pub mono: Option<String>,
     /// The icon theme in use, when known.
     pub icon_theme: Option<String>,
+    /// The red of the bar's notification mark: the color scheme's `base08`,
+    /// or the theme's error color without one.
+    pub red: String,
+    /// The scheme's aqua or blue (`base0C`, `base0D`), whichever is nearer
+    /// teal; without a scheme, whichever of the theme's colored roles is.
+    pub teal: String,
 }
 
 impl Look {
@@ -94,6 +100,8 @@ impl Look {
             font: None,
             mono: None,
             icon_theme: None,
+            red: scheme.base(0x8).to_string(),
+            teal: nearest_teal([scheme.base(0xC), scheme.base(0xD)]),
         }
     }
 
@@ -109,6 +117,15 @@ impl Look {
         let t = match scheme {
             Some(s) if theme.id == "scheme" || theme.system => theme::from_scheme(s),
             _ => theme.clone(),
+        };
+        // The bar's marks take the scheme's own colors whatever the app
+        // wears, as the Quickshell bar does.
+        let (red, teal) = match scheme {
+            Some(s) => (s.base(0x8).to_string(), nearest_teal([s.base(0xC), s.base(0xD)])),
+            None => {
+                let p = &t.colors;
+                (p.error.clone(), nearest_teal([&p.accent, &p.accent_alt, &p.ok, &p.warn]))
+            }
         };
         let fonts = crate::fonts::read(config_home);
         let font = Some(settings.font.trim().to_string())
@@ -129,6 +146,8 @@ impl Look {
             font,
             mono: fonts.mono.map(|f| f.family),
             icon_theme: Desktop::read(config_home).icon_theme,
+            red,
+            teal,
         }
     }
 
@@ -144,6 +163,17 @@ impl Look {
         let theme = themes.into_iter().find(|t| t.id == id).unwrap_or_else(theme::slate);
         Look::of(&theme, &settings, Some(scheme), &crate::paths::apps_config_home())
     }
+}
+
+/// Of `colors`, the one whose hue is nearest teal-blue.
+fn nearest_teal<const N: usize>(colors: [&str; N]) -> String {
+    const TEAL: f64 = 195.0;
+    let off = |hex: &str| {
+        let hue = material_colors::hct::Hct::new(rgb(hex)).get_hue();
+        let d = (hue - TEAL).abs() % 360.0;
+        d.min(360.0 - d)
+    };
+    colors.into_iter().min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or("#000000").to_string()
 }
 
 pub(crate) fn rgb(hex: &str) -> Rgb {

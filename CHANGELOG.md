@@ -3,6 +3,15 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Title bar buttons are their marks alone.** With **Match the app's
+  style** on, the buttons lose their faces, outlines and shadows in every
+  style; each still takes clicks over its whole area. The marks are twice
+  the size, and stay sharp: close is red like the bar's notification
+  mark, maximize takes the bar's text color, light or dark to suit the
+  bar, and float your color scheme's teal or blue.
+
 ## 0.25.0
 
 - **Title bars come from CustardBars, the app's own plugin, in place of
