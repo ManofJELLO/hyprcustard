@@ -9,6 +9,18 @@ workflow puts each version's section on its GitHub release.
   of the bar's "#!" notification hash, and follow the bar's font size.
   Hyprland's drop has its hole back: a thick ring round a drop-shaped
   hole, split at the point.
+- **One opacity everywhere.** A new card at the bottom of the Colors page
+  keeps every see-through background in step: the bar, popups and
+  panels, terminal backgrounds, the app's frosted cards, Qt apps' cards
+  and menus (Custard), and FSC's popup. Change any of them, there or on
+  its own page, and the rest follow; switch any off to keep its own.
+  Hyprland's window opacity, which fades text too, stays on the Look
+  page.
+- **Terminal background opacity.** The Colors page can set kitty's and
+  Ghostty's background opacity in their colors files, which load after
+  your own settings. Left alone until you ask.
+- **Bar and popup opacity takes effect at once,** in the files the
+  applied scheme wrote, rather than at the next Apply.
 
 ## 0.25.2
 

@@ -305,6 +305,11 @@ Item {
                     markValue: 70
                     onSettled: function (v) { App.run("toolkits.custardLook", { opacity: Math.round(v) }) }
                 }
+                OpacityNote {
+                    width: parent.width
+                    visible: page.custardLook.look === "acrylic" && follows
+                    member: "qt"
+                }
 
                 FieldRow {
                     width: parent.width
@@ -337,6 +342,11 @@ Item {
                     value: page.custard.popupOpacity || 100
                     markValue: (page.custard.popupOpacity || 100) !== 100 ? 100 : null
                     onSettled: function (v) { App.run("toolkits.custardPopups", { opacity: Math.round(v) }) }
+                }
+                OpacityNote {
+                    width: parent.width
+                    visible: page.custardLook.look !== "acrylic" && follows
+                    member: "qt_menus"
                 }
 
                 Text {

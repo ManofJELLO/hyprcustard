@@ -395,6 +395,10 @@ Item {
                     markValue: 0.8
                     onSettled: function (v) { page.set({ opacity: Math.round(v * 100) / 100 }) }
                 }
+                OpacityNote {
+                    width: parent.width
+                    member: "bar"
+                }
 
                 // A blur rule skips what is less opaque than its
                 // ignore_alpha; set above the bar's opacity it skips the bar

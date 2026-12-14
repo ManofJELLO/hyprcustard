@@ -83,6 +83,9 @@ pub struct ColorSettings {
     pub surface_tint: f64,
     /// Opacity for bar and popup backgrounds, 0.3 to 1.
     pub opacity: f64,
+    /// Opacity for terminal backgrounds (kitty, Ghostty), 0.3 to 1; none
+    /// leaves it to the terminals' own configs.
+    pub terminal_opacity: Option<f64>,
     /// Targets turned off. Everything else that is installed is written.
     pub off: Vec<String>,
     /// While following the wallpaper, the shortest time between two changes
@@ -112,6 +115,7 @@ impl Default for ColorSettings {
             wallpaper_accents: true,
             surface_tint: 1.0,
             opacity: 1.0,
+            terminal_opacity: None,
             off: Vec::new(),
             min_minutes: 5,
             start_with: "hyprland".into(),
@@ -132,6 +136,8 @@ impl ColorSettings {
             1.0
         };
         self.opacity = if self.opacity.is_finite() { self.opacity.clamp(0.3, 1.0) } else { 1.0 };
+        self.terminal_opacity =
+            self.terminal_opacity.filter(|o| o.is_finite()).map(|o| o.clamp(0.3, 1.0));
         let level = |v: f64, (lo, hi): (f64, f64), or: f64| {
             if v.is_finite() {
                 v.clamp(lo, hi)
@@ -371,7 +377,7 @@ pub fn apply(
 
     let mut out = Applied::default();
     for t in list.iter().filter(|t| t.installed && !settings.off.iter().any(|o| o == t.id)) {
-        if let Err(e) = targets::write(t, built, settings.opacity) {
+        if let Err(e) = targets::write(t, built, settings) {
             out.failed.push((t.name.to_string(), e.to_string()));
             continue;
         }

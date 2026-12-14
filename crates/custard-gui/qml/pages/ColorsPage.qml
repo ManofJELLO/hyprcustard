@@ -14,6 +14,9 @@ Item {
     id: page
 
     readonly property var colors: App.state.colors || ({})
+    readonly property var shared: App.state.opacity || ({})
+    readonly property bool terminalsSet: page.choice.terminal_opacity !== null
+                                         && page.choice.terminal_opacity !== undefined
     readonly property var choice: colors.settings || ({})
     readonly property string source: choice.source || ""
     readonly property string mode: source.indexOf("scheme:") === 0 ? "palette"
@@ -1209,10 +1212,41 @@ Item {
                 Text {
                     width: parent.width
                     text: "Used for notification backgrounds, and for the _alpha names "
-                          + "(surface_alpha and friends) in the bar and launcher files."
+                          + "(surface_alpha and friends) in the bar and launcher files. "
+                          + "The files the applied scheme wrote take it at once."
                     wrapMode: Text.WordWrap
                     color: Theme.muted
                     font.pixelSize: Theme.fontSizeSmall
+                }
+
+                LabeledSlider {
+                    width: parent.width
+                    visible: page.terminalsSet
+                    label: "Terminal background opacity"
+                    from: 0.3
+                    to: 1
+                    stepSize: 0.05
+                    value: page.choice.terminal_opacity || 1
+                    onSettled: function (v) { page.set({ terminal_opacity: Math.round(v * 100) / 100 }) }
+                }
+                Text {
+                    width: parent.width
+                    text: page.terminalsSet
+                          ? "Written into kitty's and Ghostty's colors files, which load after "
+                            + "your own settings and so win over a background opacity there. "
+                            + "kitty windows already open take it once they are restarted; "
+                            + "new ones at once."
+                          : "Terminal backgrounds keep the opacity their own configs give them."
+                    wrapMode: Text.WordWrap
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                PillButton {
+                    text: page.terminalsSet ? "Leave it to the terminals" : "Set terminal opacity here"
+                    tooltip: page.terminalsSet
+                             ? "Take the opacity out of the colors files"
+                             : "Write a background opacity for kitty and Ghostty into their colors files"
+                    onClicked: page.set({ terminal_opacity: page.terminalsSet ? null : 0.9 })
                 }
 
                 Toggle {
@@ -1220,6 +1254,66 @@ Item {
                     text: "Use the applied scheme for hyprcustard's own window too"
                     checked: page.colors.appUsesScheme === true
                     onToggled: App.run("config.update", { theme: checked ? "scheme" : "system" })
+                }
+            }
+
+            // --- one opacity for every background ----------------------------
+            Card {
+                Layout.fillWidth: true
+                title: "One opacity everywhere"
+                subtitle: "Keeps every see-through background at one opacity: change any of "
+                          + "them, here or on its own page, and the rest follow. Hyprland's "
+                          + "window opacity, which fades a window's text too, stays on the Look "
+                          + "page."
+                spacing: Theme.gap
+
+                Toggle {
+                    width: Math.min(implicitWidth, parent.width)
+                    text: "Keep them in step"
+                    checked: page.shared.sync === true
+                    onToggled: App.run("opacity.set", { sync: checked })
+                }
+
+                LabeledSlider {
+                    width: parent.width
+                    visible: page.shared.sync === true
+                    label: "Opacity"
+                    from: 0.3
+                    to: 1
+                    stepSize: 0.05
+                    value: page.shared.value || 1
+                    onSettled: function (v) { App.run("opacity.set", { value: Math.round(v * 100) / 100 }) }
+                }
+
+                Text {
+                    width: parent.width
+                    text: page.shared.sync
+                          ? "Each one switched off keeps its own opacity:"
+                          : "Switched on, these take one opacity; any you switch off below keep "
+                            + "their own."
+                    wrapMode: Text.WordWrap
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSize
+                }
+
+                Repeater {
+                    model: page.shared.members || []
+
+                    Toggle {
+                        id: member
+                        required property var modelData
+                        width: Math.min(implicitWidth, parent.width)
+                        text: member.modelData.label + " — "
+                              + (member.modelData.value === null || member.modelData.value === undefined
+                                 ? "its own config's"
+                                 : Math.round(member.modelData.value * 100) + "%")
+                        checked: member.modelData.follows === true
+                        onToggled: {
+                            const follow = {}
+                            follow[member.modelData.id] = member.checked
+                            App.run("opacity.set", { follow: follow })
+                        }
+                    }
                 }
             }
 

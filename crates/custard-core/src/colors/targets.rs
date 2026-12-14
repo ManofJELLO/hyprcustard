@@ -653,8 +653,31 @@ fn imports_before_theme(text: &str, file: &Path) -> bool {
     })
 }
 
+/// How see-through the backgrounds a colors file sets are.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Alphas {
+    /// Bars' and popups' backgrounds.
+    pub popups: f64,
+    /// Terminals' backgrounds, when the app sets them.
+    pub terminals: Option<f64>,
+}
+
+impl From<f64> for Alphas {
+    fn from(popups: f64) -> Self {
+        Alphas { popups, terminals: None }
+    }
+}
+
+impl From<&super::ColorSettings> for Alphas {
+    fn from(c: &super::ColorSettings) -> Self {
+        Alphas { popups: c.opacity, terminals: c.terminal_opacity }
+    }
+}
+
 /// The colors file's text for a target.
-pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
+pub fn render(id: &str, scheme: &Scheme, alphas: impl Into<Alphas>) -> String {
+    let alphas = alphas.into();
+    let opacity = alphas.popups;
     let named = scheme.named();
     let alpha = |hex: &str| format!("{hex}{:02x}", (opacity.clamp(0.0, 1.0) * 255.0).round() as u8);
     let r = |name: &str| scheme.role(name).to_string();
@@ -817,6 +840,11 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
             for (i, n) in terminal.iter().enumerate() {
                 out.push_str(&format!("color{i} {}\n", b(*n)));
             }
+            if let Some(o) = alphas.terminals {
+                // Read as kitty starts, so a reload can change the opacity.
+                out.push_str("dynamic_background_opacity yes\n");
+                out.push_str(&format!("background_opacity {o:.2}\n"));
+            }
             out
         }
         "ghostty" => {
@@ -834,6 +862,9 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
             for (i, n) in terminal.iter().enumerate() {
                 out.push_str(&format!("palette = {i}={}\n", b(*n)));
             }
+            if let Some(o) = alphas.terminals {
+                out.push_str(&format!("background-opacity = {o:.2}\n"));
+            }
             out
         }
         "hyprtoolkit" => super::hyprtoolkit::render(&super::hyprtoolkit::Look::plain(scheme)),
@@ -850,7 +881,8 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
 /// Kvantum's is a recolored copy of the user's Kvantum theme, so it is
 /// skipped when Kvantum is on its built-in theme, which has no files — the
 /// page says so.
-pub fn write(target: &Target, scheme: &Scheme, opacity: f64) -> Result<()> {
+pub fn write(target: &Target, scheme: &Scheme, alphas: impl Into<Alphas>) -> Result<()> {
+    let alphas = alphas.into();
     if cfg!(test) {
         assert!(
             target.file.starts_with(std::env::temp_dir()),
@@ -901,7 +933,7 @@ pub fn write(target: &Target, scheme: &Scheme, opacity: f64) -> Result<()> {
         // The app's look, not only the scheme's colors.
         super::hyprtoolkit::render(&super::hyprtoolkit::Look::saved(scheme))
     } else {
-        render(target.id, scheme, opacity)
+        render(target.id, scheme, alphas)
     };
     // The user's own names handed over to the scheme, defined last so they
     // win over the same names above.
@@ -1212,6 +1244,10 @@ mod tests {
         assert!(render("rofi", &s, 0.8).contains("    surface-alpha: #282828cc;"));
         assert!(render("dunst", &s, 0.8).contains("background = \"#3c3836cc\""));
         let kitty = render("kitty", &s, 1.0);
+        assert!(!kitty.contains("background_opacity"), "left to kitty's own config");
+        let see_through = Alphas { popups: 1.0, terminals: Some(0.8) };
+        assert!(render("kitty", &s, see_through).ends_with("background_opacity 0.80\n"));
+        assert!(render("ghostty", &s, see_through).ends_with("background-opacity = 0.80\n"));
         assert!(kitty.contains("color1 #fb4934") && kitty.contains("color15 #fbf1c7"));
         let ghostty = render("ghostty", &s, 1.0);
         assert!(ghostty.contains("palette = 4=#83a598"));

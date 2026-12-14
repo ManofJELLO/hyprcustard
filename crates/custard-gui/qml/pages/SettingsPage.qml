@@ -317,6 +317,11 @@ Item {
                     markValue: 70
                     onSettled: function (v) { page.updateSettings({ acrylic_opacity: v / 100 }) }
                 }
+                OpacityNote {
+                    width: parent.width
+                    visible: App.settings.style === "acrylic" && follows
+                    member: "app"
+                }
                 Text {
                     visible: App.settings.style === "acrylic"
                     width: parent.width

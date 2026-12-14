@@ -34,6 +34,7 @@ mod fsc_page;
 mod guard;
 mod icons_page;
 mod input_page;
+mod opacity;
 mod removal;
 mod report;
 mod titlebars_page;
@@ -1226,6 +1227,7 @@ impl Session {
         // Past what one `json!` can nest.
         state["guard"] = self.guard_view();
         state["input"] = self.input_view();
+        state["opacity"] = self.opacity_view();
         state["setup"] =
             crate::setup::view(&self.settings.resolved_config_path(), self.live.version);
         // The files hyprland.lua loads, and what the app could not follow.
@@ -1339,8 +1341,13 @@ impl Session {
                 // Anything may change a guarded option on the desktop: a
                 // setting, a reset, a theme, a resync.
                 let before = self.guard_snapshot();
+                let shared = self.opacity_before(name);
                 let result = self.run_command(name, payload);
                 self.guard_after(before);
+                // One opacity moved, the rest that follow it move too.
+                if let (Ok(_), Some(shared)) = (&result, shared) {
+                    self.opacity_after(shared);
+                }
                 result
             }
         };
@@ -1946,6 +1953,7 @@ impl Session {
             c if c.starts_with("icons.") => self.icons_command(c, payload),
             c if c.starts_with("toolkits.") => self.toolkits_command(c, payload),
             c if c.starts_with("bar.") => self.bar_command(c, payload),
+            "opacity.set" => self.opacity_command(payload),
             c if c.starts_with("bars.") => self.titlebars_command(c, payload),
             c if c.starts_with("input.") => self.input_command(c, payload),
             "setup.startFromExample" => {
@@ -2020,14 +2028,25 @@ impl Session {
         }
         let gap_changed = next.min_minutes != self.settings.colors.min_minutes;
         let how_changed = next.start_with != self.settings.colors.start_with;
+        let was = colors::targets::Alphas::from(&self.settings.colors);
+        let alphas = colors::targets::Alphas::from(&next);
         self.settings.colors = next;
         self.settings.save()?;
+        // Opacities need no new scheme: the files the scheme already wrote
+        // take them at once.
+        if alphas != was {
+            self.rewrite_for_alphas(was)?;
+        }
         // How the watcher runs takes effect at once; what it follows only
         // changes on Apply.
         if let Some(mut following) = colors::follow::following() {
-            if gap_changed || how_changed {
+            let alphas_changed = following.opacity != self.settings.colors.opacity
+                || following.terminal_opacity != self.settings.colors.terminal_opacity;
+            if gap_changed || how_changed || alphas_changed {
                 following.min_minutes = self.settings.colors.min_minutes;
                 following.start_with = self.settings.colors.start_with.clone();
+                following.opacity = self.settings.colors.opacity;
+                following.terminal_opacity = self.settings.colors.terminal_opacity;
                 colors::follow::write_snapshot(&following)?;
             }
             if how_changed {
@@ -2412,12 +2431,25 @@ impl Session {
     /// Write a target's colors file again with the scheme applied last, so a
     /// hand-over shows at once, and reload the app. Nothing when no scheme
     /// has been applied, or the app is turned off.
+    /// Write again, with the opacities as they are now, the applied
+    /// scheme's files that come out differently than at `was`.
+    fn rewrite_for_alphas(&self, was: colors::targets::Alphas) -> Result<()> {
+        let Some(s) = self.colors_applied.clone() else { return Ok(()) };
+        let now = colors::targets::Alphas::from(&self.settings.colors);
+        for t in self.color_targets().iter().filter(|t| t.installed) {
+            if colors::targets::render(t.id, &s, was) != colors::targets::render(t.id, &s, now) {
+                self.rewrite_colors_file(t)?;
+            }
+        }
+        Ok(())
+    }
+
     fn rewrite_colors_file(&self, t: &colors::targets::Target) -> Result<Option<String>> {
         let Some(s) = &self.colors_applied else { return Ok(None) };
         if self.settings.colors.off.iter().any(|o| o == t.id) {
             return Ok(None);
         }
-        colors::targets::write(t, s, self.settings.colors.opacity)?;
+        colors::targets::write(t, s, &self.settings.colors)?;
         Ok(if t.wired { colors::targets::reload(t, s) } else { None })
     }
 
@@ -2435,7 +2467,7 @@ impl Session {
         // something to load rather than waiting for the next Apply.
         if let Some(s) = &self.colors_applied {
             if !self.settings.colors.off.iter().any(|o| o == t.id) {
-                colors::targets::write(t, s, self.settings.colors.opacity)?;
+                colors::targets::write(t, s, &self.settings.colors)?;
             }
         }
         let backup = colors::targets::wire(t, self.settings.backups_to_keep)?;
@@ -5965,6 +5997,48 @@ hl.config({
         let p = dir.path().join("hyprland.lua");
         std::fs::write(&p, "monitor = ,preferred,auto,1\n").unwrap();
         assert_eq!(read_config(&p).unwrap().rules.len(), 0);
+    }
+
+    #[test]
+    fn one_opacity_moves_the_rest_that_follow_it() {
+        let mut s = session();
+        s.settings.bar.opacity = 0.6;
+        s.settings.acrylic_opacity = 0.8;
+        // Off, each is its own.
+        s.command("bar.set", &json!({ "opacity": 0.5 })).unwrap();
+        assert_eq!(s.settings.colors.opacity, 1.0);
+
+        // On: everyone that follows takes the shared value; the terminals,
+        // left alone until now, get one too. The popups keep their own.
+        s.command(
+            "opacity.set",
+            &json!({ "sync": true, "value": 0.7, "follow": { "popups": false } }),
+        )
+        .unwrap();
+        assert_eq!(s.settings.bar.opacity, 0.7);
+        assert_eq!(s.settings.acrylic_opacity, 0.7);
+        assert_eq!(s.settings.colors.terminal_opacity, Some(0.7));
+        assert_eq!(s.settings.colors.opacity, 1.0, "left out");
+
+        // Moving one on its own page moves the rest.
+        s.command("bar.set", &json!({ "opacity": 0.9 })).unwrap();
+        assert!((s.settings.opacity.value - 0.9).abs() < 1e-9);
+        assert_eq!(s.settings.colors.terminal_opacity, Some(0.9));
+        // Each in its own range: the app's cards stop at 0.95.
+        s.command("colors.set", &json!({ "terminal_opacity": 1.0 })).unwrap();
+        assert_eq!(s.settings.bar.opacity, 1.0);
+        assert_eq!(s.settings.acrylic_opacity, crate::settings::ACRYLIC_OPACITIES.1);
+        assert_eq!(s.settings.colors.opacity, 1.0);
+
+        // Off again: one moves alone.
+        s.command("opacity.set", &json!({ "sync": false })).unwrap();
+        s.command("bar.set", &json!({ "opacity": 0.4 })).unwrap();
+        assert_eq!(s.settings.colors.terminal_opacity, Some(1.0));
+
+        let view = s.state()["opacity"].clone();
+        assert_eq!(view["sync"], false);
+        let popups = view["members"].as_array().unwrap().iter().find(|m| m["id"] == "popups");
+        assert_eq!(popups.unwrap()["follows"], false);
     }
 
     #[test]

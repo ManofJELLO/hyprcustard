@@ -63,6 +63,48 @@ pub struct Settings {
     pub fsc: crate::fsc::FscSettings,
     /// The Bar page's choices.
     pub bar: crate::bar::BarSettings,
+    /// One opacity for every background that has one, when it is on.
+    pub opacity: OpacitySync,
+}
+
+/// One opacity shared by the bar, popups, terminals, the app's cards and
+/// the rest: while `sync` is on, changing any of them changes them all,
+/// except those in `own`, which keep their own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpacitySync {
+    /// Whether they are kept in step.
+    pub sync: bool,
+    /// The shared opacity, 0.3 to 1.
+    pub value: f64,
+    /// Members, by id, that keep their own opacity while the rest are in
+    /// step.
+    pub own: Vec<String>,
+}
+
+impl Default for OpacitySync {
+    fn default() -> Self {
+        OpacitySync { sync: false, value: 0.85, own: Vec::new() }
+    }
+}
+
+impl OpacitySync {
+    /// The lowest and highest shared opacity.
+    pub const RANGE: (f64, f64) = (0.3, 1.0);
+
+    fn sanitized(mut self) -> Self {
+        self.value = if self.value.is_finite() {
+            self.value.clamp(Self::RANGE.0, Self::RANGE.1)
+        } else {
+            Self::default().value
+        };
+        self
+    }
+
+    /// Whether `member` moves with the rest.
+    pub fn follows(&self, member: &str) -> bool {
+        self.sync && !self.own.iter().any(|o| o == member)
+    }
 }
 
 /// The app's styles, the default first.
@@ -102,6 +144,7 @@ impl Default for Settings {
             caret: false,
             fsc: crate::fsc::FscSettings::default(),
             bar: crate::bar::BarSettings::default(),
+            opacity: OpacitySync::default(),
         }
     }
 }
@@ -164,6 +207,7 @@ impl Settings {
         self.wallpaper = self.wallpaper.sanitized();
         self.fsc = self.fsc.sanitized();
         self.bar = self.bar.sanitized();
+        self.opacity = self.opacity.sanitized();
         self
     }
 
