@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.27.0
 
 - **Frosted acrylic's opacity is the one you set.** The acrylic slider
   used to set the cards' opacity, and windows were drawn at only 72% of
