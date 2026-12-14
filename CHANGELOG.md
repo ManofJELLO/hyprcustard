@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.25.1
 
 - **Title bar buttons are their marks alone.** With **Match the app's
   style** on, the buttons lose their faces, outlines and shadows in every
