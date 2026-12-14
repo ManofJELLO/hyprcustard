@@ -101,6 +101,8 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     ), // FSC 0.16.5: the Windows zip's own updater.
     ("update", "Windows only: on Linux the package manager updates FSC"),
     ("apply-update", "Windows only, and run by fscd itself as it quits"),
+    // FSC 0.16.8.
+    ("log", "prints the log to a terminal; nothing for a key to do"),
 ];
 
 /// Plugin uniforms that are not for shaders to declare.
@@ -109,6 +111,34 @@ const HWS_ACK_UNIFORMS: &[(&str, &str)] = &[
     ("plugin_round", "set for the plugin's own rounding wrapper"),
     ("plugin_round_power", "set for the plugin's own rounding wrapper"),
     ("plugin_dim", "set for the plugin's own dimming wrapper"),
+    // HyprWindowShade's border shaders (PR #9): the ring pass's preamble
+    // declares Umbriel's API itself, so a shader uses these undeclared.
+    ("umbriel_size", "declared by the border-shader preamble, not by a shader"),
+    ("umbriel_scale", "declared by the border-shader preamble, not by a shader"),
+    ("umbriel_border_hole", "declared by the border-shader preamble, not by a shader"),
+    ("umbriel_border_radius", "declared by the border-shader preamble, not by a shader"),
+    ("umbriel_corner_radius", "declared by the border-shader preamble, not by a shader"),
+    ("umbriel_expand", "declared by the border-shader preamble, not by a shader"),
+    ("umbriel_palette", "declared by the border-shader preamble, not by a shader"),
+    ("umbriel_palette_count", "declared by the border-shader preamble, not by a shader"),
+];
+
+/// HyprWindowShade Lua calls hyprcustard does not write.
+const HWS_ACK_LUA: &[(&str, &str)] = &[
+    // PR #9, HyprWindowShade 0.30. Not left out for good: the Rules page has
+    // no border shaders yet. Take these out as it gains them.
+    ("bordershader", "border shaders are not in the app yet"),
+    ("classbordershader", "border shaders are not in the app yet"),
+    ("activebordershader", "border shaders are not in the app yet"),
+    ("activewindowshader", "the focus-following overlay is not in the app yet"),
+];
+
+/// Shader directives the shader editor does not read.
+const HWS_ACK_DIRECTIVES: &[(&str, &str)] = &[
+    // Border shaders only, which the app does not assign yet (HWS_ACK_LUA).
+    ("border", "a border shader's ring width; border shaders are not in the app yet"),
+    ("padding", "a border shader's canvas padding; border shaders are not in the app yet"),
+    ("speed", "a border shader's time scale; border shaders are not in the app yet"),
 ];
 
 // ---------------------------------------------------------------------------
@@ -715,6 +745,9 @@ fn hws_lua(root: &Path, r: &mut Report) {
         r.gone(format!("Lua {f}(): hyprcustard writes it, the plugin no longer registers it"));
     }
     for f in theirs.difference(&mine) {
+        if acked(HWS_ACK_LUA, f) {
+            continue;
+        }
         r.new_item(format!("Lua {f}(): the plugin registers it, hyprcustard never writes it"));
     }
 }
@@ -735,7 +768,7 @@ fn hws_shaders(root: &Path, r: &mut Report) {
         known.extend(caps1(r#""([a-z]+)""#, &c[1]));
     }
     for d in &directives {
-        if !known.contains(d) {
+        if !known.contains(d) && !acked(HWS_ACK_DIRECTIVES, d) {
             r.new_item(format!(
                 "directive // @{d}: the plugin reads it, the shader editor does not"
             ));
