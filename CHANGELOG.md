@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.25.0
 
 - **Title bars come from CustardBars, the app's own plugin, in place of
   hyprbars.** CustardBars comes in the HyprWindowShade repository: on the
