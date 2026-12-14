@@ -45,13 +45,13 @@ const ALPHA_ROLES: &[&str] = &[
 ];
 
 /// The Hyprland options the colors file sets. The title bars' are set behind
-/// a check that hyprbars is loaded, so the file stays quiet without it.
+/// a check that CustardBars is loaded, so the file stays quiet without it.
 pub const HYPRLAND_KEYS: [&str; 5] = [
     "general.col.active_border",
     "general.col.inactive_border",
     "decoration.shadow.color",
-    "plugin.hyprbars.bar_color",
-    "plugin.hyprbars.col.text",
+    "plugin.custardbars.bar_color",
+    "plugin.custardbars.col.text",
 ];
 
 /// The title bars' colors from a scheme: the bar in a container's color,
@@ -60,10 +60,10 @@ pub fn title_bar_colors(scheme: &Scheme) -> [(&'static str, LookValue); 2] {
     let argb = |hex: &str, a: &str| format!("#{a}{}", hex.trim_start_matches('#'));
     [
         (
-            "plugin.hyprbars.bar_color",
+            "plugin.custardbars.bar_color",
             LookValue::Color(argb(scheme.role("surface_container_high"), "ee")),
         ),
-        ("plugin.hyprbars.col.text", LookValue::Color(argb(scheme.role("on_surface"), "ff"))),
+        ("plugin.custardbars.col.text", LookValue::Color(argb(scheme.role("on_surface"), "ff"))),
     ]
 }
 
@@ -139,7 +139,7 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
             file: hypr_file,
             place: "at the end of",
             wired: false,
-            usage: "Sets the window borders and shadow, and the title bars when hyprbars \
+            usage: "Sets the window borders and shadow, and the title bars when CustardBars \
                     is loaded. Every color is also in the hyprcustard_colors table, for your \
                     own settings below that line."
                 .into(),
@@ -703,7 +703,7 @@ pub fn render(id: &str, scheme: &Scheme, opacity: f64) -> String {
             out.push_str(&call.replacen(
                 crate::titlebars::GUARD,
                 &format!(
-                    "if hl.plugin and hl.plugin.hyprbars and not {} then",
+                    "if hl.plugin and hl.plugin.custardbars and not {} then",
                     crate::titlebars::STYLED
                 ),
                 1,
@@ -1055,7 +1055,7 @@ pub fn reload(target: &Target, scheme: &Scheme) -> Option<String> {
     }
     match target.id {
         "hyprland" => crate::hyprctl::is_running().then(|| {
-            // Title bars in the app's style have buttons, which hyprbars only
+            // Title bars in the app's style have buttons, which the plugin only
             // lets go of when the config is read again.
             if target.file.with_file_name(crate::titlebars::STYLE_FILE).is_file() {
                 return match crate::hyprctl::reload_config_only() {
@@ -1303,10 +1303,10 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("inactive_border = \"rgba(504945ff)\""));
-        // The title bars too, only once hyprbars is loaded, and only while
+        // The title bars too, only once CustardBars is loaded, and only while
         // they are not in the app's style.
         let bars = &text[text
-            .find("if hl.plugin and hl.plugin.hyprbars and not hyprcustard_titlebars then")
+            .find("if hl.plugin and hl.plugin.custardbars and not hyprcustard_titlebars then")
             .expect(&text)..];
         assert!(bars.contains("bar_color = \"rgba("), "{bars}");
         assert!(bars.contains("col = {"), "{bars}");

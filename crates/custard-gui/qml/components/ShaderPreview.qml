@@ -19,7 +19,7 @@ Item {
     property string shaderName: ""
 
     // Title bars instead of a shader: two windows that stay open, with
-    // hyprbars loaded. `shaderPath` is then the backend's marker for them.
+    // CustardBars loaded. `shaderPath` is then the backend's marker for them.
     property bool bars: false
     // False while there is nothing to run, with `notReady` saying why.
     property bool ready: true
@@ -160,7 +160,7 @@ Item {
                 tooltip: !App.hyprlandRunning
                          ? "Hyprland is not running, so there is nothing to run a preview in"
                          : !pane.ready ? pane.notReady
-                         : pane.bars ? "Run hyprbars in a Hyprland of its own and watch the bars here"
+                         : pane.bars ? "Run CustardBars in a Hyprland of its own and watch the bars here"
                          : "Run this shader in a Hyprland of its own and watch it here"
                 onClicked: pane.showingThis ? App.previewStop() : pane.start()
             }

@@ -418,9 +418,7 @@ fn format() -> u32 {
 /// on the Input page: a shared theme must never change someone's keyboard
 /// or mouse, even with a key this version does not know.
 pub fn themed(key: &str) -> bool {
-    !key.starts_with("cursor.")
-        && !key.starts_with("input.")
-        && look::find(key).is_none_or(|o| o.group.page() == "look")
+    !key.starts_with("cursor.") && !key.starts_with("input.") && look::page_of(key) == "look"
 }
 
 /// Where themes are kept.
@@ -582,7 +580,6 @@ pub fn to_look(preset: &Preset, current: &Look, motion_live: &LiveMotion) -> (Lo
     out.bar_buttons = current.bar_buttons.clone();
     out.hyprpm_reload = current.hyprpm_reload;
     out.bars_style_file = current.bars_style_file.clone();
-    out.bars_floating_only = current.bars_floating_only;
 
     (out, problems)
 }
@@ -813,16 +810,19 @@ mod tests {
     #[test]
     fn a_theme_leaves_the_title_bars_alone() {
         let mut current = Look::default();
-        current.values.insert("plugin.hyprbars.bar_height".into(), LookValue::Int(24));
+        current.values.insert("plugin.custardbars.bar_height".into(), LookValue::Int(24));
         current.bar_buttons = Some(crate::titlebars::starter());
         current.bars_style_file = Some("/c/hyprcustard-titlebars.lua".into());
-        current.bars_floating_only = true;
+        current.values.insert(crate::titlebars::FLOATING_ONLY.into(), LookValue::Bool(false));
         let p = builtin().into_iter().next().expect("a built-in theme");
         let (applied, _) = to_look(&p, &current, &LiveMotion::default());
-        assert_eq!(applied.values.get("plugin.hyprbars.bar_height"), Some(&LookValue::Int(24)));
+        assert_eq!(applied.values.get("plugin.custardbars.bar_height"), Some(&LookValue::Int(24)));
         assert_eq!(applied.bar_buttons, current.bar_buttons);
         assert_eq!(applied.bars_style_file, current.bars_style_file);
-        assert!(applied.bars_floating_only);
+        assert_eq!(
+            applied.values.get(crate::titlebars::FLOATING_ONLY),
+            Some(&LookValue::Bool(false))
+        );
     }
 
     use super::*;

@@ -91,8 +91,8 @@ pub struct Request {
     /// from the theme in the session, because under the `system` theme the
     /// engine's palette is only a stand-in for the one Qt actually draws with.
     pub background: u32,
-    /// Title bars rather than a shader: `source` is then the hyprbars Lua,
-    /// `plugin_so` is hyprbars, and the demo is two windows that stay open,
+    /// Title bars rather than a shader: `source` is then the CustardBars Lua,
+    /// `plugin_so` is CustardBars, and the demo is two windows that stay open,
     /// one focused and one not, since that is what a bar looks different on.
     pub bars: bool,
 }
@@ -311,7 +311,7 @@ impl Preview {
         paths::write_atomic(&running.shader, source)?;
         running.source = source.to_string();
         if running.bars {
-            // hyprbars only lets go of its buttons when the config is
+            // CustardBars only lets go of its buttons when the config is
             // re-read. A config-only reload leaves the headless output
             // alone, and takes a few milliseconds.
             hyprctl::on_instance(&running.signature, &["reload", "config-only"])?;
@@ -612,8 +612,10 @@ fn name_windows(signature: &str, stop: &AtomicBool) -> bool {
             let mut all = true;
             for c in clients {
                 let title = if c.focus == 0 { "Focused window" } else { "Another window" };
-                let code =
-                    format!("hl.plugin.hyprbars.set_title(\"address:{}\", \"{title}\")", c.address);
+                let code = format!(
+                    "hl.plugin.custardbars.set_title(\"address:{}\", \"{title}\")",
+                    c.address
+                );
                 all &= hyprctl::on_instance(signature, &["eval", &code])
                     .is_ok_and(|out| !out.trim_start().starts_with("error"));
             }

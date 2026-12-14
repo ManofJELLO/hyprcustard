@@ -51,7 +51,7 @@ ApplicationWindow {
     palette.highlightedText: Theme.onAccent
 
     // `section` groups the sidebar: Hyprland's own settings, the rest of the
-    // desktop, the HyprWindowShade plugin's, hyprbars', other apps
+    // desktop, the HyprWindowShade plugin's, CustardBars', other apps
     // hyprcustard sets up, then the app's. A heading is drawn wherever the section changes, so the
     // order here is the order on screen.
     readonly property var pages: [
@@ -73,8 +73,8 @@ ApplicationWindow {
         { label: "Keybinds",  hint: "And startup",         section: "HyprWindowShade", saves: "save" },
         { label: "Preview",   hint: "And import",          section: "HyprWindowShade", saves: "save" },
         { label: "Plugin",    hint: "Install, update",     section: "HyprWindowShade", saves: "" },
-        { label: "Title bars", hint: "Bars and buttons",   section: "hyprbars", saves: "save" },
-        { label: "Plugin",    hint: "Install, enable",     section: "hyprbars", saves: "" },
+        { label: "Title bars", hint: "Bars and buttons",   section: "CustardBars", saves: "save" },
+        { label: "Plugin",    hint: "Install, enable",     section: "CustardBars", saves: "" },
         { label: "Fishsticks", hint: "Voice assistant",     section: "Apps", saves: "mixed" },
         { label: "Settings",  hint: "",                    section: "", saves: "now" }
     ]
@@ -791,22 +791,23 @@ ApplicationWindow {
                 }
                 Item {
                     PluginPage {
-                        pluginName: App.titlebars.pluginName || "hyprbars"
+                        pluginName: App.titlebars.pluginName || "CustardBars"
                         repoUrl: App.titlebars.repoUrl || ""
+                        repoName: App.titlebars.repoName || "HyprWindowShade"
                         editableSource: false
                         canRemove: false
                         loadedNow: App.barsLoaded
-                        about: "hyprbars is one of hyprwm's own plugins, in their hyprland-plugins "
-                               + "repository with three others. hyprpm builds them against the "
-                               + "Hyprland you are running, so Update them whenever Hyprland is; "
-                               + "it asks for your password partway."
-                        note: "Install adds the repository; then Enable marks hyprbars to be "
+                        about: "CustardBars is the app's own title bar plugin. It comes in the "
+                               + "HyprWindowShade repository, beside the shader plugin. hyprpm "
+                               + "builds them against the Hyprland you are running, so Update them "
+                               + "whenever Hyprland is; it asks for your password partway."
+                        note: "Install adds the repository; then Enable marks CustardBars to be "
                               + "loaded, and Reload loads it now. hyprpm and its output are shared "
                               + "with the HyprWindowShade plugin's page."
-                        removeNote: "hyprpm removes a whole repository, which would take hyprwm's "
-                                    + "other plugins with it, so this page only enables and disables "
-                                    + "hyprbars. To remove them all: hyprpm remove "
-                                    + (App.titlebars.repoName || "hyprland-plugins") + " in a terminal."
+                        removeNote: "hyprpm removes a whole repository, which would take the shader "
+                                    + "plugin with it, so this page only enables and disables "
+                                    + "CustardBars. To remove both: hyprpm remove "
+                                    + (App.titlebars.repoName || "HyprWindowShade") + " in a terminal."
                         anchors.fill: parent
                         anchors.margins: Theme.pageMargin
                     }

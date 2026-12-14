@@ -45,7 +45,7 @@ pub struct PreviewConfig {
     /// How the compositor should draw.
     pub look: Look,
     /// A title bars preview rather than a shader's: `shader` is then the
-    /// hyprbars Lua to run, and `plugin_so` is hyprbars.
+    /// CustardBars Lua to run, and `plugin_so` is CustardBars.
     pub bars: bool,
 }
 
@@ -197,10 +197,10 @@ fn emit_look(out: &mut String, cfg: &PreviewConfig) {
 
 /// The title bars under test, read from a file of their own so the preview
 /// can follow an edit: the file is rewritten and the config re-read, which is
-/// the only way hyprbars lets go of buttons it has been given. Run under
+/// the only way CustardBars lets go of buttons it has been given. Run under
 /// `pcall`, so a mistake in it costs the bars and not the preview.
 fn emit_bars(out: &mut String, cfg: &PreviewConfig) {
-    out.push_str("-- The title bars, as the app has them staged right now. hyprbars only\n");
+    out.push_str("-- The title bars, as the app has them staged right now. The plugin only\n");
     out.push_str("-- forgets its buttons when the config is re-read, so the preview rewrites\n");
     out.push_str("-- this file and reloads.\n");
     out.push_str(&format!("pcall(dofile, {})\n\n", lua_quote(&cfg.shader)));

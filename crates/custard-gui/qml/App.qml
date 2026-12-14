@@ -109,7 +109,7 @@ QtObject {
 
     readonly property var look: state.look || ({ options: [], groups: [] })
     readonly property var lookRules: state.lookRules || ({ rules: [], hand: [], catalog: ({}) })
-    // hyprbars: its buttons, whether it is built and loaded, and its preview.
+    // CustardBars: its buttons, whether it is built and loaded, and its preview.
     readonly property var titlebars: state.titlebars || ({ hand: [], actions: [], buttons: null })
     readonly property bool barsLoaded: titlebars.loaded === true
     readonly property var input: state.input || ({ keyboard: null, devices: ({}) })

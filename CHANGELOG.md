@@ -5,15 +5,32 @@ workflow puts each version's section on its GitHub release.
 
 ## Unreleased
 
+- **Title bars come from CustardBars, the app's own plugin, in place of
+  hyprbars.** CustardBars comes in the HyprWindowShade repository: on the
+  Title bars page's Plugin page, **Update** (or **Install**) builds it,
+  then **Enable** it. If hyprbars is still enabled, the Title bars page
+  offers to disable it, since it would draw its own bars over these. Your
+  title bar settings, buttons and look rules move over as they are; save
+  once to write them for CustardBars.
+  - Bars go on floating windows only, unless you turn that off. A window
+    gains or loses its bar as it floats or tiles.
+  - A see-through, blurred bar now matches the blur behind its window,
+    unfocused windows included.
+  - A button acts when you let go of it, so you can take a click back by
+    sliding off the button first.
+  - New settings: a line under the bar, button corners, outlines and
+    shadows, colors for a button under the pointer or held down, and a
+    hard shadow under the window.
 - **Title bar buttons wear the app's own marks.** With **Match the app's
   style** on, close is the hash from the bar's "#!" notification mark,
-  maximize a diamond parted across the middle, and float Hyprland's drop,
-  all drawn like the notification mark: hollow, with fine rules inside.
-  hyprbars can only draw text on a button, so the marks come in a small
-  font, Hyprcustard Marks, which the app puts in
-  `~/.local/share/fonts/hyprcustard`. Hyprland reads fonts only as it
-  starts, so the marks show from your next login; until then the buttons
-  wear ×, + and ◇.
+  maximize a diamond parted across the middle (whole while the window is
+  maximized), and float Hyprland's drop, all drawn like the notification
+  mark: hollow, with fine rules inside.
+- **Each style's bar is more its own.** Neubrutalism's buttons are square,
+  outlined and on hard shadows; they lift under the pointer and sit down
+  into the shadow when held, and the window casts a hard shadow too.
+  Neumorphic buttons are raised off the bar with the app's light and dark
+  shadows. Frosted acrylic's buttons light up under the pointer.
 
 ## 0.24.0
 

@@ -122,7 +122,7 @@ pub enum Group {
     Tablet,
     /// Input: how the cursor is drawn, for when it misbehaves.
     CursorDrawing,
-    /// Title bars (hyprbars): the bar itself.
+    /// Title bars (CustardBars): the bar itself.
     Bars,
     /// Title bars: the window's title on the bar.
     BarTitle,
@@ -207,7 +207,7 @@ impl Group {
 
     /// The page it is on: `look`, what Hyprland draws, `behavior`, how
     /// windows act, `input`, keyboards, mice and the rest, or `titlebars`,
-    /// the hyprbars plugin's.
+    /// the CustardBars plugin's.
     pub fn page(self) -> &'static str {
         match self {
             Group::Bars | Group::BarTitle | Group::BarButtons => "titlebars",
@@ -3458,39 +3458,39 @@ pub static OPTIONS: &[Opt] = &[
         "true",
         "Copies the cursor theme and size into GTK's settings, so GTK apps show the same one.",
     ),
-    // --- title bars (the hyprbars plugin) ---
+    // --- title bars (the CustardBars plugin) ---
     //
     // Hyprland knows these keys only while the plugin is loaded, so the look
     // block writes them behind a test for it: see `config_call`.
     opt(
-        "plugin.hyprbars.enabled",
+        "plugin.custardbars.enabled",
         Group::Bars,
         "Title bars",
         Kind::Bool,
         NONE,
         "true",
-        "A bar across the top of every window, with its title and buttons.",
+        "A bar across the top of a window, with its title and buttons.",
     ),
     opt(
-        "plugin.hyprbars.bar_height",
+        "plugin.custardbars.bar_height",
         Group::Bars,
         "Height",
         Kind::Int,
         (8.0, 64.0, 1.0),
-        "15",
+        "30",
         "",
     ),
     opt(
-        "plugin.hyprbars.bar_color",
+        "plugin.custardbars.bar_color",
         Group::Bars,
         "Bar color",
         Kind::Color,
         NONE,
-        r##""#88333333""##,
+        r##""#ff2b2b2b""##,
         "Look rules can give an app a bar of its own color, or no bar at all.",
     ),
     opt(
-        "plugin.hyprbars.bar_blur",
+        "plugin.custardbars.bar_blur",
         Group::Bars,
         "Blur behind it",
         Kind::Bool,
@@ -3499,16 +3499,16 @@ pub static OPTIONS: &[Opt] = &[
         "Shows through a see-through color. Needs blur on, on the Look page.",
     ),
     opt(
-        "plugin.hyprbars.bar_padding",
+        "plugin.custardbars.bar_padding",
         Group::Bars,
         "Space at the ends",
         Kind::Int,
         (0.0, 40.0, 1.0),
-        "7",
+        "10",
         "",
     ),
     opt(
-        "plugin.hyprbars.bar_part_of_window",
+        "plugin.custardbars.bar_part_of_window",
         Group::Bars,
         "Part of the window",
         Kind::Bool,
@@ -3517,16 +3517,16 @@ pub static OPTIONS: &[Opt] = &[
         "The shadow and rounding go around the bar and the window together.",
     ),
     opt(
-        "plugin.hyprbars.bar_precedence_over_border",
+        "plugin.custardbars.bar_precedence_over_border",
         Group::Bars,
         "Border goes around the bar",
         Kind::Bool,
         NONE,
-        "false",
+        "true",
         "Off, the bar sits outside the window's border.",
     ),
     opt(
-        "plugin.hyprbars.on_double_click",
+        "plugin.custardbars.on_double_click",
         Group::Bars,
         "Double-click runs",
         Kind::Text,
@@ -3535,7 +3535,44 @@ pub static OPTIONS: &[Opt] = &[
         "A command, run when the bar (not a button) is double-clicked. Empty: nothing.",
     ),
     opt(
-        "plugin.hyprbars.bar_title_enabled",
+        "plugin.custardbars.separator_size",
+        Group::Bars,
+        "Line under the bar",
+        Kind::Int,
+        (0.0, 8.0, 1.0),
+        "0",
+        "A rule between the bar and the window, this thick. 0: none.",
+    ),
+    opt(
+        "plugin.custardbars.col.separator",
+        Group::Bars,
+        "Line color",
+        Kind::Color,
+        NONE,
+        r##""#ff000000""##,
+        "",
+    ),
+    opt(
+        "plugin.custardbars.window_shadow_offset",
+        Group::Bars,
+        "Hard shadow under the window",
+        Kind::Int,
+        (0.0, 24.0, 1.0),
+        "0",
+        "A solid shadow this far down and to the right of a window with a bar, as \
+         neubrutalism casts one. 0: none.",
+    ),
+    opt(
+        "plugin.custardbars.col.window_shadow",
+        Group::Bars,
+        "Its color",
+        Kind::Color,
+        NONE,
+        r##""#ff000000""##,
+        "",
+    ),
+    opt(
+        "plugin.custardbars.bar_title_enabled",
         Group::BarTitle,
         "Show the title",
         Kind::Bool,
@@ -3544,7 +3581,7 @@ pub static OPTIONS: &[Opt] = &[
         "",
     ),
     opt(
-        "plugin.hyprbars.col.text",
+        "plugin.custardbars.col.text",
         Group::BarTitle,
         "Title color",
         Kind::Color,
@@ -3553,25 +3590,25 @@ pub static OPTIONS: &[Opt] = &[
         "",
     ),
     opt(
-        "plugin.hyprbars.bar_text_font",
+        "plugin.custardbars.bar_text_font",
         Group::BarTitle,
         "Font",
         Kind::Text,
         NONE,
         r#""Sans""#,
-        "The buttons' icons are drawn in it too.",
+        "A button's text icon is drawn in it too.",
     ),
     opt(
-        "plugin.hyprbars.bar_text_size",
+        "plugin.custardbars.bar_text_size",
         Group::BarTitle,
         "Size",
         Kind::Int,
         (4.0, 40.0, 1.0),
-        "10",
+        "11",
         "",
     ),
     opt(
-        "plugin.hyprbars.bar_text_weight",
+        "plugin.custardbars.bar_text_weight",
         Group::BarTitle,
         "Weight",
         Kind::Text,
@@ -3581,7 +3618,7 @@ pub static OPTIONS: &[Opt] = &[
     ),
     choice(
         opt(
-            "plugin.hyprbars.bar_text_align",
+            "plugin.custardbars.bar_text_align",
             Group::BarTitle,
             "Alignment",
             Kind::Choice,
@@ -3593,7 +3630,7 @@ pub static OPTIONS: &[Opt] = &[
     ),
     choice(
         opt(
-            "plugin.hyprbars.bar_buttons_alignment",
+            "plugin.custardbars.bar_buttons_alignment",
             Group::BarButtons,
             "Side",
             Kind::Choice,
@@ -3604,16 +3641,16 @@ pub static OPTIONS: &[Opt] = &[
         &["right", "left"],
     ),
     opt(
-        "plugin.hyprbars.bar_button_padding",
+        "plugin.custardbars.bar_button_padding",
         Group::BarButtons,
         "Space between them",
         Kind::Int,
         (0.0, 30.0, 1.0),
-        "5",
+        "6",
         "",
     ),
     opt(
-        "plugin.hyprbars.inactive_button_color",
+        "plugin.custardbars.inactive_button_color",
         Group::BarButtons,
         "On other windows",
         Kind::Color,
@@ -3622,7 +3659,7 @@ pub static OPTIONS: &[Opt] = &[
         "The buttons' color on windows that are not focused. Fully clear keeps their own.",
     ),
     opt(
-        "plugin.hyprbars.icon_on_hover",
+        "plugin.custardbars.icon_on_hover",
         Group::BarButtons,
         "Icons only under the pointer",
         Kind::Bool,
@@ -3631,13 +3668,107 @@ pub static OPTIONS: &[Opt] = &[
         "",
     ),
     opt(
-        "plugin.hyprbars.buttons_on_hover",
+        "plugin.custardbars.buttons_on_hover",
         Group::BarButtons,
         "Buttons only under the pointer",
         Kind::Bool,
         NONE,
         "false",
         "Hidden until the pointer is over the bar. The preview has no pointer, so it hides them.",
+    ),
+    opt(
+        "plugin.custardbars.button_radius",
+        Group::BarButtons,
+        "Corner radius",
+        Kind::Int,
+        (-1.0, 32.0, 1.0),
+        "-1",
+        "-1: round buttons.",
+    ),
+    opt(
+        "plugin.custardbars.button_border_size",
+        Group::BarButtons,
+        "Outline",
+        Kind::Int,
+        (0.0, 6.0, 1.0),
+        "0",
+        "",
+    ),
+    opt(
+        "plugin.custardbars.col.button_border",
+        Group::BarButtons,
+        "Outline color",
+        Kind::Color,
+        NONE,
+        r##""#ff000000""##,
+        "",
+    ),
+    choice(
+        opt(
+            "plugin.custardbars.button_shadow",
+            Group::BarButtons,
+            "Shadow",
+            Kind::Choice,
+            NONE,
+            r#""none""#,
+            "Hard: a solid one, down and to the right. Soft: a dark one there and a lit \
+             one up and to the left, as neumorphism raises a shape.",
+        ),
+        &["none", "hard", "soft"],
+    ),
+    opt(
+        "plugin.custardbars.button_shadow_offset",
+        Group::BarButtons,
+        "Shadow distance",
+        Kind::Int,
+        (0.0, 10.0, 1.0),
+        "2",
+        "",
+    ),
+    opt(
+        "plugin.custardbars.button_shadow_range",
+        Group::BarButtons,
+        "Soft shadow's blur",
+        Kind::Int,
+        (0.0, 20.0, 1.0),
+        "4",
+        "",
+    ),
+    opt(
+        "plugin.custardbars.col.button_shadow",
+        Group::BarButtons,
+        "Shadow color",
+        Kind::Color,
+        NONE,
+        r##""#ff000000""##,
+        "A soft shadow's dark side.",
+    ),
+    opt(
+        "plugin.custardbars.col.button_shadow_light",
+        Group::BarButtons,
+        "Lit side",
+        Kind::Color,
+        NONE,
+        r##""#30ffffff""##,
+        "A soft shadow's lit side.",
+    ),
+    opt(
+        "plugin.custardbars.col.button_hover",
+        Group::BarButtons,
+        "Under the pointer",
+        Kind::Color,
+        NONE,
+        r##""#00000000""##,
+        "Laid over a button the pointer is on. Fully clear: nothing.",
+    ),
+    opt(
+        "plugin.custardbars.col.button_pressed",
+        Group::BarButtons,
+        "Held down",
+        Kind::Color,
+        NONE,
+        r##""#00000000""##,
+        "Laid over a button while it is held. Fully clear: nothing.",
     ),
 ];
 
@@ -3692,7 +3823,7 @@ pub fn page_of(key: &str) -> &'static str {
     if let Some(o) = find(key) {
         return o.group.page();
     }
-    if key.starts_with("plugin.hyprbars.") {
+    if key.starts_with("plugin.custardbars.") {
         "titlebars"
     } else if key.starts_with("input.") {
         "input"
@@ -4024,7 +4155,7 @@ pub struct Look {
     /// Animation leaves whose own `hl.animation` line the user chose to keep.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub keep_animations: BTreeSet<String>,
-    /// The title bars' buttons (hyprbars), from the edge inward. `None`
+    /// The title bars' buttons (CustardBars), from the edge inward. `None`
     /// leaves buttons to the user's own config; a list, even an empty one,
     /// replaces theirs, which Save comments out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4039,10 +4170,21 @@ pub struct Look {
     /// settings made here and the user's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bars_style_file: Option<String>,
-    /// Title bars on floating windows only.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    /// Title bars on floating windows only, as a block written for hyprbars
+    /// had it; read, and never written. CustardBars keeps bars to floating
+    /// windows by itself, unless [`crate::titlebars::FLOATING_ONLY`] is
+    /// turned off. See [`Look::migrate`].
+    #[serde(default, skip_serializing)]
     pub bars_floating_only: bool,
+    /// Set when [`Look::migrate`] moved title bars over from hyprbars: the
+    /// file still has hyprbars' Lua until the block is saved again.
+    #[serde(skip)]
+    pub migrated: bool,
 }
+
+/// The look block's schema version now. 2: title bars by CustardBars; a
+/// block from before is moved over as it is read (see [`Look::migrate`]).
+pub const LOOK_VERSION: u32 = 2;
 
 fn one() -> u32 {
     1
@@ -4051,7 +4193,7 @@ fn one() -> u32 {
 impl Default for Look {
     fn default() -> Self {
         Look {
-            version: one(),
+            version: LOOK_VERSION,
             values: BTreeMap::new(),
             curves: BTreeMap::new(),
             animations: BTreeMap::new(),
@@ -4062,6 +4204,7 @@ impl Default for Look {
             hyprpm_reload: false,
             bars_style_file: None,
             bars_floating_only: false,
+            migrated: false,
         }
     }
 }
@@ -4076,7 +4219,6 @@ impl Look {
             && self.bar_buttons.is_none()
             && !self.hyprpm_reload
             && self.bars_style_file.is_none()
-            && !self.bars_floating_only
     }
 
     /// How many things are set here, for the page to count.
@@ -4088,7 +4230,6 @@ impl Look {
             + usize::from(self.bar_buttons.is_some())
             + usize::from(self.hyprpm_reload)
             + usize::from(self.bars_style_file.is_some())
-            + usize::from(self.bars_floating_only)
     }
 
     /// Everything set here as Lua, as it goes into the file: the
@@ -4107,14 +4248,9 @@ impl Look {
         let mut out = String::new();
         let rules = crate::rules::block_lua(&self.rules);
         let buttons = crate::titlebars::buttons_lua(self.bar_buttons.as_deref().unwrap_or(&[]));
-        let floating = if self.bars_floating_only {
-            crate::titlebars::FLOATING_ONLY.to_string()
-        } else {
-            String::new()
-        };
         let loader =
             if self.hyprpm_reload { crate::titlebars::LOADER.to_string() } else { String::new() };
-        for part in [style, settings, rules, buttons, floating, loader] {
+        for part in [style, settings, rules, buttons, loader] {
             if part.is_empty() {
                 continue;
             }
@@ -4124,6 +4260,46 @@ impl Look {
             out.push_str(&part);
         }
         out
+    }
+
+    /// Move a block written for hyprbars over to CustardBars, which took its
+    /// place: its options, which CustardBars has under the same names, its
+    /// rules' title bar effects, and "floating windows only", which was a
+    /// rule and is the plugin's own default now. A block that drew bars on
+    /// every window keeps doing so.
+    pub fn migrate(&mut self) {
+        if self.version >= LOOK_VERSION {
+            return;
+        }
+        self.version = LOOK_VERSION;
+        const OLD: &str = "plugin.hyprbars.";
+        const NEW: &str = "plugin.custardbars.";
+        let had_bars = self.values.keys().any(|k| k.starts_with(OLD))
+            || self.bar_buttons.is_some()
+            || self.bars_style_file.is_some();
+        let had_rules =
+            self.rules.iter().any(|r| r.effects.keys().any(|k| k.starts_with("hyprbars_")));
+        self.migrated = had_bars || had_rules;
+        let moved: Vec<String> =
+            self.values.keys().filter(|k| k.starts_with(OLD)).cloned().collect();
+        for old in moved {
+            let new = format!("{NEW}{}", &old[OLD.len()..]);
+            if let Some(v) = self.values.remove(&old) {
+                self.values.entry(new.clone()).or_insert(v);
+            }
+            if self.keep_values.remove(&old) {
+                self.keep_values.insert(new);
+            }
+        }
+        for rule in &mut self.rules {
+            rule.migrate();
+        }
+        let floating = crate::titlebars::FLOATING_ONLY;
+        // Before, no rule meant bars on every window.
+        if had_bars && !self.bars_floating_only && !self.values.contains_key(floating) {
+            self.values.insert(floating.to_string(), LookValue::Bool(false));
+        }
+        self.bars_floating_only = false;
     }
 
     /// The options, curves and animations as Lua — everything but the rules,
@@ -4195,7 +4371,7 @@ pub fn config_call(values: &[(&str, &LookValue)]) -> String {
     out
 }
 
-/// The plugin an option belongs to: `hyprbars` for `plugin.hyprbars.x`.
+/// The plugin an option belongs to: `custardbars` for `plugin.custardbars.x`.
 fn plugin_of(key: &str) -> Option<&str> {
     key.strip_prefix("plugin.")?.split('.').next().filter(|n| !n.is_empty())
 }
@@ -4283,7 +4459,9 @@ pub fn emit(look: &Look) -> Result<String> {
 pub fn extract(inner: &str) -> Result<Look> {
     for line in inner.lines() {
         if let Some(json) = line.trim().strip_prefix(STATE_PREFIX) {
-            return Ok(serde_json::from_str(json.trim())?);
+            let mut look: Look = serde_json::from_str(json.trim())?;
+            look.migrate();
+            return Ok(look);
         }
     }
     Ok(Look::default())
@@ -4600,14 +4778,15 @@ mod tests {
         let h = LookValue::Int(20);
         let c = LookValue::Color("#ffffffff".into());
         let lua = config_call(&[
-            ("plugin.hyprbars.bar_height", &h),
+            ("plugin.custardbars.bar_height", &h),
             ("decoration.rounding", &r),
-            ("plugin.hyprbars.col.text", &c),
+            ("plugin.custardbars.col.text", &c),
         ]);
-        let (core, guarded) = lua.split_once("if hl.plugin and hl.plugin.hyprbars then\n").unwrap();
-        assert!(core.contains("rounding = 4") && !core.contains("hyprbars"), "{lua}");
+        let (core, guarded) =
+            lua.split_once("if hl.plugin and hl.plugin.custardbars then\n").unwrap();
+        assert!(core.contains("rounding = 4") && !core.contains("custardbars"), "{lua}");
         assert!(
-            guarded.contains("    hl.config({\n        plugin = {\n            hyprbars = {"),
+            guarded.contains("    hl.config({\n        plugin = {\n            custardbars = {"),
             "{lua}"
         );
         assert!(guarded.contains("col = {"), "{lua}");
@@ -4650,11 +4829,47 @@ mod tests {
     }
 
     #[test]
+    fn a_block_written_for_hyprbars_moves_over_to_custardbars() {
+        let old = |json: &str| extract(&format!("{STATE_PREFIX}{json}\n")).unwrap();
+        // Bars on every window, as no rule meant before.
+        let look = old(
+            r#"{"version":1,"values":{"plugin.hyprbars.bar_height":{"int":24},"decoration.rounding":{"int":4}},"keep_values":["plugin.hyprbars.bar_height"],"rules":[{"id":"r1","kind":"window","effects":{"hyprbars_no_bar":{"bool":true}}}]}"#,
+        );
+        assert_eq!(look.values.get("plugin.custardbars.bar_height"), Some(&LookValue::Int(24)));
+        assert!(!look.values.keys().any(|k| k.contains("hyprbars")), "{look:?}");
+        assert!(look.keep_values.contains("plugin.custardbars.bar_height"));
+        assert_eq!(
+            look.values.get(crate::titlebars::FLOATING_ONLY),
+            Some(&LookValue::Bool(false)),
+            "bars stay on every window"
+        );
+        assert!(look.rules[0].effects.contains_key("custardbars_no_bar"));
+        assert!(look.migrated, "to be saved again");
+        assert_eq!(look.rules[0].plugin(), Some("custardbars"));
+        // Floating windows only: the plugin's default, so nothing to write.
+        let look = old(
+            r#"{"version":1,"bars_style_file":"/c/hyprcustard-titlebars.lua","bars_floating_only":true}"#,
+        );
+        assert!(!look.values.contains_key(crate::titlebars::FLOATING_ONLY));
+        assert!(!serde_json::to_string(&look).unwrap().contains("bars_floating_only"));
+        // No bars at all: nothing about them.
+        let look = old(r#"{"version":1,"values":{"decoration.rounding":{"int":4}}}"#);
+        assert_eq!(look.values.len(), 1);
+        assert!(!look.migrated);
+        // A block this version wrote is left alone: there, no option means
+        // the plugin's default.
+        let mut new = Look::default();
+        new.values.insert("plugin.custardbars.bar_height".into(), LookValue::Int(24));
+        let json = serde_json::to_string(&new).unwrap();
+        assert_eq!(old(&json), new);
+    }
+
+    #[test]
     fn a_key_this_version_does_not_offer_still_has_a_page() {
         assert_eq!(page_of("decoration.rounding"), "look");
-        assert_eq!(page_of("plugin.hyprbars.bar_height"), "titlebars");
+        assert_eq!(page_of("plugin.custardbars.bar_height"), "titlebars");
         assert_eq!(page_of("decoration.some_future_option"), "look");
-        assert_eq!(page_of("plugin.hyprbars.some_future_option"), "titlebars");
+        assert_eq!(page_of("plugin.custardbars.some_future_option"), "titlebars");
         assert_eq!(page_of("input.touchpad.some_future_option"), "input");
         assert_eq!(page_of("input.follow_mouse"), "behavior");
     }
@@ -4662,7 +4877,7 @@ mod tests {
     #[test]
     fn title_bar_options_are_on_their_own_page() {
         let bars: Vec<_> =
-            OPTIONS.iter().filter(|o| o.key.starts_with("plugin.hyprbars.")).collect();
+            OPTIONS.iter().filter(|o| o.key.starts_with("plugin.custardbars.")).collect();
         assert!(bars.len() >= 18);
         assert!(bars.iter().all(|o| o.group.page() == "titlebars"));
     }
@@ -4851,7 +5066,7 @@ mod tests {
         look.values.insert("decoration.shadow.color".into(), LookValue::Color("#661d1d1d".into()));
         look.values.insert("decoration.shadow.offset".into(), LookValue::Vec2([2.0, -3.5]));
         let body = emit(&look).unwrap();
-        assert!(body.contains(r#""version":1"#));
+        assert!(body.contains(r#""version":2"#));
         assert!(body.contains(r#"color = "rgba(1d1d1d66)","#));
         assert!(body.contains("offset = { 2, -3.5 },"));
         let doc = crate::block::splice_with("-- mine\n", &body, &MARKERS).unwrap();

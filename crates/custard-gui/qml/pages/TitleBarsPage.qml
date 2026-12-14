@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Effects
 import dev.hyprcustard.gui
 
-// Title bars on windows, from the hyprbars plugin.
+// Title bars on windows, from CustardBars, the app's own plugin.
 //
 // The bar's settings are look options, shown and saved the way the Look
 // page's are. Above them: whether the plugin is there to draw anything, and
 // the buttons, which are a list rather than options. Beside them, the
-// preview: hyprbars itself, in a nested Hyprland, on two windows.
+// preview: CustardBars itself, in a nested Hyprland, on two windows.
 LookPage {
     id: barsPage
 
@@ -50,7 +51,7 @@ LookPage {
             shaderPath: barsPage.bars.previewPath || ""
             shaderName: "title bars"
             ready: barsPage.bars.built === true
-            notReady: "hyprbars is not installed: the Plugin page under this one installs it"
+            notReady: "CustardBars is not installed: the Plugin page under this one installs it"
         }
     }
 
@@ -58,12 +59,46 @@ LookPage {
         ColumnLayout {
             spacing: Theme.pad
 
+            // --- hyprbars, which drew them before ------------------------------
+            Card {
+                Layout.fillWidth: true
+                visible: barsPage.bars.oldLoaded === true || barsPage.bars.oldEnabled === true
+                title: "hyprbars is still on"
+
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Theme.warn
+                    font.pixelSize: Theme.fontSize
+                    text: "The app draws title bars with its own plugin, CustardBars, now. hyprbars, "
+                          + "which it used before, is still "
+                          + (barsPage.bars.oldEnabled ? "enabled in hyprpm" : "loaded")
+                          + ", and would draw its bars over these. Your settings from before are "
+                          + "here, moved over: Save writes them for CustardBars."
+                          + (barsPage.bars.oldEnabled ? ""
+                             : " Something other than hyprpm loads it; take that out of your config.")
+                }
+
+                ButtonRow {
+                    spacing: Theme.gap
+                    visible: barsPage.bars.oldEnabled === true
+                    PillButton {
+                        primary: true
+                        text: "Disable hyprbars"
+                        enabled: !App.hyprpmBusy
+                        tooltip: "hyprpm disable hyprbars — it stays installed, with hyprwm's "
+                                 + "other plugins"
+                        onClicked: App.hyprpm("disable", barsPage.bars.oldName || "hyprbars")
+                    }
+                }
+            }
+
             // --- is there a plugin to draw them? -----------------------------
             Card {
                 Layout.fillWidth: true
                 // Nothing to say once it is loaded.
                 visible: !App.barsLoaded
-                title: barsPage.bars.built ? "hyprbars is not loaded" : "hyprbars is not installed"
+                title: barsPage.bars.built ? "CustardBars is not loaded" : "CustardBars is not installed"
 
                 Text {
                     width: parent.width
@@ -74,8 +109,9 @@ LookPage {
                           ? "It is built, but your session is not running it, so nothing here "
                             + "shows on your windows yet. Enable it on the Plugin page under this "
                             + "one, then Reload there. The preview runs it either way."
-                          : "hyprbars comes from hyprwm's own hyprland-plugins repository. The "
-                            + "Plugin page under this one installs it with hyprpm. You can set "
+                          : "CustardBars comes in the HyprWindowShade repository, beside the "
+                            + "shader plugin. The Plugin page under this one installs it with "
+                            + "hyprpm. You can set "
                             + "everything here first; it is saved behind a check that the plugin "
                             + "is loaded."
                 }
@@ -95,7 +131,7 @@ LookPage {
                     font.pixelSize: Theme.fontSize
                     text: !barsPage.bars.loadAtLogin
                           ? "Nothing in hyprland.lua runs hyprpm reload, which is what loads the "
-                            + "plugins hyprpm has enabled, so hyprbars would not load at login by "
+                            + "plugins hyprpm has enabled, so CustardBars would not load at login by "
                             + "itself. If you load plugins some other way, leave this be."
                           : barsPage.bars.loadAtLoginSaved
                           ? "The look block runs hyprpm reload at login, loading every plugin "
@@ -150,20 +186,9 @@ LookPage {
                             + "rewrites when the style, theme or scheme changes. Anything you set "
                             + "further down wins over the style. Window borders, corners and shadows "
                             + "stay as the Look page sets them. The buttons carry the app's own "
-                            + "marks: a hash to close, a parted diamond to maximize and Hyprland's "
-                            + "drop to float, from a small font the app puts in your fonts folder."
+                            + "marks: a hash to close, a parted diamond to maximize (whole while "
+                            + "the window is maximized) and Hyprland's drop to float."
                             + (barsPage.bars.followSaved ? "" : " Save to put it on your windows.")
-                }
-
-                Text {
-                    width: parent.width
-                    visible: barsPage.follow && barsPage.bars.followSaved === true
-                             && barsPage.bars.marks === "next"
-                    wrapMode: Text.WordWrap
-                    color: Theme.fgDim
-                    font.pixelSize: Theme.fontSize
-                    text: "Hyprland reads fonts only as it starts, so the marks show from your next "
-                          + "login. Until then the buttons wear ×, + and ◇."
                 }
 
                 Text {
@@ -222,7 +247,7 @@ LookPage {
                            : "Every window has a bar. Turn this on to keep them to floating windows, "
                              + "which you can then drag by the bar, and leave tiled windows bare.")
                           + (barsPage.bars.floatingOnly !== barsPage.bars.floatingOnlySaved
-                             ? " Save to put it on your windows." : "")
+                             ? " Save to keep it." : "")
                           + (barsPage.bars.floatingOnly
                              ? " The preview shows its windows with bars either way." : "")
                 }
@@ -326,6 +351,7 @@ LookPage {
                         readonly property var modelData: (barsPage.managed && barsPage.buttons[buttonRow.index])
                                                          || ({ bg: "#00000000", fg: "#00000000", icon: "", size: 14, action: "", actionName: "custom" })
                         readonly property bool custom: buttonRow.modelData.actionName === "custom"
+                        readonly property bool pictured: (buttonRow.modelData.image || "") !== ""
 
                         width: parent.width
                         implicitHeight: buttonColumn.implicitHeight + Theme.gap * 2
@@ -361,9 +387,29 @@ LookPage {
 
                                     Text {
                                         anchors.centerIn: parent
+                                        visible: !buttonRow.pictured
                                         text: buttonRow.modelData.icon
                                         color: buttonRow.modelData.fg
                                         font.pixelSize: 14
+                                    }
+
+                                    // Its picture, white, tinted in the icon's color as
+                                    // the plugin tints it.
+                                    Image {
+                                        id: picture
+                                        anchors.centerIn: parent
+                                        visible: false
+                                        width: 13
+                                        height: 13
+                                        smooth: false
+                                        source: buttonRow.pictured ? "file://" + buttonRow.modelData.image : ""
+                                    }
+                                    MultiEffect {
+                                        visible: buttonRow.pictured
+                                        source: picture
+                                        anchors.fill: picture
+                                        colorization: 1.0
+                                        colorizationColor: buttonRow.modelData.fg
                                     }
                                 }
 
@@ -391,7 +437,9 @@ LookPage {
                                     text: buttonRow.modelData.icon
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 600
-                                    ToolTip.text: "A letter, a symbol, or a Nerd Font glyph, in the title's font"
+                                    ToolTip.text: buttonRow.pictured
+                                                  ? "Shown in place of the picture if it cannot be read"
+                                                  : "A letter, a symbol, or a Nerd Font glyph, in the title's font"
                                     onCommit: function (v) {
                                         if (v !== buttonRow.modelData.icon)
                                             barsPage.setButton(buttonRow.index, { icon: v })
@@ -455,6 +503,29 @@ LookPage {
                                 onCommit: function (v) {
                                     if (v.trim() !== buttonRow.modelData.action)
                                         barsPage.setButton(buttonRow.index, { action: v.trim() })
+                                }
+                            }
+
+                            // A picture on it: the app's marks, or one from their config.
+                            RowLayout {
+                                width: parent.width
+                                visible: buttonRow.pictured
+                                spacing: Theme.gap
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideMiddle
+                                    color: Theme.fgDim
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    text: "Picture: " + (buttonRow.modelData.image || "")
+                                          + (buttonRow.modelData.activeWhen
+                                             ? ", another while " + buttonRow.modelData.activeWhen : "")
+                                }
+                                PillButton {
+                                    compact: true
+                                    text: "Use the text"
+                                    tooltip: "Take the picture off, and show the icon text instead"
+                                    onClicked: barsPage.setButton(buttonRow.index, { image: "", imageActive: "",
+                                                                                    activeWhen: "", iconSize: 0 })
                                 }
                             }
 

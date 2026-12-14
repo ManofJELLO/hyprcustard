@@ -233,30 +233,30 @@ pub const EFFECTS: &[Field] = &[
         "false",
     ),
     field(W, "no_anim", "No animations", "", Kind::Bool, NONE, "true"),
-    // The hyprbars plugin's. Written as `["hyprbars:no_bar"]`; see `lua_key`.
+    // The CustardBars plugin's. Written as `["custardbars:no_bar"]`; see `lua_key`.
     field(
         W,
-        "hyprbars_no_bar",
+        "custardbars_no_bar",
         "No title bar",
-        "From the hyprbars plugin. A rule with a title bar setting waits for it to load.",
+        "From the CustardBars plugin. A rule with a title bar setting waits for it to load.",
         Kind::Bool,
         NONE,
         "true",
     ),
     field(
         W,
-        "hyprbars_bar_color",
+        "custardbars_bar_color",
         "Title bar color",
-        "From the hyprbars plugin. A rule with a title bar setting waits for it to load.",
+        "From the CustardBars plugin. A rule with a title bar setting waits for it to load.",
         Kind::Color,
         NONE,
         r##""#ff3a3a5a""##,
     ),
     field(
         W,
-        "hyprbars_title_color",
+        "custardbars_title_color",
         "Title bar text color",
-        "From the hyprbars plugin. A rule with a title bar setting waits for it to load.",
+        "From the CustardBars plugin. A rule with a title bar setting waits for it to load.",
         Kind::Color,
         NONE,
         r##""#ffffffff""##,
@@ -445,7 +445,20 @@ impl Rule {
     /// effects: Hyprland calls the field unknown until then, and refuses the
     /// whole rule.
     pub fn plugin(&self) -> Option<&'static str> {
-        self.effects.keys().any(|k| k.starts_with("hyprbars_")).then_some("hyprbars")
+        self.effects.keys().any(|k| k.starts_with(BARS)).then_some("custardbars")
+    }
+
+    /// Move a rule written for hyprbars over to CustardBars, whose effects
+    /// have the same names.
+    pub fn migrate(&mut self) {
+        let old: Vec<String> =
+            self.effects.keys().filter(|k| k.starts_with("hyprbars_")).cloned().collect();
+        for key in old {
+            if let Some(v) = self.effects.remove(&key) {
+                let new = format!("{BARS}{}", &key["hyprbars_".len()..]);
+                self.effects.entry(new).or_insert(v);
+            }
+        }
     }
 
     /// `HANDLES[id] = <call>`, behind a check for the plugin it needs, if it
@@ -586,11 +599,14 @@ fn effect_lua(key: &str, v: &LookValue) -> String {
     }
 }
 
+/// The start of the title bar plugin's effects' keys here.
+const BARS: &str = "custardbars_";
+
 /// A field's key as Lua writes it: a plugin's effects are named
 /// `plugin:effect`, which has to go in brackets.
 fn lua_key(key: &str) -> String {
-    match key.strip_prefix("hyprbars_") {
-        Some(rest) => format!("[\"hyprbars:{rest}\"]"),
+    match key.strip_prefix(BARS) {
+        Some(rest) => format!("[\"custardbars:{rest}\"]"),
         None => key.to_string(),
     }
 }
@@ -1319,17 +1335,17 @@ mod tests {
             RuleKind::Window,
             &[("class", LookValue::Text("kitty".into()))],
             &[
-                ("hyprbars_no_bar", LookValue::Bool(true)),
-                ("hyprbars_bar_color", LookValue::Color("#ff2040d0".into())),
+                ("custardbars_no_bar", LookValue::Bool(true)),
+                ("custardbars_bar_color", LookValue::Color("#ff2040d0".into())),
             ],
         );
-        assert_eq!(r.plugin(), Some("hyprbars"));
+        assert_eq!(r.plugin(), Some("custardbars"));
         let call = r.call(false);
-        assert!(call.contains("[\"hyprbars:no_bar\"] = true"), "{call}");
-        assert!(call.contains("[\"hyprbars:bar_color\"] = \"rgba(2040d0ff)\""), "{call}");
+        assert!(call.contains("[\"custardbars:no_bar\"] = true"), "{call}");
+        assert!(call.contains("[\"custardbars:bar_color\"] = \"rgba(2040d0ff)\""), "{call}");
         let block = block_lua(std::slice::from_ref(&r));
         assert!(
-            block.contains("if hl.plugin and hl.plugin.hyprbars then\n    hyprcustard_rules["),
+            block.contains("if hl.plugin and hl.plugin.custardbars then\n    hyprcustard_rules["),
             "{block}"
         );
         assert!(block.trim_end().ends_with("end"), "{block}");

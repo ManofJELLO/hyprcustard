@@ -41,10 +41,13 @@ pub(crate) fn spec() -> &'static toml::Table {
     SPEC_TABLE.get_or_init(|| SPEC.parse().unwrap_or_default())
 }
 
-/// A number from the spec, as a dark or a light background has it.
+/// A number from the spec, as a dark or a light background has it. A table
+/// inside another is named with a dot: `depth.bar`.
 pub(crate) fn num(table: &str, key: &str, dark: bool) -> f64 {
     let as_f = |v: &toml::Value| v.as_float().or_else(|| v.as_integer().map(|i| i as f64));
-    let v = spec().get(table).and_then(|t| t.get(key));
+    let mut parts = table.split('.');
+    let first = parts.next().and_then(|p| spec().get(p));
+    let v = parts.fold(first, |t, p| t.and_then(|t| t.get(p))).and_then(|t| t.get(key));
     match v {
         Some(toml::Value::Array(pair)) if pair.len() == 2 => {
             as_f(&pair[if dark { 0 } else { 1 }]).unwrap_or(0.0)

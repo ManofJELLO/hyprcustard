@@ -48,8 +48,11 @@ pub struct Live {
     pub running: bool,
     /// Whether the plugin reports itself loaded.
     pub plugin_loaded: bool,
-    /// Whether hyprbars is loaded, so title bar settings reach the desktop.
+    /// Whether CustardBars is loaded, so title bar settings reach the desktop.
     pub bars_loaded: bool,
+    /// Whether hyprbars, which the app drew title bars with before, is still
+    /// loaded, drawing its own bars over CustardBars'.
+    pub old_bars_loaded: bool,
     /// Window classes currently on screen.
     pub classes: Vec<String>,
     /// Layer namespaces currently mapped.
@@ -197,8 +200,9 @@ pub struct Session {
     /// The `key = value` entries in the user's own `hl.config` tables. One
     /// whose option the look block sets is commented out on the next save.
     config_values: Vec<theirs::HandValue>,
-    /// The hyprbars buttons the user added themselves. Commented out on the
-    /// next save once the app sets buttons, so none is drawn twice.
+    /// The title bar buttons the user added themselves, for CustardBars or
+    /// hyprbars. Commented out on the next save once the app sets buttons, so
+    /// none is drawn twice.
     config_buttons: Vec<titlebars::HandButton>,
     /// Whether the config runs `hyprpm reload` at all, so a plugin enabled
     /// in hyprpm loads at login.
@@ -351,7 +355,7 @@ impl Session {
             settings,
             saved: config.clone(),
             config,
-            saved_look: look.clone(),
+            saved_look: saved_look_of(&look),
             look,
             config_curves,
             config_animations,
@@ -945,9 +949,9 @@ impl Session {
         // keeping it up to date.
         if self.look.bars_style_file.is_none() && bars_file.is_file() {
             let _ = std::fs::remove_file(&bars_file);
-            // And the marks' font, unless buttons set here still use one.
+            // And the marks, unless buttons set here still use one.
             let marked = self.look.bar_buttons.iter().flatten().any(|b| {
-                titlebars::MARKS.iter().any(|(m, _)| b.icon.contains(titlebars::mark_char(m)))
+                titlebars::Marks::is_mark(&b.image) || titlebars::Marks::is_mark(&b.image_active)
             });
             if !marked {
                 titlebars::Marks::remove();
@@ -1083,8 +1087,8 @@ impl Session {
         let look_was_dirty = self.look != look;
         self.config = config.clone();
         self.saved = config;
-        self.look = look.clone();
-        self.saved_look = look;
+        self.saved_look = saved_look_of(&look);
+        self.look = look;
         self.read_theirs();
         self.moves.clear();
         // Unsaved look edits are on the desktop as well as in the app.
@@ -2145,7 +2149,7 @@ impl Session {
 
     /// Write the title bars' style file again in the app's look as it is
     /// now, when the saved look block loads it, and have Hyprland read it:
-    /// a config-only reload, since hyprbars keeps its buttons until then,
+    /// a config-only reload, since the plugin keeps its buttons until then,
     /// with the unsaved edits laid back over. `reloaded` when the config was
     /// re-read already, which still calls for the edits.
     fn restyle_titlebars(&mut self, reloaded: bool) {
@@ -3408,6 +3412,7 @@ pub fn probe_live() -> Live {
         running,
         plugin_loaded: loaded.iter().any(|n| n == "HyprWindowShade"),
         bars_loaded: loaded.iter().any(|n| n == titlebars::PLUGIN),
+        old_bars_loaded: loaded.iter().any(|n| n == titlebars::OLD_PLUGIN),
         classes: if running { hyprctl::classes().unwrap_or_default() } else { Vec::new() },
         namespaces: if running {
             hyprctl::layer_namespaces().unwrap_or_default()
@@ -3504,7 +3509,7 @@ fn read_config_values(path: &Path) -> Vec<theirs::HandValue> {
     config_tree::read(path).gather(theirs::hand_values, |v, f| v.file = f.to_string())
 }
 
-/// The hyprbars `add_button` calls in the config at `path` and the files it
+/// The CustardBars and hyprbars `add_button` calls in the config at `path` and the files it
 /// loads, outside the app's blocks.
 fn read_config_buttons(path: &Path) -> Vec<titlebars::HandButton> {
     config_tree::read(path).gather(titlebars::hand_buttons, |b, f| b.file = f.to_string())
@@ -3525,6 +3530,18 @@ fn read_config_animations(path: &Path) -> Vec<motion::HandAnimation> {
 /// the app's blocks.
 fn read_hand_rules(path: &Path) -> Vec<HandRule> {
     config_tree::read(path).gather(rules::in_config, |r, f| r.file = f.to_string())
+}
+
+/// What the file holds, as the app compares the look against to say whether
+/// it needs saving. A block moved over from hyprbars as it was read is in
+/// the app as CustardBars' already, but still hyprbars' Lua in the file:
+/// marked as different, so Save is offered and writes it anew.
+fn saved_look_of(look: &Look) -> Look {
+    let mut saved = look.clone();
+    if look.migrated {
+        saved.version = 0;
+    }
+    saved
 }
 
 fn read_look(path: &Path) -> Result<Look> {
@@ -4074,10 +4091,20 @@ mod tests {
         let written = std::fs::read_to_string(&cfg_path).unwrap();
         let block = &written[written.find(look::MARKERS.begin).unwrap()..];
         assert!(block.contains(&format!("pcall(dofile, \"{}\")", style_path.display())), "{block}");
-        assert!(block.contains("[\"hyprbars:no_bar\"] = true"), "{block}");
+        // Floating windows only is the plugin's default: nothing to write.
+        assert!(!block.contains("floating_only"), "{block}");
+        assert_eq!(s.state()["titlebars"]["floatingOnly"], true);
         // The style brings its buttons, so their own one is commented out.
         assert!(titlebars::hand_buttons(&written).is_empty(), "{written}");
         assert_eq!(s.state()["titlebars"]["followSaved"], true);
+
+        // Bars on tiled windows too: written as the plugin's option.
+        s.command("bars.floatingOnly", &json!({ "on": false })).unwrap();
+        assert_eq!(s.state()["titlebars"]["floatingOnly"], false);
+        assert_eq!(s.state()["titlebars"]["floatingOnlySaved"], true);
+        s.save().unwrap();
+        let written = std::fs::read_to_string(&cfg_path).unwrap();
+        assert!(written.contains("floating_only = false"), "{written}");
 
         // A new style reaches the file.
         s.settings.style = "acrylic".into();
@@ -4087,7 +4114,10 @@ mod tests {
         // Buttons set on the page leave the style's out. They start as the
         // style's.
         s.command("bars.startButtons", &json!({ "fromStyle": true })).unwrap();
-        assert_eq!(s.look.bar_buttons, Some(titlebars::styled(&s.app_look(), false).1));
+        assert_eq!(
+            s.look.bar_buttons,
+            Some(titlebars::styled(&s.app_look(), titlebars::Marks::install().as_ref()).1)
+        );
         s.save().unwrap();
         let written = std::fs::read_to_string(&cfg_path).unwrap();
         assert!(
@@ -4130,7 +4160,7 @@ mod tests {
         assert_eq!(view["buttons"][1]["icon"], "X");
         assert_eq!(view["buttonsChanged"], true);
 
-        s.command("look.set", &json!({ "key": "plugin.hyprbars.bar_height", "value": 24 }))
+        s.command("look.set", &json!({ "key": "plugin.custardbars.bar_height", "value": 24 }))
             .unwrap();
         let msg = s.save().unwrap();
         assert!(msg.contains("one of your own title bar button"), "{msg}");
@@ -4142,8 +4172,12 @@ mod tests {
             "{written}"
         );
         let block = &written[written.find(look::MARKERS.begin).unwrap()..];
-        assert_eq!(block.matches("if hl.plugin and hl.plugin.hyprbars then").count(), 2, "{block}");
-        assert_eq!(block.matches("hl.plugin.hyprbars.add_button(").count(), 2, "{block}");
+        assert_eq!(
+            block.matches("if hl.plugin and hl.plugin.custardbars then").count(),
+            2,
+            "{block}"
+        );
+        assert_eq!(block.matches("hl.plugin.custardbars.add_button(").count(), 2, "{block}");
         assert!(block.contains("bar_height = 24"), "{block}");
         assert!(titlebars::hand_buttons(&written).is_empty());
         assert_eq!(read_look(&cfg_path).unwrap(), s.look);
@@ -4156,7 +4190,7 @@ mod tests {
         // Clearing the Look page's settings leaves the title bars alone.
         s.command("look.set", &json!({ "key": "decoration.rounding", "value": 3 })).unwrap();
         s.command("look.resetAll", &json!({ "pages": ["look", "behavior"] })).unwrap();
-        assert!(s.look.values.contains_key("plugin.hyprbars.bar_height"));
+        assert!(s.look.values.contains_key("plugin.custardbars.bar_height"));
         assert!(!s.look.values.contains_key("decoration.rounding"));
 
         // Loading plugins at login, when nothing else does.
@@ -4177,7 +4211,7 @@ mod tests {
         );
         std::fs::write(&cfg_path, &text).unwrap();
         s.reload_from_disk().unwrap();
-        s.command("look.set", &json!({ "key": "plugin.hyprbars.bar_height", "value": 20 }))
+        s.command("look.set", &json!({ "key": "plugin.custardbars.bar_height", "value": 20 }))
             .unwrap();
         let msg = s.save().unwrap();
         assert!(msg.contains("Took hyprpm reload out"), "{msg}");

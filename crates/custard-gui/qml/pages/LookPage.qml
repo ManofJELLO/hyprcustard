@@ -14,7 +14,7 @@ Item {
     id: page
 
     // Which page this is: "look", what Hyprland draws, "behavior", how
-    // windows and input act, or "titlebars", the hyprbars plugin's. All of
+    // windows and input act, or "titlebars", the CustardBars plugin's. All of
     // them edit the same look block.
     property string section: "look"
     readonly property bool behavior: page.section === "behavior"
@@ -28,7 +28,7 @@ Item {
     property Component sidePane: null
     readonly property bool sideBySide: page.width > 980
 
-    // Title bar settings reach the desktop only while hyprbars is loaded.
+    // Title bar settings reach the desktop only while CustardBars is loaded.
     readonly property bool pluginAbsent: page.titlebars && !App.barsLoaded
 
     readonly property var look: App.look
@@ -79,11 +79,11 @@ Item {
     // The switch a row depends on: a shadow's size means nothing with
     // shadows off.
     function parentOf(key) {
-        if (key.indexOf("plugin.hyprbars.") === 0) {
-            if (key === "plugin.hyprbars.col.text" || key.indexOf("plugin.hyprbars.bar_text_") === 0)
-                return "plugin.hyprbars.bar_title_enabled"
-            if (key !== "plugin.hyprbars.enabled")
-                return "plugin.hyprbars.enabled"
+        if (key.indexOf("plugin.custardbars.") === 0) {
+            if (key === "plugin.custardbars.col.text" || key.indexOf("plugin.custardbars.bar_text_") === 0)
+                return "plugin.custardbars.bar_title_enabled"
+            if (key !== "plugin.custardbars.enabled")
+                return "plugin.custardbars.enabled"
             return ""
         }
         if (key === "decoration.dim_strength")
@@ -310,7 +310,7 @@ Item {
                            : (page.behavior ? "Behavior" : "Look")
                     subtitle: page.titlebars
                               ? "A bar across the top of each window, with its title and buttons, "
-                                + "drawn by the hyprbars plugin. Only what you change is written, into "
+                                + "drawn by CustardBars, the app's own plugin. Only what you change is written, into "
                                 + "the look block at the end of hyprland.lua, behind a check that the "
                                 + "plugin is loaded, so your config stays quiet without it."
                               : page.input
@@ -349,7 +349,7 @@ Item {
                                        + ((App.state.setup || {}).state === "ready"
                                           ? " Changes are still saved." : "")
                             if (page.pluginAbsent)
-                                return "hyprbars is not loaded in your session, so these are its "
+                                return "CustardBars is not loaded in your session, so these are its "
                                        + "defaults, or what your own config sets, and changes show in "
                                        + "the preview only. Saved, they take effect once it loads."
                                        + (page.look.dirty ? " Unsaved changes: Save writes them." : "")

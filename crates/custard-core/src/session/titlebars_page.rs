@@ -1,10 +1,10 @@
-//! The Title bars page's half of the session: hyprbars' buttons, whether
+//! The Title bars page's half of the session: CustardBars' buttons, whether
 //! the plugin is there, and what the preview should draw.
 //!
 //! The bar's options are look options (see [`crate::look`]) and go through
 //! `look.set` like the Look page's. Only the buttons are kept here, in the
 //! look block too, and they reach the desktop only when the saved file is
-//! read again: hyprbars cannot drop a button it has been given until then.
+//! read again: the plugin cannot drop a button it has been given until then.
 
 use serde_json::{json, Value};
 
@@ -35,16 +35,16 @@ impl Session {
             "styleFile": paths::contract(
                 &self.settings.resolved_config_path().with_file_name(titlebars::STYLE_FILE),
             ),
-            // The buttons' marks: "live" when this Hyprland draws them,
-            // "next" when it starts too early to and the next login will,
-            // "none" before the style has installed their font.
-            "marks": match titlebars::Marks::installed() {
-                Some(m) if m.live() => "live",
-                Some(_) => "next",
-                None => "none",
-            },
-            "floatingOnly": self.look.bars_floating_only,
-            "floatingOnlySaved": self.saved_look.bars_floating_only,
+            // Bars on floating windows only: the plugin's default.
+            "floatingOnly": floating_only(&self.look),
+            "floatingOnlySaved": floating_only(&self.saved_look),
+            // hyprbars, which the app used before, still loaded or enabled:
+            // its bars would be drawn over these.
+            "oldLoaded": self.live.old_bars_loaded,
+            "oldEnabled": hyprpm::list()
+                .map(|l| l.iter().any(|p| p.name == titlebars::OLD_PLUGIN && p.enabled))
+                .unwrap_or(false),
+            "oldName": titlebars::OLD_PLUGIN,
             "built": so.is_some(),
             "soPath": so.map(|p| paths::contract(&p)).unwrap_or_default(),
             "buttons": self.look.bar_buttons
@@ -80,10 +80,7 @@ impl Session {
                 // The style's own three, when the bars are in the app's style.
                 let from_style = payload.get("fromStyle").and_then(Value::as_bool) == Some(true);
                 self.look.bar_buttons = Some(if from_style {
-                    // The marks only once this Hyprland can draw them: the
-                    // page's buttons go in as they are.
-                    let live = titlebars::Marks::installed().is_some_and(|m| m.live());
-                    titlebars::styled(&self.app_look(), live).1
+                    titlebars::styled(&self.app_look(), titlebars::Marks::install().as_ref()).1
                 } else {
                     titlebars::starter()
                 });
@@ -123,8 +120,20 @@ impl Session {
                 Ok(None)
             }
             "bars.floatingOnly" => {
-                self.look.bars_floating_only =
-                    payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                // An option of the plugin's, on by default: only off is
+                // written.
+                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                let key = titlebars::FLOATING_ONLY;
+                let value = LookValue::Bool(on);
+                if self.live.bars_loaded {
+                    look::apply_live(&[(key, &value)])?;
+                    self.live.look.insert(key.to_string(), value.clone());
+                }
+                if on {
+                    self.look.values.remove(key);
+                } else {
+                    self.look.values.insert(key.to_string(), value);
+                }
                 Ok(None)
             }
             "bars.leaveButtons" => {
@@ -135,9 +144,9 @@ impl Session {
                 self.look.bar_buttons.get_or_insert_with(Vec::new).push(Button {
                     bg: "#ff808080".into(),
                     fg: "#ff1e1e1e".into(),
-                    size: 14,
                     icon: "•".into(),
                     action: String::new(),
+                    ..titlebars::starter().remove(0)
                 });
                 Ok(None)
             }
@@ -168,7 +177,7 @@ impl Session {
         }
     }
 
-    /// The hyprbars Lua the preview runs: every option with a value to show
+    /// The CustardBars Lua the preview runs: every option with a value to show
     /// and the buttons, as the desktop would have them after a save. It
     /// leaves out "floating windows only": the preview's windows are tiled,
     /// and are there to show the bar.
@@ -182,12 +191,11 @@ impl Session {
         // In the app's style, the style's values come under the ones set
         // here and over everything else, and the colors file leaves the
         // bar's colors to it.
-        // The preview's Hyprland starts after the font is installed, so it
-        // draws the marks whenever the font is there.
-        let styled =
-            self.look.bars_style_file.as_ref().map(|_| {
-                titlebars::styled(&self.app_look(), titlebars::Marks::installed().is_some())
-            });
+        let styled = self
+            .look
+            .bars_style_file
+            .as_ref()
+            .map(|_| titlebars::styled(&self.app_look(), titlebars::Marks::install().as_ref()));
         let from_style = |key: &str| {
             styled
                 .as_ref()
@@ -266,7 +274,9 @@ impl Session {
         desktop_backdrop: bool,
     ) -> Result<preview::Request> {
         let plugin_so = hyprpm::plugin_so(titlebars::PLUGIN).ok_or_else(|| {
-            Error::other("could not find hyprbars.so — install hyprbars from its Plugin page first")
+            Error::other(
+                "could not find CustardBars.so — install CustardBars from its Plugin page first",
+            )
         })?;
         Ok(preview::Request {
             original: std::path::PathBuf::from("titlebars.lua"),
@@ -281,4 +291,10 @@ impl Session {
             bars: true,
         })
     }
+}
+
+/// Whether `look` keeps bars to floating windows: unless it turns the
+/// plugin's option off.
+fn floating_only(look: &look::Look) -> bool {
+    look.values.get(titlebars::FLOATING_ONLY) != Some(&LookValue::Bool(false))
 }

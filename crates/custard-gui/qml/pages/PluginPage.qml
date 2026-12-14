@@ -21,13 +21,13 @@ Item {
     property bool follow: true
 
     // The plugin this page is for. HyprWindowShade's by default, from the
-    // settings; the hyprbars section hands its own in, fixed.
+    // settings; the CustardBars section hands its own in, fixed.
     property string pluginName: App.settings.plugin_name || "HyprWindowShade"
     property string repoUrl: App.settings.plugin_repo_url || ""
     // Whether the repository and plugin name can be changed here.
     property bool editableSource: true
     // Whether Remove is offered. hyprpm removes a whole repository, and
-    // hyprbars shares its with hyprwm's other plugins.
+    // CustardBars shares its with the shader plugin.
     property bool canRemove: true
     property string removeNote: ""
     // Whether the running compositor has it loaded.
@@ -41,13 +41,32 @@ Item {
     readonly property bool hyprpmPresent: page.pluginStatus.installed === true
     readonly property string statusError: page.pluginStatus.error || ""
 
-    // The plugin this app is a front end for, among everything hyprpm has.
+    // The plugin this app is a front end for, among everything hyprpm has:
+    // by its own name, else by its repository's, which can hold several.
     readonly property var entry: {
         var list = page.pluginStatus.plugins || []
         for (var i = 0; i < list.length; ++i)
-            if (list[i].name === page.pluginName || list[i].repository === page.pluginName)
+            if (list[i].name === page.pluginName)
                 return list[i]
+        if (page.repoName !== "")
+            return null
+        for (let j = 0; j < list.length; ++j)
+            if (list[j].repository === page.pluginName)
+                return list[j]
         return null
+    }
+    // The repository the plugin comes in, when it holds others too. Added
+    // before the plugin was in it, hyprpm has not built the plugin yet, and
+    // Update does.
+    property string repoName: ""
+    readonly property bool repoInstalled: {
+        if (page.repoName === "")
+            return false
+        const list = page.pluginStatus.plugins || []
+        for (let i = 0; i < list.length; ++i)
+            if (list[i].repository === page.repoName)
+                return true
+        return false
     }
 
     readonly property bool installed: page.entry !== null
@@ -55,8 +74,8 @@ Item {
     readonly property bool busy: App.hyprpmBusy
 
     // What "run this in a terminal instead" should run.
-    readonly property string mainOp: page.installed ? "update" : "add"
-    readonly property string mainArg: page.installed ? "" : page.repoUrl
+    readonly property string mainOp: page.installed || page.repoInstalled ? "update" : "add"
+    readonly property string mainArg: page.installed || page.repoInstalled ? "" : page.repoUrl
 
     Component.onCompleted: page.refreshStatus()
 
@@ -220,7 +239,7 @@ Item {
                 PillButton {
                     text: "Install"
                     primary: true
-                    visible: !page.installed
+                    visible: !page.installed && !page.repoInstalled
                     enabled: page.hyprpmPresent && !page.busy && page.repoUrl !== ""
                     tooltip: "hyprpm add " + page.repoUrl
                     onClicked: App.hyprpm("add", page.repoUrl)
@@ -228,7 +247,7 @@ Item {
 
                 PillButton {
                     text: "Update"
-                    primary: page.installed
+                    primary: page.installed || page.repoInstalled
                     enabled: page.hyprpmPresent && !page.busy
                     tooltip: "hyprpm update — rebuilds every plugin against the Hyprland you "
                              + "are running now. This is the slow one."
@@ -253,8 +272,8 @@ Item {
                 PillButton {
                     text: "Run in a terminal"
                     enabled: page.hyprpmPresent && !page.busy
-                           && (page.installed || page.repoUrl !== "")
-                    tooltip: "Runs " + (page.installed ? "hyprpm update" : "hyprpm add")
+                           && (page.installed || page.repoInstalled || page.repoUrl !== "")
+                    tooltip: "Runs " + (page.mainOp === "update" ? "hyprpm update" : "hyprpm add")
                              + " in a terminal window instead, where sudo asks for the password "
                              + "the way it always has"
                     onClicked: App.hyprpmInTerminal(page.mainOp, page.mainArg)
@@ -274,6 +293,16 @@ Item {
                             App.hyprpm("remove", page.pluginName)
                         })
                 }
+            }
+
+            Text {
+                width: parent.width
+                visible: page.repoInstalled && !page.installed
+                text: page.repoName + " is installed, but from before it held " + page.pluginName
+                      + ". Update fetches it and builds " + page.pluginName + "; then Enable it."
+                color: Theme.warn
+                font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.WordWrap
             }
 
             Text {

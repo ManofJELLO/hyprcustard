@@ -1,11 +1,12 @@
-//! Title bars, against a real compositor with hyprbars loaded.
+//! Title bars, against a real compositor with CustardBars loaded.
 //!
 //! Ignored by default: it starts a second Hyprland, so it needs a Wayland
-//! session, hyprbars built by hyprpm, a terminal and `grim`. Run it
+//! session, CustardBars (built by hyprpm, or at `$CUSTARDBARS_SO`), a
+//! terminal and `grim`. Run it
 //! deliberately:
 //!
 //! ```sh
-//! cargo test -p custard-core --test titlebars_live -- --ignored --nocapture
+//! cargo test -p custard-core --test titlebars_live -- --ignored --test-threads=1 --nocapture
 //! ```
 //!
 //! `CUSTARD_PREVIEW_OUT` says where to leave the captured frames.
@@ -42,19 +43,19 @@ fn on(signature: &str, args: &[&str]) -> String {
 fn no_bar_rule() -> rules::Rule {
     rules::edited(
         &rules::Rule::new("bars-test", rules::RuleKind::Window),
-        &serde_json::json!({ "matches": { "class": ".*" }, "effects": { "hyprbars_no_bar": true } }),
+        &serde_json::json!({ "matches": { "class": ".*" }, "effects": { "custardbars_no_bar": true } }),
     )
     .unwrap()
 }
 
 fn bars_lua(color: &str) -> String {
     let values = [
-        ("plugin.hyprbars.bar_height", LookValue::Int(30)),
-        ("plugin.hyprbars.bar_color", LookValue::Color(color.into())),
+        ("plugin.custardbars.bar_height", LookValue::Int(30)),
+        ("plugin.custardbars.bar_color", LookValue::Color(color.into())),
         // Nested as `col = { text = ... }`: one bad key fails the whole call,
         // and then the color above would not take either.
-        ("plugin.hyprbars.col.text", LookValue::Color("#ffffffff".into())),
-        ("plugin.hyprbars.bar_text_align", LookValue::Text("left".into())),
+        ("plugin.custardbars.col.text", LookValue::Color("#ffffffff".into())),
+        ("plugin.custardbars.bar_text_align", LookValue::Text("left".into())),
     ];
     let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
     titlebars::preview_lua(&refs, &titlebars::starter())
@@ -64,9 +65,12 @@ fn bars_lua(color: &str) -> String {
 const BAR: (usize, usize) = (200, 30);
 
 #[test]
-#[ignore = "starts a nested Hyprland; needs a session, hyprbars and grim"]
+#[ignore = "starts a nested Hyprland; needs a session, CustardBars and grim"]
 fn the_bars_preview_runs_and_follows_an_edit() {
-    let plugin_so = custard_core::hyprpm::plugin_so(titlebars::PLUGIN).expect("hyprbars built");
+    let plugin_so = std::env::var_os("CUSTARDBARS_SO")
+        .map(PathBuf::from)
+        .or_else(|| custard_core::hyprpm::plugin_so(titlebars::PLUGIN))
+        .expect("CustardBars built, by hyprpm or at $CUSTARDBARS_SO");
     let mut preview = Preview::new();
     let request = Request {
         original: PathBuf::from("titlebars.lua"),
@@ -114,11 +118,11 @@ fn the_bars_preview_runs_and_follows_an_edit() {
     // What the look block writes, live: a plugin's options sit behind the
     // guard, which `hyprctl eval` takes as a chunk of statements.
     let height = LookValue::Int(22);
-    let lua = config_call(&[("plugin.hyprbars.bar_height", &height)]);
-    assert!(lua.starts_with("if hl.plugin and hl.plugin.hyprbars then"), "{lua}");
+    let lua = config_call(&[("plugin.custardbars.bar_height", &height)]);
+    assert!(lua.starts_with("if hl.plugin and hl.plugin.custardbars then"), "{lua}");
     let out = on(&sig, &["eval", lua.trim_end()]);
     assert!(!out.starts_with("error"), "{out}");
-    assert_eq!(on(&sig, &["repl", "return hl.get_config('plugin.hyprbars.bar_height')"]), "22");
+    assert_eq!(on(&sig, &["repl", "return hl.get_config('plugin.custardbars.bar_height')"]), "22");
 
     // A Look rule taking the bar away, as the app puts it on the desktop.
     let out = on(&sig, &["eval", &rules::live_one("bars-test", Some(&no_bar_rule()), &[])]);
@@ -133,9 +137,9 @@ fn the_bars_preview_runs_and_follows_an_edit() {
 }
 
 #[test]
-#[ignore = "starts a nested Hyprland; needs a session and hyprbars"]
+#[ignore = "starts a nested Hyprland; needs a session and CustardBars"]
 fn the_guard_keeps_a_config_quiet_before_the_plugin_loads() {
-    // A preview whose plugin is never loaded: the path is hyprbars', but
+    // A preview whose plugin is never loaded: the path is CustardBars', but
     // the instance only gets it if the load command can find it, and this
     // one is pointed at nothing.
     let mut preview = Preview::new();
@@ -159,7 +163,7 @@ fn the_guard_keeps_a_config_quiet_before_the_plugin_loads() {
     // And live: setting a plugin option without the plugin does nothing.
     let height = LookValue::Int(22);
     let out =
-        on(&sig, &["eval", config_call(&[("plugin.hyprbars.bar_height", &height)]).trim_end()]);
+        on(&sig, &["eval", config_call(&[("plugin.custardbars.bar_height", &height)]).trim_end()]);
     assert!(!out.starts_with("error"), "{out}");
 
     // Nor does a rule with a title bar effect.

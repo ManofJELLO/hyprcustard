@@ -1,18 +1,24 @@
-//! Title bars on windows, drawn by the hyprbars plugin.
+//! Title bars on windows, drawn by CustardBars, the app's own plugin.
 //!
-//! hyprbars is one of hyprwm's own plugins, from the `hyprland-plugins`
-//! repository. Its options are ordinary `plugin.hyprbars.*` config keys, so
-//! the Title bars page sets them through the look block like any other
-//! option (see [`crate::look`]). Its buttons are not options: each is an
-//! `hl.plugin.hyprbars.add_button({...})` call, and the plugin only forgets
-//! them when the config is re-read. They are kept here, as a list.
+//! CustardBars lives in the HyprWindowShade repository, beside the shader
+//! plugin, and began as hyprwm's hyprbars: its options are ordinary
+//! `plugin.custardbars.*` config keys, so the Title bars page sets them
+//! through the look block like any other option (see [`crate::look`]). Its
+//! buttons are not options: each is an `hl.plugin.custardbars.add_button`
+//! call, and the plugin only forgets them when the config is re-read. They
+//! are kept here, as a list.
 //!
 //! Everything written for the plugin sits behind
-//! `if hl.plugin and hl.plugin.hyprbars then`. A plugin loads after the
+//! `if hl.plugin and hl.plugin.custardbars then`. A plugin loads after the
 //! config is first read (hyprpm loads it at session start), and until then
-//! Hyprland calls `plugin.hyprbars.*` an unknown key and puts an error
-//! banner over the screen. On loading, hyprbars has Hyprland read the config
-//! again, and the guarded lines take effect then.
+//! Hyprland calls `plugin.custardbars.*` an unknown key and puts an error
+//! banner over the screen. On loading, the plugin has Hyprland read the
+//! config again, and the guarded lines take effect then.
+//!
+//! hyprbars, which the app drew bars with before, is left behind: a look
+//! block that set it is moved over as it is read (see
+//! [`crate::look::Look::migrate`]), and buttons written for it by hand can be
+//! brought onto the page.
 
 use std::path::{Path, PathBuf};
 
@@ -26,41 +32,84 @@ use crate::look::{hypr_color, LookValue};
 use crate::model::lua_quote;
 
 /// The plugin's name, as hyprpm and `hyprctl plugin list` give it.
-pub const PLUGIN: &str = "hyprbars";
+pub const PLUGIN: &str = "CustardBars";
 
-/// Where hyprpm installs it from.
-pub const REPO_URL: &str = "https://github.com/hyprwm/hyprland-plugins";
+/// Where hyprpm installs it from: HyprWindowShade's repository, which holds
+/// both plugins.
+pub const REPO_URL: &str = "https://github.com/ManofJELLO/HyprWindowShade";
 
 /// The repository's name in hyprpm, which `hyprpm remove` would take — and
-/// which would take hyprwm's other plugins with it.
-pub const REPO_NAME: &str = "hyprland-plugins";
+/// which would take the shader plugin with it.
+pub const REPO_NAME: &str = "HyprWindowShade";
+
+/// The plugin the app drew title bars with before, whose bars would be drawn
+/// over CustardBars' while it is still loaded.
+pub const OLD_PLUGIN: &str = "hyprbars";
+
+/// The option that keeps bars to floating windows. The plugin's default is
+/// on.
+pub const FLOATING_ONLY: &str = "plugin.custardbars.floating_only";
 
 /// Loads the plugins hyprpm has enabled at login, for a config with nothing
 /// else doing it. Written to the file only: run live, it would reload every
 /// plugin.
-pub const LOADER: &str = "-- Load the plugins hyprpm has enabled, hyprbars among them, at login.\n\
+pub const LOADER: &str =
+    "-- Load the plugins hyprpm has enabled, CustardBars among them, at login.\n\
                           hl.on(\"hyprland.start\", function()\n    \
                           hl.exec_cmd(\"hyprpm reload\")\nend)\n";
 
 /// What the page hands the preview in place of a shader's path, to ask for
 /// title bars instead.
-pub const PREVIEW: &str = "hyprbars:titlebars";
+pub const PREVIEW: &str = "custardbars:titlebars";
 
 /// The Lua test that the plugin is loaded.
-pub const GUARD: &str = "if hl.plugin and hl.plugin.hyprbars then";
+pub const GUARD: &str = "if hl.plugin and hl.plugin.custardbars then";
+
+/// The calls that add a button: CustardBars', then hyprbars'.
+const ADD_BUTTON: [&str; 2] = ["hl.plugin.custardbars.add_button", "hl.plugin.hyprbars.add_button"];
+
+/// Where each `add_button` call in `code` starts and ends, in order.
+fn add_button_spans(code: &str) -> Vec<(usize, usize)> {
+    let mut out: Vec<(usize, usize)> =
+        ADD_BUTTON.iter().flat_map(|name| crate::import::call_spans(code, name)).collect();
+    out.sort_unstable();
+    out
+}
+
+/// What a button's second icon can follow: it shows instead of the first
+/// while the window is in that state.
+pub const ACTIVE_WHEN: [&str; 4] = ["maximized", "floating", "fullscreen", "pinned"];
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
+}
 
 /// One button on the bar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Button {
-    /// Its circle's color, as `#aarrggbb`.
+    /// Its face's color, as `#aarrggbb`.
     pub bg: String,
-    /// The icon's color, as `#aarrggbb`.
+    /// The icon's color, as `#aarrggbb`. A picture is drawn in it too.
     pub fg: String,
-    /// Diameter in pixels.
+    /// Width and height in pixels.
     pub size: i64,
     /// Text drawn on it, in the bar's font: a letter, a symbol, or a Nerd
-    /// Font glyph.
+    /// Font glyph. Shown when it has no picture, or its picture is missing.
     pub icon: String,
+    /// A PNG drawn on it instead of the text, in the icon's color.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image: String,
+    /// A PNG shown instead while the window is as [`Button::active_when`]
+    /// says.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image_active: String,
+    /// One of [`ACTIVE_WHEN`], or empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub active_when: String,
+    /// The icon's height in pixels; 0 leaves it to the plugin, 0.62 of the
+    /// size.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub icon_size: i64,
     /// The command a click runs. The plugin focuses the window first, so a
     /// dispatcher acting on the active window acts on this one.
     pub action: String,
@@ -69,15 +118,26 @@ pub struct Button {
 impl Button {
     /// The `add_button` call, without the guard.
     pub fn lua(&self) -> String {
-        format!(
-            "hl.plugin.hyprbars.add_button({{ bg_color = {}, fg_color = {}, size = {}, icon = {}, \
-             action = {} }})",
-            lua_quote(&hypr_color(&self.bg)),
-            lua_quote(&hypr_color(&self.fg)),
-            self.size,
-            lua_quote(&self.icon),
-            lua_quote(&self.action),
-        )
+        let mut fields = vec![
+            format!("bg_color = {}", lua_quote(&hypr_color(&self.bg))),
+            format!("fg_color = {}", lua_quote(&hypr_color(&self.fg))),
+            format!("size = {}", self.size),
+        ];
+        if self.icon_size > 0 {
+            fields.push(format!("icon_size = {}", self.icon_size));
+        }
+        fields.push(format!("icon = {}", lua_quote(&self.icon)));
+        for (key, value) in [
+            ("image", &self.image),
+            ("image_active", &self.image_active),
+            ("active_when", &self.active_when),
+        ] {
+            if !value.is_empty() {
+                fields.push(format!("{key} = {}", lua_quote(value)));
+            }
+        }
+        fields.push(format!("action = {}", lua_quote(&self.action)));
+        format!("hl.plugin.custardbars.add_button({{ {} }})", fields.join(", "))
     }
 
     /// Check a button the page sent before keeping it.
@@ -88,12 +148,23 @@ impl Button {
                 crate::error::Error::other(format!("the button's {k} color is not a color"))
             })
         };
-        let size = value.get("size").and_then(Value::as_f64).unwrap_or(14.0).round() as i64;
+        let size = value.get("size").and_then(Value::as_f64).unwrap_or(21.0).round() as i64;
+        let icon_size = value.get("iconSize").and_then(Value::as_f64).unwrap_or(0.0).round() as i64;
+        let active_when = text("activeWhen");
+        if !active_when.is_empty() && !ACTIVE_WHEN.contains(&active_when.as_str()) {
+            return Err(crate::error::Error::other(format!(
+                "a button's second icon cannot follow \"{active_when}\""
+            )));
+        }
         Ok(Button {
             bg: color("bg")?,
             fg: color("fg")?,
             size: size.clamp(4, 64),
             icon: text("icon"),
+            image: text("image"),
+            image_active: text("imageActive"),
+            active_when,
+            icon_size: icon_size.clamp(0, 64),
             action: text("action"),
         })
     }
@@ -105,6 +176,10 @@ impl Button {
             "fg": self.fg,
             "size": self.size,
             "icon": self.icon,
+            "image": self.image,
+            "imageActive": self.image_active,
+            "activeWhen": self.active_when,
+            "iconSize": self.icon_size,
             "action": self.action,
             "actionName": action_named(&self.action).unwrap_or("custom"),
         })
@@ -156,177 +231,70 @@ pub const STYLED: &str = "hyprcustard_titlebars";
 /// the style's are left out and none is drawn twice.
 pub const STYLE_BUTTONS: &str = "hyprcustard_titlebar_buttons";
 
-/// Title bars only on floating windows: a tiled window gets none. Hyprland
-/// checks the rule again when a window floats or tiles, so the bar comes and
-/// goes with it.
-pub const FLOATING_ONLY: &str = "-- Title bars on floating windows only.\n\
-                                 if hl.plugin and hl.plugin.hyprbars then\n    \
-                                 hl.window_rule({ match = { float = false }, [\"hyprbars:no_bar\"] = true })\n\
-                                 end\n";
+/// The marks the bar draws in QML, as PNGs for the buttons: the crunchbang's
+/// hash for close, a diamond parted across the middle for maximize (whole
+/// while the window is maximized), and Hyprland's drop for float.
+/// `scripts/marks.py` draws them, white on 13 pixels; the plugin tints them.
+const MARK_FILES: [(&str, &[u8]); 4] = [
+    ("close.png", include_bytes!("../marks/close.png")),
+    ("maximize.png", include_bytes!("../marks/maximize.png")),
+    ("maximize-whole.png", include_bytes!("../marks/maximize-whole.png")),
+    ("float.png", include_bytes!("../marks/float.png")),
+];
 
-/// The family of the app's own font for the buttons' marks. hyprbars draws a
-/// button's icon as text in the bar's font and can show no picture, so the
-/// marks the bar draws in QML reach it as glyphs: the crunchbang's hash for
-/// close, a diamond parted across the middle for maximize, and Hyprland's
-/// drop for float. `scripts/marks-font.py` draws them.
-pub const MARKS_FAMILY: &str = "Hyprcustard Marks";
+/// The marks' height: drawn at it, every edge lands on a pixel.
+const MARK_PIXELS: i64 = 13;
 
-const MARKS_FONT: &[u8] = include_bytes!("../fonts/HyprcustardMarks.ttf");
-const MARKS_FILE: &str = "HyprcustardMarks.ttf";
-
-/// Close, maximize and float: each mark, as the Lua escape that writes it,
-/// and the plain stand-in a bar wears until Hyprland can draw the mark.
-/// The marks sit in Supplementary Private Use Area-B, clear of Nerd Fonts.
-pub const MARKS: [(&str, &str); 3] =
-    [("\\u{100A01}", "×"), ("\\u{100A02}", "+"), ("\\u{100A03}", "◇")];
-
-/// A button's size with a mark on it: hyprbars draws the icon at 0.62 of
-/// the size, and 21 gives the 13 pixels the marks are drawn on, so at
-/// scale 1 every edge lands on a pixel.
-const MARK_BUTTON: i64 = 21;
-
-/// A mark's character, from its Lua escape.
-pub fn mark_char(escape: &str) -> char {
-    let hex = escape.trim_start_matches("\\u{").trim_end_matches('}');
-    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32).unwrap_or('?')
-}
-
-/// The marks font, installed for the user.
+/// The marks, installed for the user where the plugin can read them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Marks {
-    /// The installed file.
-    pub path: PathBuf,
-    /// When it was written, in Unix seconds.
-    pub since: i64,
+    /// The folder they are in.
+    pub dir: PathBuf,
 }
 
 impl Marks {
-    /// Where the font goes: the user's own font folder, which fontconfig
-    /// reads by default.
-    pub fn path() -> PathBuf {
-        crate::paths::data_home().join("fonts").join("hyprcustard").join(MARKS_FILE)
+    /// Where they go, in the app's own data folder.
+    pub fn dir() -> PathBuf {
+        crate::paths::data_home().join("hyprcustard").join("marks")
     }
 
-    /// The font, when this version's is installed.
-    pub fn installed() -> Option<Marks> {
-        if cfg!(test) {
-            return None;
-        }
-        Self::at(&Self::path())
-    }
-
-    fn at(path: &Path) -> Option<Marks> {
-        if std::fs::read(path).ok()? != MARKS_FONT {
-            return None;
-        }
-        let since = std::fs::metadata(path)
-            .and_then(|m| m.modified())
-            .ok()?
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()?
-            .as_secs() as i64;
-        Some(Marks { path: path.to_path_buf(), since })
-    }
-
-    /// Install the font unless this version's is there, and say where it is.
-    /// fontconfig is asked to take note; a font folder it has not cached
-    /// yet is read anyway when a program starts.
+    /// Write the marks unless this version's are there, and say where they
+    /// are. Under test, a made-up folder, with nothing written.
     pub fn install() -> Option<Marks> {
         if cfg!(test) {
-            return None;
+            return Some(Marks { dir: PathBuf::from("/marks") });
         }
-        let path = Self::path();
-        if let Some(m) = Self::at(&path) {
-            return Some(m);
+        let dir = Self::dir();
+        for (name, bytes) in MARK_FILES {
+            let path = dir.join(name);
+            if std::fs::read(&path).ok().as_deref() != Some(bytes) {
+                crate::paths::write_atomic_bytes(&path, bytes).ok()?;
+            }
         }
-        crate::paths::write_atomic_bytes(&path, MARKS_FONT).ok()?;
-        if let Some(dir) = path.parent() {
-            let _ = std::process::Command::new("fc-cache")
-                .arg(dir)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
-        }
-        Self::at(&path)
+        Some(Marks { dir })
     }
 
-    /// Take the font away again, and its folder when that is left empty.
+    /// Take the marks away again, and their folder when that is left empty.
     pub fn remove() {
         if cfg!(test) {
             return;
         }
-        let path = Self::path();
-        if std::fs::remove_file(&path).is_ok() {
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::remove_dir(dir);
-            }
+        let dir = Self::dir();
+        for (name, _) in MARK_FILES {
+            let _ = std::fs::remove_file(dir.join(name));
         }
+        let _ = std::fs::remove_dir(&dir);
     }
 
-    /// Whether the running Hyprland can draw the marks: it reads the font
-    /// folders once, as it starts, so only one started after the font was
-    /// installed has them. Two seconds' grace for the boot time's rounding.
-    pub fn live(&self) -> bool {
-        compositor_started().is_some_and(|t| t > self.since + 2)
+    /// Whether `image` is one of the marks.
+    pub fn is_mark(image: &str) -> bool {
+        !image.is_empty() && Path::new(image).starts_with(Self::dir())
     }
 
-    /// The style file's test of the same, run by Hyprland's Lua as it reads
-    /// the file: when Hyprland itself started, from `/proc`, against when the
-    /// font was installed. The start time is in clock ticks after boot, 100
-    /// a second on Linux.
-    fn lua_test(&self) -> String {
-        format!(
-            "-- The buttons' marks are drawn in the {MARKS_FAMILY} font, which Hyprland\n\
-             -- sees only from its first start after the font was installed; until\n\
-             -- then the buttons wear plain stand-ins.\n\
-             local marks = (function()\n    \
-             local ok, ready = pcall(function()\n        \
-             local font = io.open({path})\n        \
-             if not font then return false end\n        \
-             font:close()\n        \
-             local stat, own = io.open(\"/proc/stat\"), io.open(\"/proc/self/stat\")\n        \
-             local boot = tonumber(stat:read(\"a\"):match(\"btime (%d+)\"))\n        \
-             local fields = own:read(\"a\"):match(\"%) (.*)\")\n        \
-             stat:close()\n        \
-             own:close()\n        \
-             local n = 0\n        \
-             for field in fields:gmatch(\"%S+\") do\n            \
-             n = n + 1\n            \
-             if n == 20 then return boot + tonumber(field) / 100 > {since} end\n        \
-             end\n        \
-             return false\n    \
-             end)\n    \
-             return ok and ready\n\
-             end)()\n",
-            path = lua_quote(&self.path.to_string_lossy()),
-            since = self.since + 2,
-        )
+    /// The path of the mark `name`, a file in [`MARK_FILES`].
+    fn image(&self, name: &str) -> String {
+        self.dir.join(name).to_string_lossy().into_owned()
     }
-}
-
-/// When the Hyprland this app runs under started, in Unix seconds. Read
-/// once: it cannot change while the app runs.
-fn compositor_started() -> Option<i64> {
-    static STARTED: std::sync::OnceLock<Option<i64>> = std::sync::OnceLock::new();
-    *STARTED.get_or_init(read_compositor_started)
-}
-
-fn read_compositor_started() -> Option<i64> {
-    if cfg!(test) {
-        return None;
-    }
-    let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
-    let pid = crate::hyprctl::instances().ok()?.into_iter().find(|i| i.instance == signature)?.pid;
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let ticks: i64 = stat.rsplit_once(") ")?.1.split_whitespace().nth(19)?.parse().ok()?;
-    let boot: i64 = std::fs::read_to_string("/proc/stat")
-        .ok()?
-        .lines()
-        .find_map(|l| l.strip_prefix("btime "))?
-        .trim()
-        .parse()
-        .ok()?;
-    Some(boot + ticks / 100)
 }
 
 /// `#aarrggbb`, as [`LookValue::Color`] holds a color.
@@ -335,134 +303,185 @@ fn argb(c: Rgb, alpha: f64) -> String {
     format!("#{a:02x}{:02x}{:02x}{:02x}", c.red, c.green, c.blue)
 }
 
-/// The bar and its buttons in the app's style and colors, as the renders
-/// the user chose them from:
+/// `rgb` as far toward black or white as `shade` says, at `alpha`; each
+/// taken from the style's spec for a dark or a light background.
+fn shaded(rgb: Rgb, part: &str, shade: &str, alpha: &str, dark: bool) -> String {
+    argb(toolkit::shade(rgb, toolkit::num(part, shade, dark)), toolkit::num(part, alpha, dark))
+}
+
+/// The bar and its buttons in the app's style and colors:
 ///
 /// - neumorphic: the bar in the window's own color, so a window reads as one
-///   card; a quiet title in the middle, and buttons that are lit dots whose
-///   icons show on hover;
+///   card; a quiet title in the middle, and round buttons raised off the bar
+///   by the app's light and dark shadows, their marks showing under the
+///   pointer;
 /// - neubrutalism: the accent at full strength with a bold black title on
-///   the left, and black buttons;
+///   the left, a black rule under it, square outlined buttons on hard
+///   shadows that lift under the pointer, and a hard shadow under the
+///   window;
 /// - acrylic: the bar see-through and blurred like the app's window, with
 ///   frosted buttons.
 ///
 /// Every style joins the bar to its window and runs the border around both.
-/// The window's own border, corners and shadow stay the user's.
+/// The window's own border, corners and soft shadow stay the user's.
 ///
-/// With `marks`, the buttons carry the app's marks (see [`MARKS_FAMILY`]),
-/// sized to draw them sharp, and the bar's font names the marks' font after
-/// its own; without, the plain stand-ins.
-pub fn styled(look: &AppLook, marks: bool) -> (Vec<(&'static str, LookValue)>, Vec<Button>) {
+/// With `marks`, the buttons carry the app's marks; without, plain stand-ins.
+pub fn styled(
+    look: &AppLook,
+    marks: Option<&Marks>,
+) -> (Vec<(&'static str, LookValue)>, Vec<Button>) {
     use LookValue::{Bool, Color, Int, Text};
     let c = &look.colors;
     let dark = look.dark;
     let bg = toolkit::rgb(&c.bg);
     let fg = toolkit::rgb(&c.fg);
     let mut values: Vec<(&'static str, LookValue)> = vec![
-        ("plugin.hyprbars.bar_part_of_window", Bool(true)),
-        ("plugin.hyprbars.bar_precedence_over_border", Bool(true)),
+        ("plugin.custardbars.bar_part_of_window", Bool(true)),
+        ("plugin.custardbars.bar_precedence_over_border", Bool(true)),
     ];
     // Button faces and icons, close first.
-    let (faces, icons, size): ([Rgb; 3], [Rgb; 3], i64);
-    let mut face_alpha = 1.0;
+    let (faces, icons, size): ([String; 3], [Rgb; 3], i64);
     match look.style.as_str() {
         "neubrutalism" => {
             let ink = toolkit::shade(bg, toolkit::num("brutal", "ink_shade", dark));
-            let bar = toolkit::pop(
-                toolkit::rgb(&c.accent),
-                toolkit::num("brutal", "pop_fill_luminance", dark),
-            );
+            let pop =
+                |rgb: Rgb| toolkit::pop(rgb, toolkit::num("brutal", "pop_fill_luminance", dark));
+            let bar = pop(toolkit::rgb(&c.accent));
+            let face = toolkit::shade(bg, toolkit::num("brutal", "face_shade", dark));
+            let ink_c = Color(argb(ink, 1.0));
+            let depth = toolkit::num("depth.bar", "small", dark).round() as i64;
             values.extend([
-                ("plugin.hyprbars.bar_height", Int(32)),
-                ("plugin.hyprbars.bar_color", Color(argb(bar, 1.0))),
-                ("plugin.hyprbars.col.text", Color(argb(ink, 1.0))),
-                ("plugin.hyprbars.bar_text_size", Int(12)),
-                ("plugin.hyprbars.bar_text_weight", Text("bold".into())),
-                ("plugin.hyprbars.bar_text_align", Text("left".into())),
-                ("plugin.hyprbars.bar_padding", Int(12)),
-                ("plugin.hyprbars.bar_button_padding", Int(6)),
-                ("plugin.hyprbars.bar_blur", Bool(false)),
-                ("plugin.hyprbars.icon_on_hover", Bool(false)),
+                ("plugin.custardbars.bar_height", Int(32)),
+                ("plugin.custardbars.bar_color", Color(argb(bar, 1.0))),
+                ("plugin.custardbars.col.text", ink_c.clone()),
+                ("plugin.custardbars.bar_text_size", Int(12)),
+                ("plugin.custardbars.bar_text_weight", Text("bold".into())),
+                ("plugin.custardbars.bar_text_align", Text("left".into())),
+                ("plugin.custardbars.bar_padding", Int(12)),
+                ("plugin.custardbars.bar_button_padding", Int(8)),
+                ("plugin.custardbars.bar_blur", Bool(false)),
+                ("plugin.custardbars.icon_on_hover", Bool(false)),
+                ("plugin.custardbars.separator_size", Int(2)),
+                ("plugin.custardbars.col.separator", ink_c.clone()),
+                (
+                    "plugin.custardbars.button_radius",
+                    Int(toolkit::num("brutal", "radius", dark).round() as i64),
+                ),
+                ("plugin.custardbars.button_border_size", Int(2)),
+                ("plugin.custardbars.col.button_border", ink_c.clone()),
+                ("plugin.custardbars.button_shadow", Text("hard".into())),
+                ("plugin.custardbars.button_shadow_offset", Int(depth)),
+                ("plugin.custardbars.col.button_shadow", ink_c.clone()),
+                // The one style whose buttons move: a lift off the shadow
+                // under the pointer, and down into it when held.
+                (
+                    "plugin.custardbars.button_hover_lift",
+                    Int(toolkit::num("brutal", "lift", dark).round() as i64),
+                ),
+                (
+                    "plugin.custardbars.window_shadow_offset",
+                    Int(toolkit::num("brutal", "shadow", dark).round() as i64),
+                ),
+                ("plugin.custardbars.col.window_shadow", ink_c),
             ]);
-            faces = [ink; 3];
-            icons = [Rgb::new(255, 255, 255); 3];
-            size = 17;
+            faces = [argb(pop(toolkit::rgb(&c.error)), 1.0), argb(face, 1.0), argb(face, 1.0)];
+            icons = [ink; 3];
+            size = 21;
         }
         "acrylic" => {
             let tint = look.frost.clamp(0.3, 0.95) * toolkit::num("acrylic", "window_tint", dark);
-            values.extend([
-                ("plugin.hyprbars.bar_height", Int(30)),
-                ("plugin.hyprbars.bar_color", Color(argb(bg, tint))),
-                ("plugin.hyprbars.col.text", Color(argb(fg, 1.0))),
-                ("plugin.hyprbars.bar_text_size", Int(11)),
-                ("plugin.hyprbars.bar_text_weight", Text("normal".into())),
-                ("plugin.hyprbars.bar_text_align", Text("center".into())),
-                ("plugin.hyprbars.bar_padding", Int(12)),
-                ("plugin.hyprbars.bar_button_padding", Int(7)),
-                ("plugin.hyprbars.bar_blur", Bool(true)),
-                ("plugin.hyprbars.icon_on_hover", Bool(false)),
-            ]);
             // Frosted: white over the blur, as the app's rim.
-            face_alpha = if dark { 0.2 } else { 0.55 };
-            faces = [Rgb::new(255, 255, 255); 3];
+            let frost = argb(Rgb::new(255, 255, 255), if dark { 0.2 } else { 0.55 });
+            values.extend([
+                ("plugin.custardbars.bar_height", Int(30)),
+                ("plugin.custardbars.bar_color", Color(argb(bg, tint))),
+                ("plugin.custardbars.col.text", Color(argb(fg, 1.0))),
+                ("plugin.custardbars.bar_text_size", Int(11)),
+                ("plugin.custardbars.bar_text_weight", Text("normal".into())),
+                ("plugin.custardbars.bar_text_align", Text("center".into())),
+                ("plugin.custardbars.bar_padding", Int(12)),
+                ("plugin.custardbars.bar_button_padding", Int(7)),
+                ("plugin.custardbars.bar_blur", Bool(true)),
+                ("plugin.custardbars.icon_on_hover", Bool(false)),
+                ("plugin.custardbars.button_radius", Int(-1)),
+                ("plugin.custardbars.button_shadow", Text("none".into())),
+                ("plugin.custardbars.col.button_hover", Color(argb(Rgb::new(255, 255, 255), 0.18))),
+                ("plugin.custardbars.col.button_pressed", Color(argb(Rgb::new(0, 0, 0), 0.18))),
+            ]);
+            faces = [frost.clone(), frost.clone(), frost];
             icons = [fg; 3];
-            size = 15;
+            size = 19;
         }
         _ => {
-            // The lit edge of a raised shape, laid over the background.
-            let lit = toolkit::shade(bg, toolkit::num("neu", "shadow_light_shade", dark));
-            let face = scheme::mix(lit, bg, toolkit::num("neu", "shadow_light_alpha", dark) * 0.25);
+            let depth = toolkit::num("depth.bar", "small", dark);
             values.extend([
-                ("plugin.hyprbars.bar_height", Int(30)),
-                ("plugin.hyprbars.bar_color", Color(argb(bg, 1.0))),
-                ("plugin.hyprbars.col.text", Color(argb(toolkit::rgb(&c.fg_dim), 1.0))),
-                ("plugin.hyprbars.bar_text_size", Int(11)),
-                ("plugin.hyprbars.bar_text_weight", Text("normal".into())),
-                ("plugin.hyprbars.bar_text_align", Text("center".into())),
-                ("plugin.hyprbars.bar_padding", Int(12)),
-                ("plugin.hyprbars.bar_button_padding", Int(7)),
-                ("plugin.hyprbars.bar_blur", Bool(false)),
-                ("plugin.hyprbars.icon_on_hover", Bool(true)),
+                ("plugin.custardbars.bar_height", Int(30)),
+                ("plugin.custardbars.bar_color", Color(argb(bg, 1.0))),
+                ("plugin.custardbars.col.text", Color(argb(toolkit::rgb(&c.fg_dim), 1.0))),
+                ("plugin.custardbars.bar_text_size", Int(11)),
+                ("plugin.custardbars.bar_text_weight", Text("normal".into())),
+                ("plugin.custardbars.bar_text_align", Text("center".into())),
+                ("plugin.custardbars.bar_padding", Int(12)),
+                ("plugin.custardbars.bar_button_padding", Int(9)),
+                ("plugin.custardbars.bar_blur", Bool(false)),
+                ("plugin.custardbars.icon_on_hover", Bool(true)),
+                ("plugin.custardbars.button_radius", Int(-1)),
+                ("plugin.custardbars.button_shadow", Text("soft".into())),
+                (
+                    "plugin.custardbars.button_shadow_offset",
+                    Int((depth * 0.5).round().max(1.0) as i64),
+                ),
+                (
+                    "plugin.custardbars.button_shadow_range",
+                    Int((depth * toolkit::num("neu", "raised_blur", dark)).round().max(1.0) as i64),
+                ),
+                (
+                    "plugin.custardbars.col.button_shadow",
+                    Color(shaded(bg, "neu", "shadow_dark_shade", "shadow_dark_alpha", dark)),
+                ),
+                (
+                    "plugin.custardbars.col.button_shadow_light",
+                    Color(shaded(bg, "neu", "shadow_light_shade", "shadow_light_alpha", dark)),
+                ),
             ]);
-            faces = [face; 3];
+            // The face curves a little toward the light, as the app's small
+            // raised shapes do.
+            let lit = toolkit::shade(bg, toolkit::num("neu", "shadow_light_shade", dark));
+            let face = argb(scheme::mix(lit, bg, toolkit::num("neu", "convex", dark)), 1.0);
+            faces = [face.clone(), face.clone(), face];
             icons = [toolkit::rgb(&c.error), fg, fg];
-            size = 14;
+            size = 19;
         }
     }
-    let font = look.font.as_deref().map(str::trim).filter(|f| !f.is_empty());
-    match (font, marks) {
-        // Pango takes a family list and draws each character in the first
-        // that has it, so titles stay in their font. hyprbars' own default
-        // is Sans.
-        (f, true) => values.push((
-            "plugin.hyprbars.bar_text_font",
-            Text(format!("{}, {MARKS_FAMILY}", f.unwrap_or("Sans"))),
-        )),
-        (Some(f), false) => values.push(("plugin.hyprbars.bar_text_font", Text(f.to_string()))),
-        (None, false) => {}
+    if let Some(f) = look.font.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
+        values.push(("plugin.custardbars.bar_text_font", Text(f.to_string())));
     }
+    let images: [(&str, &str); 3] =
+        [("close.png", ""), ("maximize.png", "maximize-whole.png"), ("float.png", "")];
     let buttons = starter()
         .into_iter()
         .zip(faces.iter().zip(icons.iter()))
-        .zip(MARKS)
-        .map(|((b, (face, icon)), (mark, plain))| Button {
-            bg: argb(*face, face_alpha),
-            fg: argb(*icon, 1.0),
-            size: if marks { MARK_BUTTON } else { size },
-            icon: if marks { mark_char(mark).to_string() } else { plain.to_string() },
-            ..b
+        .zip(images)
+        .map(|((b, (face, icon)), (image, active))| {
+            let mut out = Button { bg: face.clone(), fg: argb(*icon, 1.0), size, ..b };
+            if let Some(m) = marks {
+                out.image = m.image(image);
+                out.icon_size = MARK_PIXELS;
+                if !active.is_empty() {
+                    out.image_active = m.image(active);
+                    out.active_when = "maximized".into();
+                }
+            }
+            out
         })
         .collect();
     (values, buttons)
 }
 
 /// The style file's text: the options, then the buttons unless the page
-/// sets its own, all behind the plugin check. With the marks font
-/// installed, the file itself checks, each time Hyprland reads it, whether
-/// Hyprland can draw the marks yet, and the buttons wear the stand-ins until
-/// it can: a session started before the font was installed never sees it.
+/// sets its own, all behind the plugin check.
 pub fn style_file(look: &AppLook, marks: Option<&Marks>) -> String {
-    let (values, buttons) = styled(look, marks.is_some());
+    let (values, buttons) = styled(look, marks);
     let mut out = format!(
         "-- Title bars in hyprcustard's look: the {} style, in the colors of {}.\n\
          -- Rewritten when the style, the theme or the scheme changes, so change\n\
@@ -471,9 +490,6 @@ pub fn style_file(look: &AppLook, marks: Option<&Marks>) -> String {
         look.name.replace('\n', " ")
     );
     out.push_str(&format!("{STYLED} = true\n"));
-    if let Some(m) = marks {
-        out.push_str(&m.lua_test());
-    }
     out.push_str(GUARD);
     out.push('\n');
     let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
@@ -483,17 +499,9 @@ pub fn style_file(look: &AppLook, marks: Option<&Marks>) -> String {
         out.push('\n');
     }
     out.push_str(&format!("    if {STYLE_BUTTONS} ~= false then\n"));
-    for (b, (mark, plain)) in buttons.iter().zip(MARKS) {
-        let mut line = b.lua();
-        if marks.is_some() {
-            line = line.replacen(
-                &format!("icon = {}", lua_quote(&b.icon)),
-                &format!("icon = marks and \"{mark}\" or {}", lua_quote(plain)),
-                1,
-            );
-        }
+    for b in &buttons {
         out.push_str("        ");
-        out.push_str(&line);
+        out.push_str(&b.lua());
         out.push('\n');
     }
     out.push_str("    end\nend\n");
@@ -521,8 +529,12 @@ pub fn starter() -> Vec<Button> {
     let button = |bg: &str, icon: &str, name: &str| Button {
         bg: bg.to_string(),
         fg: "#ff1e1e1e".to_string(),
-        size: 14,
+        size: 17,
         icon: icon.to_string(),
+        image: String::new(),
+        image_active: String::new(),
+        active_when: String::new(),
+        icon_size: 0,
         action: ACTIONS
             .iter()
             .find(|(n, _, _)| *n == name)
@@ -543,8 +555,8 @@ pub fn buttons_lua(buttons: &[Button]) -> String {
         return String::new();
     }
     let mut out = String::from(
-        "-- hyprbars' buttons, from the edge of the bar inward. Added once the plugin\n\
-         -- has loaded: it re-reads this file then.\n",
+        "-- The title bars' buttons, from the edge of the bar inward. Added once the\n\
+         -- plugin has loaded: it re-reads this file then.\n",
     );
     out.push_str(GUARD);
     out.push('\n');
@@ -559,7 +571,7 @@ pub fn buttons_lua(buttons: &[Button]) -> String {
 
 /// Whether a config runs `hyprpm reload` at login, the app's
 /// HyprWindowShade block included: that is what loads the plugins hyprpm has
-/// enabled, hyprbars among them. Only inside an `hl.on("hyprland.start", …)`
+/// enabled, CustardBars among them. Only inside an `hl.on("hyprland.start", …)`
 /// counts; one bound to a key, say, does not run by itself.
 pub fn runs_hyprpm(document: &str) -> bool {
     let code = crate::import::strip_comments(document);
@@ -646,11 +658,12 @@ impl HandButton {
 }
 
 /// The user's own `add_button` calls, outside the app's blocks and comments,
-/// in file order.
+/// in file order: CustardBars' and hyprbars', whose buttons the page brings
+/// over the same way.
 pub fn hand_buttons(document: &str) -> Vec<HandButton> {
     let outside = crate::rules::outside_blocks(document);
     let code = crate::import::strip_comments(&outside);
-    crate::import::call_spans(&code, "hl.plugin.hyprbars.add_button")
+    add_button_spans(&code)
         .into_iter()
         .map(|(at, end)| {
             let text = document[at..end].to_string();
@@ -694,7 +707,7 @@ pub fn take_button(document: &str, text: &str) -> Option<String> {
         let line = &code[start..end];
         let mut rest = String::new();
         let mut last = 0;
-        for (a, b) in crate::import::call_spans(line, "hl.plugin.hyprbars.add_button") {
+        for (a, b) in add_button_spans(line) {
             rest.push_str(&line[last..a]);
             last = b;
         }
@@ -731,13 +744,18 @@ fn hand_button(table: &Value) -> Option<Button> {
     let color = |k: &str| {
         table.get(k).and_then(Value::as_str).and_then(|s| crate::look::parse_color(s).ok())
     };
+    let text = |k: &str| table.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     Some(Button {
         bg: color("bg_color")?,
-        // The plugin draws a missing icon color in the bar's text color; a
-        // literal here is close enough to show and to move.
+        // The plugin draws a missing icon color in black or white; a literal
+        // here is close enough to show and to move.
         fg: color("fg_color").unwrap_or_else(|| "#ffffffff".to_string()),
         size: table.get("size").and_then(Value::as_f64)?.round() as i64,
-        icon: table.get("icon").and_then(Value::as_str)?.to_string(),
+        icon: text("icon"),
+        image: text("image"),
+        image_active: text("image_active"),
+        active_when: text("active_when"),
+        icon_size: table.get("icon_size").and_then(Value::as_f64).unwrap_or(0.0).round() as i64,
         action: table.get("action").and_then(Value::as_str)?.to_string(),
     })
 }
@@ -750,8 +768,13 @@ pub fn preview_lua(values: &[(&str, &crate::look::LookValue)], buttons: &[Button
     // straight, without splitting them out the way the look block does.
     out.push_str(GUARD);
     out.push('\n');
-    if !values.is_empty() {
-        for line in crate::look::plain_config_call(values).lines() {
+    // Its windows are tiled, and are there to show the bar.
+    let tiled_too = LookValue::Bool(false);
+    let mut values = values.to_vec();
+    values.retain(|(k, _)| *k != FLOATING_ONLY);
+    values.push((FLOATING_ONLY, &tiled_too));
+    {
+        for line in crate::look::plain_config_call(&values).lines() {
             out.push_str("    ");
             out.push_str(line);
             out.push('\n');
@@ -772,7 +795,7 @@ mod tests {
 
     #[test]
     fn a_guarded_button_line_is_taken_whole() {
-        let doc = "x = 1\nif hl.plugin and hl.plugin.hyprbars then hl.plugin.hyprbars.add_button({ bg_color = \"rgb(ff4040)\", size = 10, icon = \"X\", action = \"x\" }) hl.plugin.hyprbars.add_button({ bg_color = \"rgb(40ff40)\", size = 10, icon = \"Y\", action = \"y\" }) end\ny = 2\n";
+        let doc = "x = 1\nif hl.plugin and hl.plugin.hyprbars then hl.plugin.custardbars.add_button({ bg_color = \"rgb(ff4040)\", size = 10, icon = \"X\", action = \"x\" }) hl.plugin.custardbars.add_button({ bg_color = \"rgb(40ff40)\", size = 10, icon = \"Y\", action = \"y\" }) end\ny = 2\n";
         let hand = hand_buttons(doc);
         assert_eq!(hand.len(), 2);
         let next = take_button(doc, &hand[0].text).expect("taken");
@@ -786,7 +809,7 @@ mod tests {
         assert!(hand_buttons(&next).is_empty());
         // Sharing its line with other code, it is left alone.
         let shared =
-            "if hl.plugin then hl.plugin.hyprbars.add_button({ icon = \"X\" }) foo() end\n";
+            "if hl.plugin then hl.plugin.custardbars.add_button({ icon = \"X\" }) foo() end\n";
         let h = hand_buttons(shared);
         assert!(take_button(shared, &h[0].text).is_none());
         assert!(still_live(shared, &h[0].text));
@@ -797,9 +820,25 @@ mod tests {
         let b = &starter()[0];
         assert_eq!(
             b.lua(),
-            "hl.plugin.hyprbars.add_button({ bg_color = \"rgba(e06c75ff)\", fg_color = \
-             \"rgba(1e1e1eff)\", size = 14, icon = \"×\", action = \"hyprctl dispatch \
+            "hl.plugin.custardbars.add_button({ bg_color = \"rgba(e06c75ff)\", fg_color = \
+             \"rgba(1e1e1eff)\", size = 17, icon = \"×\", action = \"hyprctl dispatch \
              'hl.dsp.window.close()'\" })"
+        );
+        // A picture, and a second one for a maximized window.
+        let marked = Button {
+            image: "/m/maximize.png".into(),
+            image_active: "/m/maximize-whole.png".into(),
+            active_when: "maximized".into(),
+            icon_size: 13,
+            ..starter()[1].clone()
+        };
+        let lua = marked.lua();
+        assert!(
+            lua.contains(
+                "size = 17, icon_size = 13, icon = \"+\", image = \"/m/maximize.png\", \
+                 image_active = \"/m/maximize-whole.png\", active_when = \"maximized\", action = "
+            ),
+            "{lua}"
         );
     }
 
@@ -821,12 +860,13 @@ mod tests {
 
     #[test]
     fn their_own_buttons_are_found_and_read() {
+        // hyprbars' calls count too: the page brings them over.
         let doc = "hl.config({ general = { gaps_in = 2 } })\n\
-                   hl.plugin.hyprbars.add_button({\n    bg_color = \"rgb(ff4040)\",\n    \
+                   hl.plugin.custardbars.add_button({\n    bg_color = \"rgb(ff4040)\",\n    \
                    fg_color = \"rgb(ffffff)\",\n    size = 10,\n    icon = \"X\",\n    \
                    action = \"hyprctl dispatch 'hl.dsp.window.close()'\",\n})\n\
-                   -- hl.plugin.hyprbars.add_button({ bg_color = \"rgb(000000)\", size = 1, icon = \"\", action = \"\" })\n\
-                   hl.plugin.hyprbars.add_button({ bg_color = c, fg_color = \"rgb(000000)\", size = 10, icon = \"_\", action = \"x\" })\n";
+                   -- hl.plugin.custardbars.add_button({ bg_color = \"rgb(000000)\", size = 1, icon = \"\", action = \"\" })\n\
+                   hl.plugin.custardbars.add_button({ bg_color = c, fg_color = \"rgb(000000)\", size = 10, icon = \"_\", action = \"x\" })\n";
         let found = hand_buttons(doc);
         assert_eq!(found.len(), 2, "the commented-out one does not count: {found:?}");
         assert_eq!(found[0].line, 2);
@@ -866,33 +906,49 @@ mod tests {
         let value = |values: &[(&str, LookValue)], key: &str| {
             values.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()).expect(key)
         };
-        let (neu, neu_buttons) = styled(&app_look("neumorphic"), false);
-        let (brutal, brutal_buttons) = styled(&app_look("neubrutalism"), false);
-        let (acrylic, _) = styled(&app_look("acrylic"), false);
+        let (neu, neu_buttons) = styled(&app_look("neumorphic"), None);
+        let (brutal, brutal_buttons) = styled(&app_look("neubrutalism"), None);
+        let (acrylic, _) = styled(&app_look("acrylic"), None);
         let look = app_look("neumorphic");
         // Neumorphic: the bar is the window's own color, icons on hover.
         assert_eq!(
-            value(&neu, "plugin.hyprbars.bar_color"),
+            value(&neu, "plugin.custardbars.bar_color"),
             LookValue::Color(format!("#ff{}", look.colors.bg.trim_start_matches('#')))
         );
-        assert_eq!(value(&neu, "plugin.hyprbars.icon_on_hover"), LookValue::Bool(true));
+        assert_eq!(value(&neu, "plugin.custardbars.icon_on_hover"), LookValue::Bool(true));
         // Neubrutalism: black ink on the accent, bold, on the left.
         assert_eq!(
-            value(&brutal, "plugin.hyprbars.col.text"),
+            value(&brutal, "plugin.custardbars.col.text"),
             LookValue::Color("#ff000000".into())
         );
         assert_eq!(
-            value(&brutal, "plugin.hyprbars.bar_text_align"),
+            value(&brutal, "plugin.custardbars.bar_text_align"),
             LookValue::Text("left".into())
         );
-        assert!(brutal_buttons.iter().all(|b| b.bg == "#ff000000" && b.size == 17));
+        assert_eq!(
+            value(&brutal, "plugin.custardbars.button_shadow"),
+            LookValue::Text("hard".into())
+        );
+        assert_eq!(value(&brutal, "plugin.custardbars.button_hover_lift"), LookValue::Int(2));
+        assert_eq!(value(&brutal, "plugin.custardbars.window_shadow_offset"), LookValue::Int(5));
+        assert!(brutal_buttons.iter().all(|b| b.fg == "#ff000000" && b.size == 21));
+        // Only neubrutalism's buttons move under the pointer.
+        for values in [&neu, &acrylic] {
+            assert!(!values.iter().any(|(k, _)| *k == "plugin.custardbars.button_hover_lift"));
+        }
+        assert_eq!(value(&neu, "plugin.custardbars.button_shadow"), LookValue::Text("soft".into()));
         // Acrylic: see-through and blurred.
-        assert_eq!(value(&acrylic, "plugin.hyprbars.bar_blur"), LookValue::Bool(true));
-        let LookValue::Color(bar) = value(&acrylic, "plugin.hyprbars.bar_color") else { panic!() };
+        assert_eq!(value(&acrylic, "plugin.custardbars.bar_blur"), LookValue::Bool(true));
+        let LookValue::Color(bar) = value(&acrylic, "plugin.custardbars.bar_color") else {
+            panic!()
+        };
         assert!(!bar.starts_with("#ff"), "{bar}");
         // Every style joins the bar to the window, and keeps the usual three.
         for values in [&neu, &brutal, &acrylic] {
-            assert_eq!(value(values, "plugin.hyprbars.bar_part_of_window"), LookValue::Bool(true));
+            assert_eq!(
+                value(values, "plugin.custardbars.bar_part_of_window"),
+                LookValue::Bool(true)
+            );
         }
         let names: Vec<_> = neu_buttons.iter().map(|b| action_named(&b.action)).collect();
         assert_eq!(names, vec![Some("close"), Some("maximize"), Some("float")]);
@@ -918,58 +974,63 @@ mod tests {
     }
 
     #[test]
-    fn with_the_marks_the_buttons_wear_them_once_hyprland_can_draw_them() {
+    fn with_the_marks_the_buttons_wear_them() {
         let mut look = app_look("neubrutalism");
         look.font = Some("Their Font".into());
-        let (values, buttons) = styled(&look, true);
-        let font = values.iter().find(|(k, _)| *k == "plugin.hyprbars.bar_text_font");
-        assert_eq!(font.unwrap().1, LookValue::Text("Their Font, Hyprcustard Marks".into()));
-        let icons: Vec<_> = buttons.iter().map(|b| b.icon.clone()).collect();
-        assert_eq!(icons, vec!["\u{100A01}", "\u{100A02}", "\u{100A03}"]);
-        assert!(buttons.iter().all(|b| b.size == 21), "drawn on 13 pixels");
-        // No font of their own: hyprbars' default goes first.
-        let (values, _) = styled(&app_look("neumorphic"), true);
-        assert!(values.contains(&(
-            "plugin.hyprbars.bar_text_font",
-            LookValue::Text("Sans, Hyprcustard Marks".into())
-        )));
-        let (_, plain) = styled(&look, false);
-        assert_eq!(plain[0].icon, "×");
+        let marks = Marks { dir: "/home/u/.local/share/hyprcustard/marks".into() };
+        let (values, buttons) = styled(&look, Some(&marks));
+        let font = values.iter().find(|(k, _)| *k == "plugin.custardbars.bar_text_font");
+        assert_eq!(font.unwrap().1, LookValue::Text("Their Font".into()));
+        let images: Vec<_> = buttons.iter().map(|b| b.image.clone()).collect();
+        assert_eq!(
+            images,
+            ["close.png", "maximize.png", "float.png"]
+                .map(|f| format!("/home/u/.local/share/hyprcustard/marks/{f}"))
+        );
+        assert!(buttons.iter().all(|b| b.icon_size == 13), "drawn on 13 pixels");
+        assert_eq!(buttons[1].active_when, "maximized");
+        assert!(buttons[1].image_active.ends_with("/maximize-whole.png"));
+        // The stand-ins stay, for a picture that cannot be read.
+        assert_eq!(buttons[0].icon, "×");
+        let (_, plain) = styled(&look, None);
+        assert!(plain.iter().all(|b| b.image.is_empty() && b.icon_size == 0));
 
-        let marks = Marks { path: "/home/u/.local/share/fonts/m.ttf".into(), since: 1000 };
         let text = style_file(&look, Some(&marks));
-        let test = text.find("local marks = (function()").expect(&text);
-        assert!(test < text.find(GUARD).unwrap(), "{text}");
-        assert!(text.contains("io.open(\"/home/u/.local/share/fonts/m.ttf\")"), "{text}");
-        assert!(text.contains("> 1002 end"), "{text}");
-        assert!(text.contains("icon = marks and \"\\u{100A01}\" or \"×\","), "{text}");
-        assert!(text.contains("icon = marks and \"\\u{100A03}\" or \"◇\","), "{text}");
-        assert_eq!(text.matches("icon = marks and").count(), 3);
-        // Without the font, nothing of the marks.
-        assert!(!style_file(&look, None).contains("marks"));
+        assert_eq!(text.matches("image = \"/home/u/.local/share/hyprcustard/marks/").count(), 3);
+        assert!(text.contains("active_when = \"maximized\""), "{text}");
     }
 
     #[test]
-    fn the_marks_font_is_a_truetype_font_with_its_name() {
-        assert_eq!(&MARKS_FONT[..4], &[0, 1, 0, 0]);
-        let utf16: Vec<u8> = MARKS_FAMILY.encode_utf16().flat_map(|u| u.to_be_bytes()).collect();
-        assert!(MARKS_FONT.windows(utf16.len()).any(|w| w == utf16.as_slice()));
+    fn the_marks_are_pngs_of_thirteen_rows() {
+        for (name, bytes) in MARK_FILES {
+            assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "{name}");
+            let height = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
+            assert_eq!(height, MARK_PIXELS as u32, "{name}");
+        }
+        assert!(Marks::is_mark(&Marks::dir().join("close.png").to_string_lossy()));
+        assert!(!Marks::is_mark("/elsewhere/close.png"));
+        assert!(!Marks::is_mark(""));
+    }
+
+    #[test]
+    fn the_preview_shows_bars_on_its_tiled_windows() {
+        let on = LookValue::Bool(true);
+        let lua = preview_lua(&[(FLOATING_ONLY, &on)], &starter());
+        assert!(lua.contains("floating_only = false"), "{lua}");
+        assert!(!lua.contains("floating_only = true"), "{lua}");
     }
 
     #[test]
     fn the_look_block_loads_the_style_before_its_own_settings() {
         let mut look = crate::look::Look::default();
-        look.values.insert("plugin.hyprbars.bar_height".into(), LookValue::Int(40));
+        look.values.insert("plugin.custardbars.bar_height".into(), LookValue::Int(40));
         look.bars_style_file = Some("/c/hyprcustard-titlebars.lua".into());
-        look.bars_floating_only = true;
         let lua = look.lua();
         let style = lua.find("pcall(dofile, \"/c/hyprcustard-titlebars.lua\")").expect(&lua);
         let own = lua.find("bar_height = 40").expect(&lua);
         assert!(style < own, "what is set here wins: {lua}");
-        assert!(lua.contains(
-            "hl.window_rule({ match = { float = false }, [\"hyprbars:no_bar\"] = true })"
-        ));
-        assert_eq!(look.len(), 3);
+        assert!(!lua.contains("window_rule"), "floating only is the plugin's default: {lua}");
+        assert_eq!(look.len(), 2);
         let back: crate::look::Look =
             serde_json::from_str(&serde_json::to_string(&look).unwrap()).unwrap();
         assert_eq!(back, look);
@@ -988,5 +1049,18 @@ mod tests {
         assert_eq!(ok.size, 64, "clamped");
         assert_eq!(ok.fg, "#ffffffff");
         assert!(Button::from_json(&json!({ "bg": "nope", "fg": "#fff" })).is_err());
+        // Its pictures go through as they are; the second only on a state
+        // the plugin knows.
+        let back = Button::from_json(&starter()[0].clone().to_json()).unwrap();
+        assert_eq!(back, starter()[0]);
+        let mut marked = starter()[1].clone();
+        marked.image = "/m/a.png".into();
+        marked.image_active = "/m/b.png".into();
+        marked.active_when = "maximized".into();
+        marked.icon_size = 13;
+        assert_eq!(Button::from_json(&marked.to_json()).unwrap(), marked);
+        let mut odd = marked.to_json();
+        odd["activeWhen"] = json!("sideways");
+        assert!(Button::from_json(&odd).is_err());
     }
 }

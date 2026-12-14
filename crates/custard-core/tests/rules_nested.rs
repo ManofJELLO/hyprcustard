@@ -121,10 +121,10 @@ fn every_rule_field_loads_and_edits_live() {
         assert_eq!(ws["borderSize"], json!(0));
 
         // A rule Hyprland will not take is refused, not half applied. Without
-        // its hyprbars effects: with them the app only sends it where
-        // hyprbars is loaded, which it is not here.
+        // its title bar effects: with them the app only sends it where
+        // CustardBars is loaded, which it is not here.
         let mut bad = l.rules[0].clone();
-        bad.effects.retain(|k, _| !k.starts_with("hyprbars_"));
+        bad.effects.retain(|k, _| !k.starts_with("custardbars_"));
         bad.matches.insert("bogus".into(), look::LookValue::Text("x".into()));
         let code = rules::live_one("lr1", Some(&bad), &[]);
         assert!(!code.contains("hl.plugin"), "{code}");
