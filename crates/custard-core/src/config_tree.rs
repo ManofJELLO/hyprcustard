@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::import::strip_comments;
+use crate::import::{long_bracket, skip_long, strip_comments};
 
 /// One file of the config.
 #[derive(Debug, Clone, PartialEq)]
@@ -184,11 +184,17 @@ pub fn includes(text: &str) -> Vec<Include> {
             i += 1;
             continue;
         }
+        // `[[…]]`, a string too, over as many lines as it likes.
+        if let Some((level, body)) = long_bracket(b, i) {
+            i = skip_long(b, body, level);
+            continue;
+        }
         let word_start =
             i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_' || b[i - 1] == b'.');
         let found = ["require", "dofile", "loadfile"]
             .into_iter()
-            .find(|w| word_start && code[i..].starts_with(w) && !ident(b.get(i + w.len())));
+            // As bytes: outside a string `i` can still be inside a letter.
+            .find(|w| word_start && b[i..].starts_with(w.as_bytes()) && !ident(b.get(i + w.len())));
         let Some(word) = found else {
             i += 1;
             continue;
@@ -264,6 +270,20 @@ mod tests {
         assert!(matches!(&found[3], Include::Unknown(4, c) if c.starts_with("dofile(os.getenv")));
         assert!(matches!(&found[4], Include::Unknown(5, c) if c.contains("Theme")));
         assert_eq!(found.len(), 5, "{found:?}");
+    }
+
+    #[test]
+    fn long_strings_and_other_alphabets_are_read_past() {
+        let found = includes(
+            "hl.exec_cmd([[notify-send \"caf\u{e9} \u{4f60}\u{597d}\" require(\"no\")]])\n\
+             x = [==[ it's ]] require(\"nor this\") ]==]\nna\u{ef}ve = 1\nrequire(\"binds\")\n\
+             t[t[1]] = 2\nrequire(\"looks\")\n",
+        );
+        assert_eq!(
+            found,
+            [Include::Module("binds".into()), Include::Module("looks".into())],
+            "{found:?}"
+        );
     }
 
     #[test]

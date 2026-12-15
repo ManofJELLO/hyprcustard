@@ -456,7 +456,7 @@ pub(crate) fn strip_comments(source: &str) -> String {
 /// Recognize a long bracket — `[[`, `[=[`, `[==[` … — at `at`.
 ///
 /// Returns its level (the number of `=`) and the offset just past the opening.
-fn long_bracket(src: &[u8], at: usize) -> Option<(usize, usize)> {
+pub(crate) fn long_bracket(src: &[u8], at: usize) -> Option<(usize, usize)> {
     if src.get(at) != Some(&b'[') {
         return None;
     }
@@ -468,7 +468,7 @@ fn long_bracket(src: &[u8], at: usize) -> Option<(usize, usize)> {
 }
 
 /// From just past an opening long bracket, the offset just past its close.
-fn skip_long(src: &[u8], from: usize, level: usize) -> usize {
+pub(crate) fn skip_long(src: &[u8], from: usize, level: usize) -> usize {
     let mut i = from;
     while i < src.len() {
         if src[i] == b']' {

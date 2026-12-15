@@ -98,8 +98,7 @@ impl Session {
                 let text = paths::read_to_string(&path)?;
                 let written = icons::give_back(&text)?;
                 let others = self.edit_others(|t, _| icons::give_back(t))?;
-                self.write_config_text(&path, &text, &written)?;
-                self.write_others(&others)?;
+                self.write_split(&path, &text, &written, &others)?;
                 Ok(Some("Your own cursor lines are back as they were".into()))
             }
             other => Err(Error::other(format!("unknown command `{other}`"))),
@@ -189,8 +188,7 @@ impl Session {
             ));
         };
         let before = self.count_anywhere(icons::moved_lines);
-        self.write_config_text(&path, &text, &written)?;
-        self.write_others(&others)?;
+        self.write_split(&path, &text, &written, &others)?;
         let moved = self.count_anywhere(icons::moved_lines) - before;
         Ok(if moved > 0 {
             format!(

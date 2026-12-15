@@ -14,15 +14,15 @@ use crate::paths;
 
 /// One file and what taking the app out changes in it.
 pub(super) struct Edit {
-    path: PathBuf,
+    pub(super) path: PathBuf,
     before: String,
-    after: String,
-    what: Vec<String>,
+    pub(super) after: String,
+    pub(super) what: Vec<String>,
 }
 
 /// Every change, and what stays.
 pub(super) struct Plan {
-    edits: Vec<Edit>,
+    pub(super) edits: Vec<Edit>,
     kept: Vec<String>,
 }
 
@@ -123,11 +123,20 @@ impl Session {
 
         // The other apps' lines that load its colors.
         let mut kept = Vec::new();
-        for t in targets.iter().filter(|t| t.wired) {
+        for t in &targets {
             let Ok(text) = std::fs::read_to_string(&t.config) else { continue };
-            let after = if by_a_line(t.id) && !t.line.trim().is_empty() {
+            // Its own colors, where they were handed over to the scheme.
+            let handed = colors::adopt::Kind::of(t.id).is_some();
+            let own = if handed { colors::adopt::give_back(&text) } else { text.clone() };
+            let mut what = Vec::new();
+            if own != text {
+                what.push(format!("{}'s own colors put back", t.name));
+            }
+            let after = if !t.wired {
+                own.clone()
+            } else if by_a_line(t.id) && !t.line.trim().is_empty() {
                 let line = t.line.trim();
-                crate::uninstall::drop_lines(&text, |l| l == line)
+                crate::uninstall::drop_lines(&own, |l| l == line)
             } else if matches!(t.id, "qt6ct" | "qt5ct") {
                 toolkits::ini_set(&text, "Appearance", &[("custom_palette", "false")])
             } else {
@@ -141,15 +150,17 @@ impl Session {
                 continue;
             };
             if after != text {
-                let what = if t.replaces {
-                    format!(
-                        "{}'s line that loads its colors (your old one is in the backups)",
-                        t.name
-                    )
-                } else {
-                    format!("{}'s line that loads its colors", t.name)
-                };
-                edits.push(Edit { path: t.config.clone(), before: text, after, what: vec![what] });
+                if after != own {
+                    what.push(if t.replaces {
+                        format!(
+                            "{}'s line that loads its colors (your old one is in the backups)",
+                            t.name
+                        )
+                    } else {
+                        format!("{}'s line that loads its colors", t.name)
+                    });
+                }
+                edits.push(Edit { path: t.config.clone(), before: text, after, what });
             }
         }
 
@@ -194,6 +205,10 @@ impl Session {
                 "Keep or undo the change waiting on the countdown first; nothing was changed",
             ));
         }
+        // A file that cannot be written is found before anything is: the
+        // switches below too, so it is all taken out or none of it.
+        let ahead = self.removal_plan()?;
+        paths::all_writable(ahead.edits.iter().map(|e| e.path.as_path()))?;
         // Following the wallpaper also runs at login outside Hyprland's
         // config: stopped first, the way its own switch does.
         if colors::follow::following().is_some() {
@@ -211,6 +226,7 @@ impl Session {
                 )));
             }
         }
+        paths::all_writable(plan.edits.iter().map(|e| e.path.as_path()))?;
         let keep = self.settings.backups_to_keep.max(1);
         for e in &plan.edits {
             paths::backup(&e.path, keep)?;

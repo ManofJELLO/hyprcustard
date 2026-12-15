@@ -131,8 +131,7 @@ impl Session {
                 let text = paths::read_to_string(&path)?;
                 let next = startup::give_back(&text)?;
                 let others = self.edit_others(|t, _| startup::give_back(t))?;
-                self.write_config_text(&path, &text, &next)?;
-                self.write_others(&others)?;
+                self.write_split(&path, &text, &next, &others)?;
                 Ok(Some(
                     "Your own lines start the wallpaper at login again, as they did before".into(),
                 ))
@@ -389,8 +388,7 @@ impl Session {
         let moved = self.count_anywhere(startup::user_lines);
         let next = startup::hand_over(&text, &startup::body(&commands))?;
         let others = self.edit_others(startup::take_lines)?;
-        self.write_config_text(&path, &text, &next)?;
-        self.write_others(&others)?;
+        self.write_split(&path, &text, &next, &others)?;
         Ok(Some(match moved {
             0 => format!("{program} now starts at login with what is on screen"),
             1 => format!(
@@ -441,12 +439,19 @@ impl Session {
         tree.parts.iter().map(|p| find(&p.text).len()).sum()
     }
 
-    /// Write what [`Session::edit_others`] worked out, each file backed up
-    /// first.
-    pub(super) fn write_others(
+    /// Write the config at `path`, and what [`Session::edit_others`] worked
+    /// out for the files it loads, each backed up first. One that cannot be
+    /// written stops it before any is: a line commented out in one file is
+    /// often what another's block replaces.
+    pub(super) fn write_split(
         &mut self,
+        path: &Path,
+        old: &str,
+        new: &str,
         edits: &[(crate::config_tree::Part, String)],
     ) -> Result<()> {
+        paths::all_writable(edits.iter().map(|(part, _)| part.path.as_path()))?;
+        self.write_config_text(path, old, new)?;
         for (part, next) in edits {
             paths::backup(&part.path, self.settings.backups_to_keep)?;
             paths::write_atomic(&part.path, next)?;

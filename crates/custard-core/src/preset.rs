@@ -638,6 +638,10 @@ pub fn load(path: &Path) -> Result<Preset> {
         preset.name =
             path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     }
+    // Saved when the title bars were hyprbars': their effects' new names.
+    for rule in &mut preset.rules {
+        rule.migrate();
+    }
     Ok(preset)
 }
 
@@ -1023,6 +1027,33 @@ mod tests {
         let (look, _) = to_look(&p, &Look::default(), &LiveMotion::default());
         assert!(matches(&p, &look, &config));
         assert!(!matches(&p, &look, &Config { rules: Vec::new(), ..config.clone() }));
+    }
+
+    #[test]
+    fn a_theme_from_before_custardbars_keeps_its_title_bar_rules() {
+        let mut p = builtin().remove(0);
+        let mut rule = crate::rules::Rule {
+            id: "r1".into(),
+            kind: crate::rules::RuleKind::Window,
+            label: String::new(),
+            enabled: true,
+            matches: [("class".to_string(), LookValue::Text("kitty".into()))].into(),
+            effects: [("custardbars_no_bar".to_string(), LookValue::Bool(true))].into(),
+            extra: Vec::new(),
+        };
+        p.rules = vec![rule.clone()];
+        let now = to_look(&p, &Look::default(), &LiveMotion::default()).0;
+        assert_eq!(now.rules.len(), 1);
+
+        rule.effects = [("hyprbars_no_bar".to_string(), LookValue::Bool(true))].into();
+        p.rules = vec![rule];
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_into(dir.path(), &p, false).unwrap();
+        let p = load(&path).unwrap();
+        let (look, problems) = to_look(&p, &Look::default(), &LiveMotion::default());
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(look.rules, now.rules);
+        assert!(matches(&p, &look, &Config::default()), "marked as in use");
     }
 
     #[test]

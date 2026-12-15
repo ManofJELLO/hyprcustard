@@ -294,6 +294,17 @@ pub fn refused(path: &Path, why: Unwritable) -> Error {
     })
 }
 
+/// An error for the first of `files` that cannot be written, so a change to
+/// several is refused before any of them has it.
+pub fn all_writable<'a>(files: impl IntoIterator<Item = &'a Path>) -> Result<()> {
+    for path in files {
+        if let Some(why) = unwritable(path) {
+            return Err(refused(path, why));
+        }
+    }
+    Ok(())
+}
+
 /// Write `contents` to `path` atomically: write a sibling temp file, fsync it,
 /// then rename over the target. A symlink is followed: the file it points
 /// to is written, and the link stays a link.

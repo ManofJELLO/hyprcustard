@@ -262,6 +262,34 @@ fn a_new_user_starts_from_the_example_and_every_page_saves() {
             .unwrap_or_else(|e| problems.push(format!("not valid Lua after colors: {e}")));
         no_errors("after colors", &reload(), &mut problems);
 
+        //    With title bars in the app's style, new colors have Hyprland
+        //    read its config again: unsaved edits stay on the desktop.
+        run(&mut s, "bars.follow", json!({ "on": true }));
+        s.save().unwrap();
+        let gaps = |s: &mut Session, n: i64| {
+            run(s, "look.set", json!({ "key": "general.gaps_in", "value": n }));
+        };
+        let mut still = |what: &str, n: i64| {
+            let got = option("general:gaps_in");
+            if !got.to_string().contains(&n.to_string()) {
+                problems.push(format!("{what}: the unsaved gap of {n} is now {got}"));
+            }
+        };
+        gaps(&mut s, 17);
+        run(&mut s, "colors.apply", json!({}));
+        still("after applying colors", 17);
+        run(&mut s, "preset.save", json!({ "name": "Colored", "includeColors": true }));
+        gaps(&mut s, 21);
+        run(
+            &mut s,
+            "preset.apply",
+            json!({ "file": cfg_home.join("hyprcustard/hypr-themes/colored.json") }),
+        );
+        still("after a theme with colors", 17);
+        run(&mut s, "look.discard", json!({}));
+        run(&mut s, "bars.follow", json!({ "on": false }));
+        s.save().unwrap();
+
         // 6. The bar, set up and started at login.
         run(&mut s, "bar.install", json!({}));
         run(&mut s, "bar.login", json!({ "on": true }));

@@ -185,7 +185,12 @@ fn emit_look(out: &mut String, cfg: &PreviewConfig) {
     out.push_str("        disable_hyprland_guiutils_check = true,\n");
     out.push_str("        disable_scale_notification     = true,\n");
     out.push_str("        disable_autoreload             = true,\n");
-    out.push_str(&format!("        background_color         = 0x{:06x},\n", cfg.background));
+    // With its opacity: without, it is see-through, so the pane is black and
+    // a see-through window blends over its own last frame.
+    out.push_str(&format!(
+        "        background_color         = \"rgba({:06x}ff)\",\n",
+        cfg.background
+    ));
     out.push_str("    },\n");
     out.push_str("    input = {\n");
     // The preview has no one typing into it, and a follow-mouse instance that

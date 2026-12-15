@@ -12,6 +12,13 @@ use crate::error::Result;
 /// commented out under when the look block takes it over.
 pub const TAKEN_NOTE: &str = "-- Moved into the HyprCustard look block:";
 
+/// Whether `line` is the note over something commented out: the look
+/// block's, or the one for what the colors file sets.
+fn taken_note(line: &str) -> bool {
+    line == TAKEN_NOTE
+        || line.strip_prefix("-- ") == Some(crate::colors::targets::HYPRLAND_TAKEN_NOTE)
+}
+
 /// How the line that loads hyprcustard's colors file ends, wherever the
 /// file is.
 const COLORS_MARK: &str = "-- hyprcustard colors";
@@ -123,7 +130,8 @@ pub fn drop_lines(text: &str, drop: impl Fn(&str) -> bool) -> String {
     kept.concat()
 }
 
-/// Put back what the look block took over: each [`TAKEN_NOTE`] and the
+/// Put back what the look block and the colors file took over: each
+/// [`taken_note`] and the
 /// commented-out lines under it, which are exactly one setting, call or
 /// `if … end`, become those lines as they were. Returns the text and how
 /// many lines came back.
@@ -141,7 +149,7 @@ pub fn put_back_taken(text: &str) -> (String, usize) {
     while i < pieces.len() {
         let body = pieces[i].trim_end_matches(['\n', '\r']);
         let indent = &body[..body.len() - body.trim_start().len()];
-        if body.trim_start() == TAKEN_NOTE {
+        if taken_note(body.trim_start()) {
             if let Some((restored, used)) = restore(&pieces[i + 1..], indent) {
                 out.push_str(&restored);
                 count += used;
@@ -290,6 +298,18 @@ hl.window_rule({
         let (back, lines) = put_back_taken(&taken);
         assert_eq!(back, MINE);
         assert_eq!(lines, 3 + 5 + 1);
+    }
+
+    #[test]
+    fn what_the_colors_file_took_comes_back_too() {
+        let keys: BTreeSet<&str> = crate::colors::targets::HYPRLAND_KEYS.into();
+        let (taken, done) = crate::theirs::comment_out_noting(
+            MINE,
+            &keys,
+            crate::colors::targets::HYPRLAND_TAKEN_NOTE,
+        );
+        assert!(!done.is_empty() && taken != MINE, "{taken}");
+        assert_eq!(put_back_taken(&taken).0, MINE);
     }
 
     #[test]

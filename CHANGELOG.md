@@ -3,6 +3,40 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **The app no longer fails to start on some configs.** A letter outside
+  plain English inside a `[[...]]` string in `hyprland.lua`, or a file it
+  loads, crashed it as it read the config.
+- **A Wi-Fi password typed into the bar stays private.** Where iwd runs the
+  Wi-Fi, the password of a new network was an argument of `iwctl`, which
+  every user of the machine could read while it connected. The app's own
+  small program tells iwd now. The bar says why a network could not be
+  joined, a click during a scan or another connection is no longer lost,
+  and "Joining…" ends when the joining does.
+- **Forget only forgets.** In the bar's wireless panel, Forget on a saved
+  network not joined also started joining it.
+- **Taking hyprcustard out gives back everything.** It left commented out
+  the border and shadow colors the colors file had taken over, and the
+  colors of Waybar's and Rofi's own handed to the scheme.
+- **Read-only files stop a change before it starts.** With a config split
+  over several files, one of which cannot be written, saving, handing lines
+  over and taking the app out could write some files and not the rest.
+- **Removing the bar gives its keys back in every file**, not only in
+  `hyprland.lua`.
+- **Unsaved changes stay on the desktop.** With title bars in the app's
+  style, a theme with colors, or a wallpaper the colors follow, took
+  unsaved edits off the desktop while the app still showed them.
+- **Older themes keep their title bar rules**, which were dropped when the
+  title bars moved to CustardBars. Discard no longer marks a config from
+  before then to be moved over again.
+- **Fishsticks & Custard's opacity moves the others.** With one opacity
+  everywhere on, changing it on the FSC page left the rest behind.
+- **The sound panel tells devices apart.** One plugged in as another went
+  could take its place in the list, under the old name.
+- **Previews have their background.** It was black, and see-through windows
+  in front of it blended with their own last frame.
+
 ## 0.27.0
 
 - **Frosted acrylic's opacity is the one you set.** The acrylic slider

@@ -96,10 +96,7 @@ impl Session {
                             notify::moved_lines(n).len() - notify::moved_lines(&p.text).len()
                         })
                         .sum::<usize>();
-                if next != text {
-                    self.write_config_text(&path, &text, &next)?;
-                }
-                self.write_others(&others)?;
+                self.write_split(&path, &text, &next, &others)?;
                 let stopped = if cfg!(test) { Vec::new() } else { notify::stop_others() };
                 self.rescan_serving();
                 let lines = match moved {
@@ -128,8 +125,7 @@ impl Session {
                 daemons.dedup();
                 let next = notify::give_back(&text);
                 let others = self.edit_others(|t, _| Ok(notify::give_back(t)))?;
-                self.write_config_text(&path, &text, &next)?;
-                self.write_others(&others)?;
+                self.write_split(&path, &text, &next, &others)?;
                 // Started again now only when the bar no longer serves; while
                 // it does, the daemon would only wait behind it.
                 let mut started = Vec::new();
@@ -223,8 +219,7 @@ impl Session {
                     let moved = self.count_anywhere(bar::moved_lines);
                     let next = bar::give_back(&text)?;
                     let others = self.edit_others(|t, _| bar::give_back(t))?;
-                    self.write_config_text(&path, &text, &next)?;
-                    self.write_others(&others)?;
+                    self.write_split(&path, &text, &next, &others)?;
                     Ok(Some(match moved {
                         0 => "The bar no longer starts at login".into(),
                         1 => "The bar no longer starts at login, and your own line is back".into(),
@@ -242,8 +237,7 @@ impl Session {
                 let next = bar::hand_over(&text, &bar::start_command(&program, &home))?;
                 let others = self.edit_others(bar::take_lines)?;
                 let before = self.count_anywhere(bar::moved_lines);
-                self.write_config_text(&path, &text, &next)?;
-                self.write_others(&others)?;
+                self.write_split(&path, &text, &next, &others)?;
                 let moved = self.count_anywhere(bar::moved_lines) - before;
                 Ok(Some(format!(
                     "{moved} {} in your config {} commented out, and the bar starts at login in {}. \
@@ -290,8 +284,7 @@ impl Session {
                     .collect();
                 let place =
                     if others.is_empty() { paths::contract(&path) } else { "your config".into() };
-                self.write_config_text(&path, &text, &next)?;
-                self.write_others(&others)?;
+                self.write_split(&path, &text, &next, &others)?;
                 let what = match kind {
                     bar_keys::Kind::Launcher => "launcher",
                     bar_keys::Kind::Power => "power menu",
@@ -349,9 +342,10 @@ impl Session {
             if path.exists() {
                 let text = paths::read_to_string(&path)?;
                 let next = bar_keys::give_back_all(&bar::give_back(&text)?)?;
-                let others = self.edit_others(|t, _| bar::give_back(t))?;
-                self.write_config_text(&path, &text, &next)?;
-                self.write_others(&others)?;
+                // Its keys are bound again in the file each was in.
+                let others =
+                    self.edit_others(|t, _| bar_keys::give_back_all(&bar::give_back(t)?))?;
+                self.write_split(&path, &text, &next, &others)?;
             }
             bar::uninstall(&home)?;
             Ok(format!(

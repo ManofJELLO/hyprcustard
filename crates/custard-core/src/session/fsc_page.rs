@@ -104,8 +104,7 @@ impl Session {
                 let others = self.edit_others(fsc::take_lines)?;
                 let (written, next) = fsc::hand_over_with(&text, &elsewhere, &self.settings.fsc)?;
                 let before = self.count_anywhere(fsc::moved_lines);
-                self.write_config_text(&path, &text, &written)?;
-                self.write_others(&others)?;
+                self.write_split(&path, &text, &written, &others)?;
                 let moved = self.count_anywhere(fsc::moved_lines) - before;
                 self.settings.fsc = next;
                 self.settings.save()?;
@@ -128,8 +127,7 @@ impl Session {
                 let text = paths::read_to_string(&path)?;
                 let written = fsc::give_back(&text)?;
                 let others = self.edit_others(|t, _| fsc::give_back(t))?;
-                self.write_config_text(&path, &text, &written)?;
-                self.write_others(&others)?;
+                self.write_split(&path, &text, &written, &others)?;
                 Ok(Some("Your own Fishsticks & Custard lines are back as they were".into()))
             }
             "fsc.stage" => {
@@ -169,6 +167,9 @@ impl Session {
                 };
                 paths::write_atomic(&path, &written)?;
                 self.fsc_pending.clear();
+                // Now, not at the next look at the page: an opacity changed
+                // here moves the ones that follow it.
+                self.desk.fsc_values = fsc::config_values(&written)?;
                 let mut msg = format!("Saved {}", paths::contract(&path));
                 if let Some(b) = backup {
                     msg.push_str(&format!(" (backup: {})", paths::contract(&b)));

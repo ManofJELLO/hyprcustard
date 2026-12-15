@@ -284,7 +284,7 @@ impl Session {
     /// font installed and the style file written for it. Their next login
     /// draws the marks. For the window to call once it starts.
     pub fn update_titlebar_style(&mut self) {
-        self.restyle_titlebars(false);
+        self.restyle_titlebars();
     }
 
     /// Give a bar set up by an older version this version's QML; a running
@@ -905,6 +905,15 @@ impl Session {
                 }
             }
         }
+        // Refused before anything is written, not halfway: the lines taken
+        // out of those files are in the block written here.
+        paths::all_writable(
+            others
+                .iter()
+                .zip(&others_before)
+                .filter(|(now, before)| now.text != before.text)
+                .map(|(now, _)| now.path.as_path()),
+        )?;
         let shade_changed = self.config != self.saved;
         let shade_exists = block::split(&existing)?.is_some();
         if shade_changed && (shade_exists || self.config != Config::default()) {
@@ -1364,10 +1373,8 @@ impl Session {
                 || ["theme.", "icons.", "toolkits."].iter().any(|p| name.starts_with(p));
         if result.is_ok() && restyles {
             self.restyle_hyprtoolkit();
-            // And title bars in the app's style. Applying a scheme has
-            // already re-read the config for them, dropping the unsaved
-            // edits on the desktop: those go back.
-            self.restyle_titlebars(name == "colors.apply");
+            // And title bars in the app's style.
+            self.restyle_titlebars();
         }
         // Whatever it did may have changed what the desktop pages show.
         self.refresh_desk();
@@ -1850,6 +1857,9 @@ impl Session {
             "curve.remove" => self.remove_curve(payload),
             "look.discard" => {
                 self.look = self.saved_look.clone();
+                // What marks a block still to be written anew (see
+                // `saved_look_of`) is the saved one's alone.
+                self.look.version = look::LOOK_VERSION;
                 self.moves.clear();
                 if self.live.running {
                     self.resync_look()?;
@@ -2180,9 +2190,8 @@ impl Session {
     /// Write the title bars' style file again in the app's look as it is
     /// now, when the saved look block loads it, and have Hyprland read it:
     /// a config-only reload, since the plugin keeps its buttons until then,
-    /// with the unsaved edits laid back over. `reloaded` when the config was
-    /// re-read already, which still calls for the edits.
-    fn restyle_titlebars(&mut self, reloaded: bool) {
+    /// with the unsaved edits laid back over.
+    fn restyle_titlebars(&mut self) {
         let Some(file) = self.saved_look.bars_style_file.clone() else { return };
         let file = PathBuf::from(file);
         let marks = titlebars::Marks::install();
@@ -2194,7 +2203,7 @@ impl Session {
                 return;
             }
         }
-        if (changed || reloaded) && self.live.running {
+        if changed && self.live.running {
             let _ = self.resync_look();
         }
     }
@@ -2227,6 +2236,15 @@ impl Session {
         Ok(Some(msg))
     }
 
+    /// After Hyprland has read new colors. With title bars in the app's
+    /// style that is the whole config read again (`targets::reload`), which
+    /// takes the unsaved edits off the desktop: they go back on.
+    fn relay_after_colors(&mut self) {
+        if self.live.running && self.saved_look.bars_style_file.is_some() {
+            let _ = self.relay_look();
+        }
+    }
+
     /// Write `scheme` for the apps `choices` turn on, and reload them. The
     /// message says what happened.
     fn apply_scheme(
@@ -2238,6 +2256,9 @@ impl Session {
         self.colors_applied = Some(scheme.clone());
         if self.config.theme == "scheme" {
             self.refresh_theme();
+        }
+        if done.written.iter().any(|(name, _)| name == "Hyprland") {
+            self.relay_after_colors();
         }
         Ok(done.summary(&scheme.name))
     }
@@ -2437,22 +2458,25 @@ impl Session {
         Ok((t, kind))
     }
 
-    /// Write a target's colors file again with the scheme applied last, so a
-    /// hand-over shows at once, and reload the app. Nothing when no scheme
-    /// has been applied, or the app is turned off.
     /// Write again, with the opacities as they are now, the applied
     /// scheme's files that come out differently than at `was`.
-    fn rewrite_for_alphas(&self, was: colors::targets::Alphas) -> Result<()> {
+    fn rewrite_for_alphas(&mut self, was: colors::targets::Alphas) -> Result<()> {
         let Some(s) = self.colors_applied.clone() else { return Ok(()) };
         let now = colors::targets::Alphas::from(&self.settings.colors);
         for t in self.color_targets().iter().filter(|t| t.installed) {
             if colors::targets::render(t.id, &s, was) != colors::targets::render(t.id, &s, now) {
                 self.rewrite_colors_file(t)?;
+                if t.id == "hyprland" {
+                    self.relay_after_colors();
+                }
             }
         }
         Ok(())
     }
 
+    /// Write a target's colors file again with the scheme applied last, so a
+    /// hand-over shows at once, and reload the app. Nothing when no scheme
+    /// has been applied, or the app is turned off.
     fn rewrite_colors_file(&self, t: &colors::targets::Target) -> Result<Option<String>> {
         let Some(s) = &self.colors_applied else { return Ok(None) };
         if self.settings.colors.off.iter().any(|o| o == t.id) {
@@ -2478,6 +2502,12 @@ impl Session {
             if !self.settings.colors.off.iter().any(|o| o == t.id) {
                 colors::targets::write(t, s, &self.settings.colors)?;
             }
+        }
+        if t.id == "hyprland" {
+            // Before its line is in: the lines taken out below can be in a
+            // file that cannot be written.
+            let others = self.edit_others(take_colors)?;
+            paths::all_writable(others.iter().map(|(part, _)| part.path.as_path()))?;
         }
         let backup = colors::targets::wire(t, self.settings.backups_to_keep)?;
         let mut taken = Vec::new();
@@ -2529,9 +2559,7 @@ impl Session {
         let (next, mut done) =
             theirs::comment_out_noting(&text, &keys, colors::targets::HYPRLAND_TAKEN_NOTE);
         // And in the files it loads, which the colors file comes after too.
-        let others = self.edit_others(|t, _| {
-            Ok(theirs::comment_out_noting(t, &keys, colors::targets::HYPRLAND_TAKEN_NOTE).0)
-        })?;
+        let others = self.edit_others(take_colors)?;
         for (part, _) in &others {
             done.extend(
                 theirs::comment_out_noting(&part.text, &keys, colors::targets::HYPRLAND_TAKEN_NOTE)
@@ -2543,13 +2571,15 @@ impl Session {
         if done.is_empty() {
             return Ok(Vec::new());
         }
-        if next != text {
-            if backup {
-                paths::backup(&path, self.settings.backups_to_keep)?;
+        if backup {
+            self.write_split(&path, &text, &next, &others)?;
+        } else {
+            paths::all_writable(others.iter().map(|(part, _)| part.path.as_path()))?;
+            if next != text {
+                paths::write_atomic(&path, &next)?;
             }
-            paths::write_atomic(&path, &next)?;
+            self.write_split(&path, &next, &next, &others)?;
         }
-        self.write_others(&others)?;
         self.read_theirs();
         Ok(done.iter().map(|k| look::find(k).map_or(k.clone(), |o| o.label.to_string())).collect())
     }
@@ -2774,6 +2804,11 @@ impl Session {
     /// reloading the config and re-applying everything else.
     fn resync_look(&mut self) -> Result<()> {
         hyprctl::reload_config_only()?;
+        self.relay_look()
+    }
+
+    /// Lay the unsaved overrides over a config Hyprland has just read.
+    fn relay_look(&mut self) -> Result<()> {
         if self.settings.live_look_edits {
             look::apply_all_live(&self.look, &self.theirs_all())?;
         } else {
@@ -3471,6 +3506,13 @@ pub fn probe_live() -> Live {
     }
 }
 
+/// A file of the Hyprland config with the user's own settings for what the
+/// colors file sets commented out.
+fn take_colors(text: &str, _: &str) -> Result<String> {
+    let keys = colors::targets::HYPRLAND_KEYS.into_iter().collect();
+    Ok(theirs::comment_out_noting(text, &keys, colors::targets::HYPRLAND_TAKEN_NOTE).0)
+}
+
 /// The text of the file `name` (empty for `hyprland.lua`, whose text is
 /// `main`), among the files it loads.
 fn text_of<'a>(
@@ -4152,7 +4194,7 @@ mod tests {
 
         // A new style reaches the file.
         s.settings.style = "acrylic".into();
-        s.restyle_titlebars(false);
+        s.restyle_titlebars();
         assert!(std::fs::read_to_string(&style_path).unwrap().contains("bar_blur = true"));
 
         // Buttons set on the page leave the style's out. They start as the
@@ -4390,6 +4432,80 @@ mod tests {
         assert!(main.contains("gaps_in = 6"), "{main}");
         assert!(!theirs.contains("hyprcustard"), "{theirs}");
         assert!(theirs.contains("gaps_out = 8"), "{theirs}");
+    }
+
+    /// A file the config loads that cannot be written stops everything
+    /// that would take a line out of it, before anything is written.
+    #[test]
+    fn a_read_only_file_it_loads_stops_a_change_before_any_of_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let main = "require(\"configs\")\n";
+        let (dir, cfg, mut s) = rule_session(main);
+        let part = dir.path().join("configs.lua");
+        let theirs = "hl.config({\n    general = {\n        gaps_in = 3,\n    },\n})\n\
+                      hl.env(\"XCURSOR_THEME\", \"Old\")\n";
+        std::fs::write(&part, theirs).unwrap();
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o444)).unwrap();
+        s.read_theirs();
+        s.refresh_desk();
+
+        s.look.values.insert("general.gaps_in".into(), LookValue::Int(6));
+        let e = s.save().unwrap_err().to_string();
+        assert!(e.contains("configs.lua is read-only"), "{e}");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), main);
+        assert!(s.dirty(), "still to be saved");
+        let e = s
+            .command("icons.takeOver", &json!({ "theme": "phinger-cursors-dark", "size": 32 }))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("read-only"), "{e}");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), main);
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), theirs);
+
+        // What takes nothing out of it is still saved.
+        s.look.values.clear();
+        s.look.values.insert("general.gaps_out".into(), LookValue::Int(6));
+        s.save().unwrap();
+        assert!(std::fs::read_to_string(&cfg).unwrap().contains("gaps_out = 6"));
+    }
+
+    #[test]
+    fn removing_the_bar_gives_keys_back_in_every_file() {
+        let (dir, cfg, mut s) = rule_session("require(\"keys\")\n");
+        let part = dir.path().join("keys.lua");
+        let keys = "hl.bind(\"SUPER + R\", hl.dsp.exec_cmd(\"rofi -show drun\"))\n";
+        std::fs::write(&part, keys).unwrap();
+        let taken = crate::bar_keys::hand_over_files(
+            &[("", "require(\"keys\")\n"), ("keys.lua", keys)],
+            crate::bar_keys::Kind::Launcher,
+            Path::new("/usr/bin/qs"),
+            Path::new("/h/.config"),
+        )
+        .unwrap();
+        assert_ne!(taken[1], keys);
+        std::fs::write(&part, &taken[1]).unwrap();
+        s.command("bar.remove", &json!({})).unwrap();
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), keys);
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "require(\"keys\")\n");
+    }
+
+    #[test]
+    fn discarding_a_block_moved_over_from_hyprbars_keeps_it_moved() {
+        let (_dir, cfg, mut s) = rule_session("");
+        let mut old = Look::default();
+        old.values.insert("plugin.custardbars.bar_height".into(), LookValue::Int(24));
+        old.version = 0;
+        old.migrated = true;
+        s.saved_look = old;
+        s.command("look.discard", &json!({})).unwrap();
+        assert_eq!(s.look.version, look::LOOK_VERSION);
+        assert!(s.dirty(), "Save still writes it anew");
+        // Saved as it is now, it is not moved over a second time.
+        s.save().unwrap();
+        let written = read_look(&cfg).unwrap();
+        assert!(!written.migrated, "{written:?}");
+        assert_eq!(written.values, s.look.values);
+        assert!(!s.dirty());
     }
 
     #[test]
@@ -4948,6 +5064,34 @@ mod tests {
         assert!(!std::fs::read_to_string(&cfg).unwrap().contains("HyprCustard look"));
     }
 
+    /// One file that cannot be written leaves them all, and following the
+    /// wallpaper, as they were.
+    #[test]
+    fn taking_the_app_out_does_all_of_it_or_none() {
+        use std::os::unix::fs::PermissionsExt;
+        let _lock = colors::follow::SNAPSHOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (dir, cfg, mut s) = rule_session("require(\"configs\")\n");
+        let part = dir.path().join("configs.lua");
+        std::fs::write(&part, "hl.config({\n    general = {\n        gaps_in = 3,\n    },\n})\n")
+            .unwrap();
+        s.read_theirs();
+        s.look.values.insert("general.gaps_in".into(), LookValue::Int(6));
+        s.save().unwrap();
+        let before = [&cfg, &part].map(|p| std::fs::read_to_string(p).unwrap());
+        colors::follow::write_snapshot(&s.settings.colors).unwrap();
+
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o444)).unwrap();
+        let e = s.command("app.removeAll", &json!({})).unwrap_err().to_string();
+        assert!(e.contains("configs.lua is read-only"), "{e}");
+        assert_eq!([&cfg, &part].map(|p| std::fs::read_to_string(p).unwrap()), before);
+        assert!(colors::follow::following().is_some(), "still following");
+
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o644)).unwrap();
+        s.command("app.removeAll", &json!({})).unwrap();
+        assert!(colors::follow::following().is_none());
+        assert!(!std::fs::read_to_string(&part).unwrap().contains("HyprCustard"));
+    }
+
     #[test]
     fn cursor_lines_are_taken_over_kept_up_to_date_and_given_back() {
         let mine = "hl.env(\"XCURSOR_THEME\", \"Old\")\nhl.env(\"XCURSOR_SIZE\", \"24\")\n";
@@ -5055,6 +5199,11 @@ mod tests {
         s.command("fsc.config", &json!({})).unwrap();
         assert_eq!(s.state()["dirtyFsc"], 0);
         assert!(std::fs::read_to_string(&path).unwrap().contains("\"fr\""));
+
+        // Its opacity, saved here, moves the ones that follow it.
+        s.command("opacity.set", &json!({ "sync": true, "value": 0.7 })).unwrap();
+        s.command("fsc.config", &json!({ "changes": { "ui.opacity": 0.9 } })).unwrap();
+        assert!((s.settings.bar.opacity - 0.9).abs() < 1e-9, "{}", s.settings.bar.opacity);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -5216,6 +5365,13 @@ mod tests {
             (row["own"].as_array().unwrap().len(), row["taken"].as_array().unwrap().len()),
             (1, 1)
         );
+
+        // Taking the app out gives them back with its line.
+        let plan = s.removal_plan().unwrap();
+        let edit = plan.edits.iter().find(|e| e.path == config).unwrap();
+        let line = "@import \"hyprcustard-colors.rasi\"\n";
+        assert_eq!(edit.after, mine.strip_prefix(line).unwrap());
+        assert_eq!(edit.what.len(), 2, "{:?}", edit.what);
 
         s.command("colors.giveBack", &json!({ "id": "rofi" })).unwrap();
         assert_eq!(std::fs::read_to_string(&config).unwrap(), mine);
