@@ -103,6 +103,8 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     ("apply-update", "Windows only, and run by fscd itself as it quits"),
     // FSC 0.16.8.
     ("log", "prints the log to a terminal; nothing for a key to do"),
+    // FSC 0.17.
+    ("set-agent", "hidden: for the Windows installer, with fscd not running"),
 ];
 
 /// Plugin uniforms that are not for shaders to declare.
