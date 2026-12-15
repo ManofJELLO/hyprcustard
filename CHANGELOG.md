@@ -3,6 +3,13 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.28.1
+
+- **The bar's menus, tooltips, panels and notifications close cleanly.**
+  With blur on, their shadows turned nearly black just before they
+  disappeared, as Hyprland blurs a closing window's shadow too. The shadow
+  now fades first, and the rest after it.
+
 ## 0.28.0
 
 - **One look for the whole desktop.** The Themes page has two tabs now.
