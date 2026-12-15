@@ -20,7 +20,7 @@ struct Colors {
     // frosted panels that float, as the app draws them in that style.
     bool frosted = false;
     // A frosted card's opacity in all, window tint included.
-    qreal frost = 0.7;
+    qreal frost = 0.65;
     // A raised face: the window color, or a frosted panel.
     QColor face;
     QColor bg; // QPalette::Window

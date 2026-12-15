@@ -46,6 +46,9 @@ pub struct Settings {
     /// The apps that follow the Themes page's fonts, by
     /// [`crate::fonts::FOLLOWERS`] id. None until the user turns one on.
     pub font_follow: Vec<String>,
+    /// Which of the desktop's fonts, `interface` and `mono`, are the
+    /// style's own ([`style_defaults`]) and change with it.
+    pub font_by_style: Vec<String>,
     /// How the app's shapes are drawn: `neumorphic` (raised and pressed in,
     /// with soft shadows), `neubrutalism` (thick outlines and hard, offset
     /// shadows) or `acrylic` (frosted: see-through shapes over the blurred
@@ -84,11 +87,15 @@ pub struct OpacitySync {
     /// Members, by id, that keep their own opacity while the rest are in
     /// step.
     pub own: Vec<String>,
+    /// Whether the shared opacity is the style's own ([`style_defaults`])
+    /// and changes with it. Setting one by hand turns it off.
+    pub by_style: bool,
 }
 
 impl Default for OpacitySync {
     fn default() -> Self {
-        OpacitySync { sync: false, value: 0.85, own: Vec::new() }
+        let value = style_defaults(STYLES[0]).opacity;
+        OpacitySync { sync: true, value, own: Vec::new(), by_style: true }
     }
 }
 
@@ -114,8 +121,32 @@ impl OpacitySync {
 /// The app's styles, the default first.
 pub const STYLES: &[&str] = &["neumorphic", "neubrutalism", "acrylic"];
 
+/// What a style comes with besides its shapes, for those who let it say.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StyleDefaults {
+    /// The shared opacity.
+    pub opacity: f64,
+    /// The interface and the monospace font.
+    pub font: &'static str,
+    /// Arch's package with that font.
+    pub font_package: &'static str,
+}
+
+/// The defaults of a style, by its name in [`STYLES`].
+pub fn style_defaults(style: &str) -> StyleDefaults {
+    let (font, font_package) = match style {
+        "neubrutalism" => ("MonaspiceAr Nerd Font", "otf-monaspace-nerd"),
+        _ => ("0xProto Nerd Font", "ttf-0xproto-nerd"),
+    };
+    let opacity = if style == "acrylic" { ACRYLIC_OPACITY } else { 1.0 };
+    StyleDefaults { opacity, font, font_package }
+}
+
+/// The fonts that can be the style's.
+pub const STYLE_FONTS: &[&str] = &["interface", "mono"];
+
 /// The acrylic style's window opacity unless set.
-pub const ACRYLIC_OPACITY: f64 = 0.7;
+pub const ACRYLIC_OPACITY: f64 = 0.65;
 /// The range the acrylic style's window opacity can be set in. Under 0.3 a
 /// busy wallpaper wins over the text.
 pub const ACRYLIC_OPACITIES: (f64, f64) = (0.3, 0.95);
@@ -143,6 +174,7 @@ impl Default for Settings {
             tray: false,
             font: String::new(),
             font_follow: Vec::new(),
+            font_by_style: Vec::new(),
             style: STYLES[0].to_string(),
             style_own: Vec::new(),
             acrylic_opacity: ACRYLIC_OPACITY,
@@ -167,8 +199,8 @@ impl Settings {
     pub fn load() -> (Self, Option<String>) {
         let path = Self::path();
         match std::fs::read_to_string(&path) {
-            Ok(text) => match toml::from_str::<Settings>(&text) {
-                Ok(s) => (s.sanitized(), None),
+            Ok(text) => match Settings::parse(&text) {
+                Ok(s) => (s, None),
                 Err(e) => (
                     Settings::default(),
                     Some(format!(
@@ -179,6 +211,23 @@ impl Settings {
             },
             Err(_) => (Settings::default(), None),
         }
+    }
+
+    /// Settings as a file has them. One from before the shared opacity, or
+    /// from before it could follow the style, keeps what it was set to: the
+    /// defaults for those are for someone starting out.
+    fn parse(text: &str) -> std::result::Result<Self, toml::de::Error> {
+        let mut s = toml::from_str::<Settings>(text)?.sanitized();
+        let raw: toml::Table = toml::from_str(text)?;
+        match raw.get("opacity").and_then(toml::Value::as_table) {
+            None => s.opacity.sync = false,
+            Some(t) if !t.contains_key("by_style") && s.opacity.sync => {
+                let styles = style_defaults(&s.style).opacity;
+                s.opacity.by_style = (s.opacity.value - styles).abs() <= 0.005;
+            }
+            Some(_) => {}
+        }
+        Ok(s)
     }
 
     /// Write settings back out.
@@ -213,6 +262,7 @@ impl Settings {
         self.fsc = self.fsc.sanitized();
         self.bar = self.bar.sanitized();
         self.opacity = self.opacity.sanitized();
+        self.font_by_style.retain(|f| STYLE_FONTS.contains(&f.as_str()));
         self
     }
 
@@ -244,6 +294,17 @@ mod tests {
     fn absurd_values_are_clamped() {
         let s: Settings = toml::from_str("backups_to_keep = 99999\n").unwrap();
         assert_eq!(s.sanitized().backups_to_keep, 200);
+    }
+
+    #[test]
+    fn an_older_file_keeps_the_opacity_it_was_set_to() {
+        let of = |text: &str| Settings::parse(text).unwrap().opacity;
+        assert!(Settings::default().opacity.sync && Settings::default().opacity.by_style);
+        assert!(!of("style = \"acrylic\"\n").sync, "never had one");
+        let own = of("style = \"acrylic\"\n[opacity]\nsync = true\nvalue = 0.8\n");
+        assert!(own.sync && !own.by_style && own.value == 0.8);
+        assert!(of("style = \"acrylic\"\n[opacity]\nsync = true\nvalue = 0.65\n").by_style);
+        assert!(!of("[opacity]\nsync = true\nvalue = 1.0\nby_style = false\n").by_style);
     }
 
     #[test]

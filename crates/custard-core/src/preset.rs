@@ -94,6 +94,10 @@ pub struct ThemeFonts {
     pub interface: crate::fonts::Font,
     /// Code and terminals.
     pub mono: crate::fonts::Font,
+    /// Which of the two, `interface` and `mono`, are the style's and change
+    /// with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_style: Vec<String>,
 }
 
 /// The opacity side of a theme.
@@ -103,6 +107,9 @@ pub struct ThemeOpacity {
     pub sync: bool,
     /// The shared one.
     pub value: f64,
+    /// Whether that is the style's, and changes with it.
+    #[serde(default)]
+    pub by_style: bool,
     /// Those with their own, by id, as `session/opacity.rs` names them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub own: BTreeMap<String, f64>,
@@ -924,7 +931,7 @@ pub fn builtin() -> Vec<Preset> {
             .insert(leaf.into(), AnimSetting { enabled: false, ..AnimSetting::hyprland_default() });
     }
 
-    let styled = |name: &str, about: &str, style: &str, opacity: f64, options: &[(&str, Value)]| {
+    let styled = |name: &str, about: &str, style: &str, options: &[(&str, Value)]| {
         let mut p = Preset { options: defaults.options.clone(), ..Preset::empty(name, about) };
         p.animations = defaults.animations.clone();
         // The scheme's, and not a say in what the desktop's own font is.
@@ -935,7 +942,20 @@ pub fn builtin() -> Vec<Preset> {
             p.options.insert(k.to_string(), v.clone());
         }
         p.style = Some(ThemeStyle { style: style.into(), caret: true });
-        p.opacity = Some(ThemeOpacity { sync: true, value: opacity, own: BTreeMap::new() });
+        // The style's own opacity and font; a size of 0 is the one there is.
+        let own = crate::settings::style_defaults(style);
+        p.opacity = Some(ThemeOpacity {
+            sync: true,
+            value: own.opacity,
+            by_style: true,
+            own: BTreeMap::new(),
+        });
+        let font = crate::fonts::Font { family: own.font.into(), size: 0 };
+        p.fonts = Some(ThemeFonts {
+            interface: font.clone(),
+            mono: font,
+            by_style: crate::settings::STYLE_FONTS.iter().map(|f| f.to_string()).collect(),
+        });
         p.titlebars = Some(ThemeTitlebars { follow: true, options: BTreeMap::new() });
         p
     };
@@ -958,7 +978,6 @@ pub fn builtin() -> Vec<Preset> {
         "Neumorphic",
         "Soft shapes raised off the desktop, with a wide shadow and no outline.",
         "neumorphic",
-        1.0,
         &[
             ("general.gaps_in", json!([7, 7, 7, 7])),
             ("general.gaps_out", json!([14, 14, 14, 14])),
@@ -979,12 +998,12 @@ pub fn builtin() -> Vec<Preset> {
     );
 
     // Square, outlined, with a hard shadow: a solid copy of the window,
-    // offset as far as the style's own cards' are.
+    // offset as far as the style's own cards' are, and as CustardBars draws
+    // under the windows with a title bar in its place.
     let mut brutal = styled(
         "Neubrutalism",
         "Square windows with thick outlines and hard shadows, and quick, flat motion.",
         "neubrutalism",
-        1.0,
         &[
             ("general.gaps_in", json!([8, 8, 8, 8])),
             ("general.gaps_out", json!([14, 18, 18, 14])),
@@ -992,7 +1011,7 @@ pub fn builtin() -> Vec<Preset> {
             ("decoration.rounding", json!(0)),
             ("decoration.shadow.range", json!(0)),
             ("decoration.shadow.sharp", json!(true)),
-            ("decoration.shadow.offset", json!([8, 8])),
+            ("decoration.shadow.offset", json!([5, 5])),
             ("decoration.shadow.color", json!("rgba(000000ff)")),
             ("decoration.blur.enabled", json!(false)),
         ],
@@ -1009,7 +1028,6 @@ pub fn builtin() -> Vec<Preset> {
         "Frosted acrylic",
         "See-through sheets over a deep blur, floating on one soft shadow.",
         "acrylic",
-        0.7,
         &[
             ("general.gaps_in", json!([6, 6, 6, 6])),
             ("general.gaps_out", json!([12, 12, 12, 12])),
@@ -1339,7 +1357,8 @@ mod tests {
                 .iter()
                 .find(|p| p.style.as_ref().is_some_and(|s| s.style == *style))
                 .unwrap_or_else(|| panic!("no theme for {style}"));
-            assert!(p.rules.is_none() && p.colors.is_none() && p.fonts.is_none());
+            assert!(p.rules.is_none() && p.colors.is_none());
+            assert!(p.fonts.as_ref().is_some_and(|f| f.by_style.len() == 2), "{style}");
             assert!(!p.options.contains_key("general.col.active_border"), "{style}");
         }
     }

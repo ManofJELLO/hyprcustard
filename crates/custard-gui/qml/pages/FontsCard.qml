@@ -22,8 +22,31 @@ Card {
                               || ({ family: Backend.systemFontFamily(), size: 10 })
     readonly property var mono: fontsCard.fonts.mono || ({ family: "monospace", size: 10 })
 
+    // The style's font: the first in both lists. Picked, it changes with
+    // the style.
+    readonly property string styleFont: fontsCard.view.styleFont || ""
+    readonly property var byStyle: fontsCard.view.fontByStyle || []
+    readonly property bool styleFontHere: fontsCard.families.indexOf(fontsCard.styleFont) >= 0
+    readonly property string styleChoice: "Follow the style — " + fontsCard.styleFont
+                                          + (fontsCard.styleFontHere ? "" : " (not installed)")
+
+    // Pick from a list: the style's font, or the family at `index` after it.
+    function pick(key, families, index, size) {
+        const by = fontsCard.byStyle.filter(k => k !== key)
+        if (index === 0)
+            by.push(key)
+        const changes = { byStyle: by }
+        changes[key] = { family: index === 0 ? fontsCard.styleFont : families[index - 1],
+                         size: size }
+        fontsCard.apply(changes)
+    }
+    function shown(key, families, family) {
+        return fontsCard.byStyle.indexOf(key) >= 0 ? 0 : families.indexOf(family) + 1
+    }
+
     function apply(changes) {
         const next = {
+            byStyle: fontsCard.byStyle,
             interface: { family: fontsCard.ui.family, size: fontsCard.ui.size },
             mono: { family: fontsCard.mono.family, size: fontsCard.mono.size },
             desktop: fontsCard.fonts.desktop === true
@@ -49,11 +72,13 @@ Card {
             Dropdown {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                model: fontsCard.families
-                currentIndex: fontsCard.families.indexOf(fontsCard.ui.family)
+                model: [fontsCard.styleChoice].concat(fontsCard.families)
+                currentIndex: fontsCard.shown("interface", fontsCard.families, fontsCard.ui.family)
                 onActivated: function (index) {
-                    fontsCard.apply({ interface: { family: fontsCard.families[index],
-                                                   size: fontsCard.ui.size } })
+                    fontsCard.pick("interface", fontsCard.families, index, fontsCard.ui.size)
+                    // Back to what is so, should it not have taken.
+                    currentIndex = Qt.binding(() => fontsCard.shown(
+                        "interface", fontsCard.families, fontsCard.ui.family))
                 }
             }
             LineEdit {
@@ -82,11 +107,13 @@ Card {
             Dropdown {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                model: fontsCard.monoFamilies
-                currentIndex: fontsCard.monoFamilies.indexOf(fontsCard.mono.family)
+                model: [fontsCard.styleChoice].concat(fontsCard.monoFamilies)
+                currentIndex: fontsCard.shown("mono", fontsCard.monoFamilies, fontsCard.mono.family)
                 onActivated: function (index) {
-                    fontsCard.apply({ mono: { family: fontsCard.monoFamilies[index],
-                                              size: fontsCard.mono.size } })
+                    fontsCard.pick("mono", fontsCard.monoFamilies, index, fontsCard.mono.size)
+                    // Back to what is so, should it not have taken.
+                    currentIndex = Qt.binding(() => fontsCard.shown(
+                        "mono", fontsCard.monoFamilies, fontsCard.mono.family))
                 }
             }
             LineEdit {
@@ -101,6 +128,18 @@ Card {
                 }
             }
         }
+    }
+
+    Text {
+        width: parent.width
+        text: "Follow the style: MonaspiceAr Nerd Font in Neubrutalism, 0xProto Nerd Font in "
+              + "Neumorphic and Frosted acrylic."
+              + (fontsCard.styleFontHere || fontsCard.styleFont === "" ? ""
+                 : " " + fontsCard.styleFont + " is not installed; on Arch it is in "
+                   + fontsCard.view.stylePackage + ".")
+        color: Theme.muted
+        font.pixelSize: Theme.fontSizeSmall
+        wrapMode: Text.WordWrap
     }
 
     Toggle {

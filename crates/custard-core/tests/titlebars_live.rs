@@ -345,3 +345,74 @@ fn a_see_through_bar_dims_with_the_blur_behind_it() {
     );
     preview.stop();
 }
+
+/// Neubrutalism's windows with a bar are square whatever the desktop's
+/// rounding, and cast the bar's hard shadow alone. Only they do: a tiled
+/// window, which has no bar, keeps the user's corners and shadow.
+#[test]
+#[ignore = "starts a nested Hyprland; needs a session, CustardBars and grim"]
+fn a_neubrutalist_window_is_square_under_its_bar_with_one_shadow() {
+    let plugin_so = std::env::var_os("CUSTARDBARS_SO")
+        .map(PathBuf::from)
+        .or_else(|| custard_core::hyprpm::plugin_so(titlebars::PLUGIN))
+        .expect("CustardBars built, by hyprpm or at $CUSTARDBARS_SO");
+    let mut look = custard_core::colors::hyprtoolkit::Look::plain(
+        &custard_core::colors::named::builtins()[0].scheme(),
+    );
+    look.style = "neubrutalism".into();
+    let source = format!(
+        "hl.config({{ decoration = {{ rounding = 12, active_opacity = 1, inactive_opacity = 1, \
+         dim_inactive = false, blur = {{ enabled = false }}, shadow = {{ enabled = true, \
+         range = 24, render_power = 1, offset = {{ 0, 0 }}, color = \"rgba(000000ff)\", \
+         color_inactive = \"rgba(000000ff)\" }} }}, general = {{ border_size = 0 }} }})\n{}",
+        titlebars::style_file(&look, None)
+    );
+    let mut preview = Preview::new();
+    let request = Request {
+        original: PathBuf::from("titlebars.lua"),
+        source,
+        is_animation: false,
+        is_motion_driven: false,
+        plugin_so,
+        size: (1000, 640),
+        hold_secs: 0.0,
+        background: 0xc0c0c8,
+        desktop_backdrop: false,
+        bars: true,
+    };
+    preview.start(&request).expect("the preview should start");
+    std::thread::sleep(Duration::from_secs(3));
+    let sig = preview.signature().expect("running").to_string();
+    assert_eq!(on(&sig, &["configerrors"]).trim(), "");
+    let clients = || -> Vec<serde_json::Value> {
+        serde_json::from_str(&on(&sig, &["-j", "clients"])).unwrap()
+    };
+    let address = clients()[0]["address"].as_str().unwrap().to_string();
+    let other = clients()[1]["address"].as_str().unwrap().to_string();
+    let win = format!("window = \"address:{address}\"");
+    for call in [
+        format!("hl.dsp.window.float({{ action = \"on\", {win} }})"),
+        format!("hl.dsp.window.resize({{ x = 320, y = 220, {win} }})"),
+        format!("hl.dsp.window.move({{ x = 120, y = 160, {win} }})"),
+    ] {
+        eprintln!("{call}: {}", on(&sig, &["eval", &format!("hl.dispatch({call})")]));
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    let prop = |a: &str, p: &str| on(&sig, &["getprop", &format!("address:{a}"), p]);
+    let of = |a: &str| (prop(a, "rounding"), prop(a, "no_shadow"));
+    let (floating, tiled) = (of(&address), of(&other));
+    let frame = std::fs::read(preview.capture().expect("a frame")).unwrap();
+    std::fs::write(out_dir().join("titlebars-brutal-float.png"), &frame).unwrap();
+    preview.stop();
+    assert_eq!(floating, ("0".into(), "true".into()));
+    assert_eq!(tiled, ("12".into(), "false".into()));
+    // The window is at 120,160 and 320 by 220: ink for five pixels past its
+    // right side and bottom, and nothing of the bar in its top corners.
+    assert_eq!(pixel(&frame, (442, 300)), [0, 0, 0], "the hard shadow, right");
+    assert_eq!(pixel(&frame, (300, 382)), [0, 0, 0], "the hard shadow, below");
+    assert!(pixel(&frame, (448, 300))[0] > 0x30, "and nothing soft past it");
+    let bar = pixel(&frame, (300, 140));
+    for corner in [(121, 162), (438, 162)] {
+        assert_ne!(pixel(&frame, corner), bar, "the bar shows at {corner:?}");
+    }
+}

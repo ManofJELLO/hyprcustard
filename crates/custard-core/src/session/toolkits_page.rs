@@ -14,6 +14,7 @@ use crate::error::{Error, Result};
 use crate::fonts;
 use crate::look;
 use crate::paths;
+use crate::settings::{style_defaults, STYLES};
 use crate::toolkit_themes::{self as tt, PreviewJob};
 
 /// What the page last found.
@@ -61,6 +62,11 @@ pub(super) fn found_view(f: Found) -> Value {
         "custard": f.custard,
         "any": f.gtk || f.kvantum || f.custard,
     })
+}
+
+/// Why a style's font cannot be used, and what has it.
+pub(super) fn not_installed(style: &crate::settings::StyleDefaults) -> String {
+    format!("{} is not installed. On Arch it is in {}", style.font, style.font_package)
 }
 
 impl Session {
@@ -217,9 +223,41 @@ impl Session {
                     }
                 };
                 let desktop = payload.get("desktop").and_then(Value::as_bool).unwrap_or(false);
-                let (ui, mono) = (font("interface")?, font("mono")?);
+                let (mut ui, mut mono) = (font("interface")?, font("mono")?);
+                let by_style: Vec<String> = payload
+                    .get("byStyle")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter(|f| crate::settings::STYLE_FONTS.contains(f))
+                    .map(str::to_string)
+                    .collect();
+                if !by_style.is_empty() {
+                    let own = style_defaults(&self.settings.style);
+                    let here = fonts::installed(own.font);
+                    // One that followed already goes on as it is until the
+                    // font is there.
+                    if !here && by_style.iter().any(|f| !self.settings.font_by_style.contains(f)) {
+                        return Err(Error::other(not_installed(&own)));
+                    }
+                    for (key, f) in [("interface", &mut ui), ("mono", &mut mono)] {
+                        if here && by_style.iter().any(|k| k == key) {
+                            f.family = own.font.to_string();
+                        }
+                    }
+                }
+                if by_style != self.settings.font_by_style {
+                    self.settings.font_by_style = by_style;
+                    self.settings.save()?;
+                }
                 let mut changed = fonts::set(&home, &ui, &mono, desktop, keep)?;
                 changed.extend(self.fonts_to_followers(&ui, &mono, None)?);
+                if self.settings.font_by_style.iter().any(|f| f == "interface")
+                    && self.style_font_to_fsc()?
+                {
+                    changed.push("Fishsticks & Custard's popup".into());
+                }
                 if changed.is_empty() {
                     return Ok(Some("Nothing needed changing".into()));
                 }
@@ -322,6 +360,46 @@ impl Session {
         } else {
             format!("{what} keeps the font it has")
         }))
+    }
+
+    /// After a change of style: its font, for each of the desktop's that is
+    /// the style's. Returns what could not be done.
+    pub(super) fn fonts_to_style(&mut self) -> Vec<String> {
+        let by_style = self.settings.font_by_style.clone();
+        if by_style.is_empty() {
+            return Vec::new();
+        }
+        let own = style_defaults(&self.settings.style);
+        if !fonts::installed(own.font) {
+            return vec![format!("the font: {}", not_installed(&own))];
+        }
+        let now = fonts::read(&paths::apps_config_home());
+        let (Some(ui), Some(mono)) = (now.interface, now.mono) else {
+            return vec!["the fonts, as none is set yet".into()];
+        };
+        let set = json!({
+            "interface": ui, "mono": mono, "desktop": now.desktop, "byStyle": by_style,
+        });
+        match self.run_command("toolkits.fonts", &set) {
+            Ok(_) => Vec::new(),
+            Err(e) => vec![format!("the fonts ({e})")],
+        }
+    }
+
+    /// The style's font for FSC's popup, where it is in the style and in no
+    /// font of the user's own. Whether it changed.
+    fn style_font_to_fsc(&mut self) -> Result<bool> {
+        let path = crate::fsc::config_path();
+        if !path.is_file() || !self.style_follows("fsc") {
+            return Ok(false);
+        }
+        let font = style_defaults(&self.settings.style).font;
+        let now = self.desk.fsc_values.get("ui.font").and_then(Value::as_str);
+        let one_of_ours = |f: &str| STYLES.iter().any(|s| style_defaults(s).font == f);
+        if !fonts::installed(font) || now.is_some_and(|f| f == font || !one_of_ours(f)) {
+            return Ok(false);
+        }
+        self.write_fsc("ui.font", json!(font))
     }
 
     /// Give the apps that follow the Fonts card its fonts: all of them, or
@@ -496,6 +574,10 @@ impl Session {
                 "look": tt::custard_look(&paths::apps_config_home()),
             },
             "fonts": scan.fonts,
+            // What the style would have, and which of the two are its.
+            "styleFont": style_defaults(&self.settings.style).font,
+            "stylePackage": style_defaults(&self.settings.style).font_package,
+            "fontByStyle": self.settings.font_by_style,
             "fontFollowers": fonts::FOLLOWERS.iter().map(|(id, name)| json!({
                 "id": id,
                 "name": name,

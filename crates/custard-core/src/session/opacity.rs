@@ -130,8 +130,31 @@ impl Session {
             (self.settings.opacity.follows(id) && changed).then_some(now)
         });
         if let Some(v) = moved {
+            self.opacity_by_hand(v);
             let _ = self.share_opacity(v);
         }
+    }
+
+    /// The opacity the style comes with.
+    fn style_opacity(&self) -> f64 {
+        crate::settings::style_defaults(&self.settings.style).opacity
+    }
+
+    /// An opacity set by hand, other than the style's, is no longer the
+    /// style's to change.
+    fn opacity_by_hand(&mut self, v: f64) {
+        if (v - self.style_opacity()).abs() > SAME {
+            self.settings.opacity.by_style = false;
+        }
+    }
+
+    /// After a change of style: its opacity, where the shared one is the
+    /// style's.
+    pub(super) fn opacity_to_style(&mut self) -> Result<()> {
+        if self.settings.opacity.sync && self.settings.opacity.by_style {
+            self.share_opacity(self.style_opacity())?;
+        }
+        Ok(())
     }
 
     /// Make `v` the shared opacity and give it to every member that follows.
@@ -160,7 +183,8 @@ impl Session {
         Ok(())
     }
 
-    /// `opacity.set`: the switch, the shared value, and who follows.
+    /// `opacity.set`: the switch, the shared value or the style's, and who
+    /// follows.
     pub(super) fn opacity_command(&mut self, payload: &Value) -> Result<Option<String>> {
         let was = self.settings.opacity.sync;
         if let Some(on) = payload.get("sync").and_then(Value::as_bool) {
@@ -177,7 +201,13 @@ impl Session {
                 }
             }
         }
+        if let Some(on) = payload.get("byStyle").and_then(Value::as_bool) {
+            self.settings.opacity.by_style = on;
+        }
         let value = payload.get("value").and_then(Value::as_f64);
+        if let Some(v) = value {
+            self.opacity_by_hand(v);
+        }
         self.settings.save()?;
         if !self.settings.opacity.sync {
             return Ok((was && payload.get("sync").is_some())
@@ -185,7 +215,9 @@ impl Session {
         }
         // Turned on, joined, or moved: everyone that follows takes the
         // shared value.
-        self.share_opacity(value.unwrap_or(self.settings.opacity.value))?;
+        let shared = &self.settings.opacity;
+        let kept = if shared.by_style { self.style_opacity() } else { shared.value };
+        self.share_opacity(value.unwrap_or(kept))?;
         Ok((!was).then(|| {
             format!(
                 "Every opacity that follows is {:.0}% now, and they move together",
@@ -200,6 +232,7 @@ impl Session {
         crate::preset::ThemeOpacity {
             sync: shared.sync,
             value: shared.value,
+            by_style: shared.sync && shared.by_style,
             own: MEMBERS
                 .iter()
                 .filter(|(id, _)| !shared.follows(id) && self.opacity_member_here(id))
@@ -223,9 +256,10 @@ impl Session {
             .filter(|id| o.sync && o.own.contains_key(id))
             .collect();
         self.settings.opacity.sync = o.sync;
+        self.settings.opacity.by_style = o.by_style;
         self.settings.save()?;
         if o.sync {
-            self.share_opacity(o.value)?;
+            self.share_opacity(if o.by_style { self.style_opacity() } else { o.value })?;
         }
         Ok(())
     }
@@ -235,6 +269,8 @@ impl Session {
         json!({
             "sync": self.settings.opacity.sync,
             "value": self.settings.opacity.value,
+            "byStyle": self.settings.opacity.by_style,
+            "styleValue": self.style_opacity(),
             "members": MEMBERS
                 .iter()
                 .filter(|(id, _)| self.opacity_member_here(id))

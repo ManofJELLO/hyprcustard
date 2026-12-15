@@ -4242,7 +4242,10 @@ impl Look {
     pub fn lua(&self) -> String {
         // The title bars' style first, so what is set here wins over it.
         let style = self.bars_style_file.as_ref().map_or_else(String::new, |f| {
-            crate::titlebars::style_line(std::path::Path::new(f), self.bar_buttons.is_some())
+            let everywhere =
+                self.values.get(crate::titlebars::FLOATING_ONLY) == Some(&LookValue::Bool(false));
+            let file = std::path::Path::new(f);
+            crate::titlebars::style_line(file, self.bar_buttons.is_some(), everywhere)
         });
         let settings = self.settings_lua();
         let mut out = String::new();

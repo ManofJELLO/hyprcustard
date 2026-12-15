@@ -312,8 +312,8 @@ Item {
                     to: 95
                     stepSize: 1
                     integer: true
-                    value: Math.round((App.settings.acrylic_opacity || 0.7) * 100)
-                    markValue: 70
+                    value: Math.round((App.settings.acrylic_opacity || 0.65) * 100)
+                    markValue: 65
                     onSettled: function (v) { page.updateSettings({ acrylic_opacity: v / 100 }) }
                 }
                 OpacityNote {

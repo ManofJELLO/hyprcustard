@@ -21,6 +21,28 @@ Card {
         onToggled: App.run("opacity.set", { sync: checked })
     }
 
+    Toggle {
+        width: Math.min(implicitWidth, parent.width)
+        visible: card.shared.sync === true
+        text: "Follow the style — " + Math.round((card.shared.styleValue || 1) * 100)
+              + "% in this one"
+        checked: card.shared.byStyle === true
+        onToggled: {
+            App.run("opacity.set", { byStyle: checked })
+            checked = Qt.binding(() => card.shared.byStyle === true)
+        }
+    }
+
+    Text {
+        width: parent.width
+        visible: card.shared.sync === true
+        text: "65% in Frosted acrylic, 100% in Neumorphic and Neubrutalism. Set one of your "
+              + "own, here or on another page, and it stays through a change of style."
+        wrapMode: Text.WordWrap
+        color: Theme.muted
+        font.pixelSize: Theme.fontSizeSmall
+    }
+
     LabeledSlider {
         width: parent.width
         visible: card.shared.sync === true

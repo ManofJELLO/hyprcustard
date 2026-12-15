@@ -229,6 +229,9 @@ pub const STYLED: &str = "hyprcustard_titlebars";
 /// Set to false ahead of the style file when the page sets the buttons, so
 /// the style's are left out and none is drawn twice.
 pub const STYLE_BUTTONS: &str = "hyprcustard_titlebar_buttons";
+/// Set by the look block before it loads the style file when bars are on
+/// tiled windows too.
+pub const STYLE_EVERYWHERE: &str = "hyprcustard_titlebars_everywhere";
 
 /// The style's buttons: the whole of each takes the click.
 const BUTTON_PIXELS: i64 = 26;
@@ -322,7 +325,8 @@ fn argb(c: Rgb, alpha: f64) -> String {
 /// scheme's teal.
 ///
 /// Every style joins the bar to its window and runs the border around both.
-/// The window's own border, corners and soft shadow stay the user's.
+/// The window's own border, corners and soft shadow stay the user's, except
+/// as [`style_rule`] says.
 ///
 /// With `marks`, the buttons carry the app's marks; without, plain stand-ins.
 pub fn styled(
@@ -469,6 +473,14 @@ pub fn style_file(look: &AppLook, marks: Option<&Marks>) -> String {
         out.push_str(line);
         out.push('\n');
     }
+    if let Some(rule) = style_rule(&look.style) {
+        out.push_str(&format!(
+            "    -- The shadow under a window with a bar is the bar's own, hard and square, so\n\
+             \x20   -- these windows are square too and leave Hyprland's shadow out.\n\
+             \x20   hl.window_rule({{ match = {STYLE_EVERYWHERE} and {{ class = \".*\" }} or \
+             {{ float = true }}, {rule} }})\n",
+        ));
+    }
     out.push_str(&format!("    if {STYLE_BUTTONS} ~= false then\n"));
     for b in &buttons {
         out.push_str("        ");
@@ -479,11 +491,21 @@ pub fn style_file(look: &AppLook, marks: Option<&Marks>) -> String {
     out
 }
 
+/// What a style asks of the windows its bars are on, as window rule effects.
+/// Neubrutalism's hard shadow is CustardBars', so Hyprland's would be a
+/// second one, and a rounded corner would show the square bar behind it.
+pub fn style_rule(style: &str) -> Option<&'static str> {
+    (style == "neubrutalism").then_some("rounding = 0, no_shadow = true")
+}
+
 /// The look block's lines loading the style file; `own_buttons` when the
-/// page sets the buttons.
-pub fn style_line(file: &Path, own_buttons: bool) -> String {
+/// page sets the buttons, `everywhere` when tiled windows have bars too.
+pub fn style_line(file: &Path, own_buttons: bool, everywhere: bool) -> String {
     let mut out =
         String::from("-- Title bars in the app's style, from a file the app keeps up to date.\n");
+    if everywhere {
+        out.push_str(&format!("{STYLE_EVERYWHERE} = true\n"));
+    }
     if own_buttons {
         out.push_str(&format!("{STYLE_BUTTONS} = false\n"));
     }
@@ -954,13 +976,24 @@ mod tests {
         assert_eq!(text[skip..].matches("add_button").count(), 3);
         assert!(text.ends_with("    end\nend\n"), "{text}");
 
+        // Its windows are square and leave Hyprland's shadow out; only its.
+        let rule = text.find("rounding = 0, no_shadow = true").expect(&text);
+        assert!(rule > guard && text.contains("or { float = true }"), "{text}");
+        for style in ["neumorphic", "acrylic"] {
+            assert!(!style_file(&app_look(style), None).contains("window_rule"), "{style}");
+        }
+
         let path = Path::new("/home/u/.config/hypr/hyprcustard-titlebars.lua");
-        let theirs = style_line(path, false);
+        assert!(style_line(path, false, true)
+            .contains("hyprcustard_titlebars_everywhere = true\npcall"));
+        let theirs = style_line(path, false, false);
         assert!(
             theirs.contains("pcall(dofile, \"/home/u/.config/hypr/hyprcustard-titlebars.lua\")")
         );
         assert!(!theirs.contains("= false"));
-        assert!(style_line(path, true).contains("hyprcustard_titlebar_buttons = false\npcall"));
+        assert!(
+            style_line(path, true, false).contains("hyprcustard_titlebar_buttons = false\npcall")
+        );
     }
 
     #[test]

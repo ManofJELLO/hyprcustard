@@ -474,7 +474,7 @@ struct Acrylic {
     bool on = false;
     // A window's tint, as the app's slider sets it; a card is coated over
     // it (cardFrost).
-    qreal tint = 0.7;
+    qreal tint = 0.65;
 };
 
 const Acrylic& acrylic()

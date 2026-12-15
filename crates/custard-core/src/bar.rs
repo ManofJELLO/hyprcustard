@@ -336,7 +336,7 @@ impl Default for BarSettings {
             edge_margin: 4,
             side_margin: 0,
             window_gap: 0,
-            opacity: 0.8,
+            opacity: 1.0,
             font: String::new(),
             font_size: 11,
             icons: "auto".into(),
@@ -397,7 +397,7 @@ impl BarSettings {
         self.edge_margin = self.edge_margin.min(200);
         self.side_margin = self.side_margin.min(2000);
         self.window_gap = self.window_gap.min(40);
-        self.opacity = if self.opacity.is_finite() { self.opacity.clamp(0.0, 1.0) } else { 0.8 };
+        self.opacity = if self.opacity.is_finite() { self.opacity.clamp(0.0, 1.0) } else { 1.0 };
         self.font_size = self.font_size.clamp(6, 40);
         if !["auto", "glyphs", "text"].contains(&self.icons.as_str()) {
             self.icons = "auto".into();
@@ -1503,7 +1503,7 @@ mod tests {
             ..Default::default()
         }
         .sanitized();
-        assert_eq!((s.position.as_str(), s.height, s.opacity), ("top", 20, 0.8));
+        assert_eq!((s.position.as_str(), s.height, s.opacity), ("top", 20, 1.0));
         // 6500K is how the bar reads the night light as off.
         assert_eq!(s.night_light_temperature, 6000);
 

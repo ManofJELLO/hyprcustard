@@ -44,6 +44,18 @@ pub(super) fn read_before() -> Option<Before> {
     serde_json::from_str(&std::fs::read_to_string(before_path()).ok()?).ok()
 }
 
+/// That a font is missing, and what has it where that is known.
+fn missing_font(family: &str) -> String {
+    crate::settings::STYLES
+        .iter()
+        .map(|s| crate::settings::style_defaults(s))
+        .find(|d| d.font == family)
+        .map_or_else(
+            || format!("{family} is not installed"),
+            |d| super::toolkits_page::not_installed(&d),
+        )
+}
+
 impl Session {
     // -----------------------------------------------------------------------
     // What is on the desktop
@@ -76,7 +88,8 @@ impl Session {
         let home = paths::apps_config_home();
         let now = fonts::read(&home);
         if let (Some(interface), Some(mono)) = (now.interface, now.mono) {
-            p.fonts = Some(ThemeFonts { interface, mono });
+            p.fonts =
+                Some(ThemeFonts { interface, mono, by_style: self.settings.font_by_style.clone() });
         }
         p.opacity = Some(self.worn_opacity());
         if crate::bar::installed(&home) {
@@ -185,7 +198,11 @@ impl Session {
     /// What a part says, in a few words, and why it cannot go on here.
     fn part_detail(&self, p: &Preset, id: &str) -> (String, String) {
         let fine = |s: String| (s, String::new());
-        let font = |f: &fonts::Font| format!("{} {}", f.family, f.size);
+        // A size of 0 is whichever there is.
+        let font = |f: &fonts::Font| match f.size {
+            0 => f.family.clone(),
+            size => format!("{} {size}", f.family),
+        };
         match id {
             "look" => {
                 let of = |key: &str| p.options.get(key).map(Value::to_string);
@@ -224,24 +241,34 @@ impl Session {
                 format!("{}{}", c.scheme.name, if from { ", from the wallpaper" } else { "" })
             })),
             "fonts" => p.fonts.as_ref().map_or_else(Default::default, |f| {
-                let missing: Vec<&str> = [&f.interface.family, &f.mono.family]
-                    .into_iter()
-                    .filter(|x| !fonts::installed(x))
-                    .map(String::as_str)
-                    .collect();
-                let cannot = match missing.len() {
-                    2 => format!("{} are not installed", missing.join(" and ")),
-                    _ => String::new(),
+                let gone = |f: &fonts::Font| !fonts::installed(&f.family);
+                let same = f.interface.family == f.mono.family;
+                let (cannot, note) = match (gone(&f.interface), gone(&f.mono)) {
+                    (true, true) if same => (missing_font(&f.interface.family), String::new()),
+                    (true, true) => (
+                        format!("{} and {} are not installed", f.interface.family, f.mono.family),
+                        String::new(),
+                    ),
+                    (true, false) => {
+                        (String::new(), format!(" ({} is not installed)", f.interface.family))
+                    }
+                    (false, true) => {
+                        (String::new(), format!(" ({} is not installed)", f.mono.family))
+                    }
+                    (false, false) => (String::new(), String::new()),
                 };
-                let note = match missing.as_slice() {
-                    [one] => format!(" ({one} is not installed)"),
-                    _ => String::new(),
+                let said = if f.interface == f.mono {
+                    font(&f.interface)
+                } else {
+                    format!("{} and {}", font(&f.interface), font(&f.mono))
                 };
-                (format!("{} and {}{note}", font(&f.interface), font(&f.mono)), cannot)
+                let follows = if f.by_style.is_empty() { "" } else { ", the style's" };
+                (format!("{said}{follows}{note}"), cannot)
             }),
             "opacity" => fine(p.opacity.as_ref().map_or(String::new(), |o| {
                 if o.sync {
-                    format!("{:.0}% everywhere", o.value * 100.0)
+                    let follows = if o.by_style { ", the style's" } else { "" };
+                    format!("{:.0}% everywhere{follows}", o.value * 100.0)
                 } else {
                     "Each part its own".into()
                 }
@@ -692,18 +719,37 @@ impl Session {
     /// where not.
     fn put_on_fonts(&mut self, f: &ThemeFonts, problems: &mut Vec<String>) -> Result<()> {
         let now = fonts::read(&paths::apps_config_home());
-        let mut pick = |want: &fonts::Font, have: Option<fonts::Font>| {
-            if fonts::installed(&want.family) {
-                return Some(want.clone());
+        let own = crate::settings::style_defaults(&self.settings.style).font;
+        let mut by_style = Vec::new();
+        let mut missing: Vec<String> = Vec::new();
+        let mut pick = |key: &str, want: &fonts::Font, have: Option<fonts::Font>| {
+            let follows = f.by_style.iter().any(|k| k == key);
+            let family = if follows { own } else { want.family.as_str() };
+            if fonts::installed(family) {
+                if follows {
+                    by_style.push(key.to_string());
+                }
+                let size = match want.size {
+                    0 => have.map_or(10, |h| h.size),
+                    size => size,
+                };
+                return Some(fonts::Font { family: family.to_string(), size });
             }
-            problems.push(format!("the font {}, which is not installed", want.family));
+            let said = missing_font(family);
+            if !missing.contains(&said) {
+                missing.push(said);
+            }
             have
         };
-        let (ui, mono) = (pick(&f.interface, now.interface), pick(&f.mono, now.mono));
+        let ui = pick("interface", &f.interface, now.interface);
+        let mono = pick("mono", &f.mono, now.mono);
+        problems.extend(missing.into_iter().map(|m| format!("its font: {m}")));
         let (Some(ui), Some(mono)) = (ui, mono) else { return Ok(()) };
         self.run_command(
             "toolkits.fonts",
-            &json!({ "interface": ui, "mono": mono, "desktop": now.desktop }),
+            &json!({
+                "interface": ui, "mono": mono, "desktop": now.desktop, "byStyle": by_style,
+            }),
         )?;
         Ok(())
     }

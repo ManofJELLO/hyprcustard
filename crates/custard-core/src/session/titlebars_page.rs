@@ -244,7 +244,14 @@ impl Session {
             (None, None) => self.config_buttons.iter().filter_map(|h| h.button.clone()).collect(),
         };
         let refs: Vec<(&str, &LookValue)> = values.iter().map(|(k, v)| (*k, v)).collect();
-        titlebars::preview_lua(&refs, &buttons)
+        let mut lua = titlebars::preview_lua(&refs, &buttons);
+        // What the style asks of the windows too; the preview's are tiled.
+        let style = self.app_look().style;
+        let rule = self.look.bars_style_file.as_ref().and_then(|_| titlebars::style_rule(&style));
+        if let Some(rule) = rule {
+            lua.push_str(&format!("hl.window_rule({{ match = {{ class = \".*\" }}, {rule} }})\n"));
+        }
+        lua
     }
 
     /// Whether the line loading the colors file comes after the look block

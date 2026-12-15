@@ -243,7 +243,7 @@ QtObject {
     // one value looks the same everywhere.
     readonly property real _tint: {
         var o = (_state.settings || {}).acrylic_opacity
-        return typeof o === "number" ? Math.max(0.3, Math.min(0.95, o)) : 0.7
+        return typeof o === "number" ? Math.max(0.3, Math.min(0.95, o)) : 0.65
     }
     // How opaque a card is in all: its coat over the window's tint, so the
     // cards stand apart from it.

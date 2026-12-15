@@ -450,7 +450,7 @@ pub const CUSTARD_LOOKS: [&str; 3] = ["neumorphic", "acrylic", "neubrutalism"];
 
 /// A frosted window's tint, in percent: the default and the range, as the
 /// app's own slider has them.
-pub const CUSTARD_ACRYLIC_OPACITY: u8 = 70;
+pub const CUSTARD_ACRYLIC_OPACITY: u8 = 65;
 /// The least and most a frosted window's tint can be, in percent.
 pub const CUSTARD_ACRYLIC_OPACITIES: (u8, u8) = (30, 95);
 

@@ -1154,6 +1154,7 @@ impl Session {
                 let before = self.guard_snapshot();
                 let shared = self.opacity_before(name);
                 let styled = self.style_before(name);
+                let style = self.settings.style.clone();
                 let mut result = self.run_command(name, payload);
                 // A new style reaches everything that follows it.
                 if let (Ok(said), Some(styled)) = (&mut result, styled) {
@@ -1167,8 +1168,10 @@ impl Session {
                     }
                 }
                 self.guard_after(before);
-                // One opacity moved, the rest that follow it move too.
-                if let (Ok(_), Some(shared)) = (&result, shared) {
+                // One opacity moved, the rest that follow it move too. A new
+                // style has moved them all itself.
+                let moved = shared.filter(|_| style == self.settings.style);
+                if let (Ok(_), Some(shared)) = (&result, moved) {
                     self.opacity_after(shared);
                 }
                 result
@@ -3506,6 +3509,7 @@ fn guard_test_write(path: &Path) {
 fn colors_shape(c: &colors::ColorSettings) -> colors::ColorSettings {
     colors::ColorSettings {
         opacity: 1.0,
+        terminal_opacity: None,
         off: Vec::new(),
         min_minutes: 0,
         start_with: String::new(),
@@ -6069,6 +6073,7 @@ hl.config({
         s.settings.bar.opacity = 0.6;
         s.settings.acrylic_opacity = 0.8;
         // Off, each is its own.
+        s.settings.opacity.sync = false;
         s.command("bar.set", &json!({ "opacity": 0.5 })).unwrap();
         assert_eq!(s.settings.colors.opacity, 1.0);
 
@@ -6103,6 +6108,87 @@ hl.config({
         assert_eq!(view["sync"], false);
         let popups = view["members"].as_array().unwrap().iter().find(|m| m["id"] == "popups");
         assert_eq!(popups.unwrap()["follows"], false);
+    }
+
+    /// The opacity and the fonts change with the style until they are set by
+    /// hand.
+    #[test]
+    fn a_style_brings_its_opacity_and_its_font_where_they_follow_it() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        let home = paths::apps_config_home();
+        std::fs::create_dir_all(home.join("qt6ct")).unwrap();
+        let ct = home.join("qt6ct/qt6ct.conf");
+        std::fs::write(
+            &ct,
+            "[Fonts]\nfixed=\"Mine Mono,11,-1,5,400,0\"\ngeneral=\"Mine Sans,12,-1,5,400,0\"\n",
+        )
+        .unwrap();
+        let fonts = || {
+            let f = crate::fonts::read(&home);
+            (f.interface.unwrap(), f.mono.unwrap())
+        };
+        let style = |s: &mut Session, to: &str| {
+            s.command("style.set", &json!({ "style": to })).unwrap().unwrap()
+        };
+
+        // The opacity follows from the start; the fonts only when asked.
+        style(&mut s, "acrylic");
+        assert_eq!(s.settings.opacity.value, 0.65);
+        assert_eq!((s.settings.bar.opacity, s.settings.acrylic_opacity), (0.65, 0.65));
+        assert_eq!(fonts().0.family, "Mine Sans");
+        style(&mut s, "neubrutalism");
+        assert_eq!((s.settings.opacity.value, s.settings.bar.opacity), (1.0, 1.0));
+        assert!(s.settings.opacity.by_style);
+
+        // The style's font for one of the two, at the size it had.
+        let pick = json!({
+            "interface": fonts().0, "mono": fonts().1, "byStyle": ["interface"],
+        });
+        s.command("toolkits.fonts", &pick).unwrap();
+        assert_eq!((fonts().0.family.as_str(), fonts().0.size), ("MonaspiceAr Nerd Font", 12));
+        assert_eq!(fonts().1.family, "Mine Mono");
+        style(&mut s, "acrylic");
+        assert_eq!((fonts().0.family.as_str(), fonts().0.size), ("0xProto Nerd Font", 12));
+        assert_eq!(fonts().1.family, "Mine Mono");
+
+        // FSC's popup takes it too, unless it is in a font of the user's own.
+        let fsc = crate::fsc::config_path();
+        std::fs::create_dir_all(fsc.parent().unwrap()).unwrap();
+        let fsc_font = |s: &mut Session, text: &str, to: &str| {
+            std::fs::write(&fsc, text).unwrap();
+            s.command("fsc.refresh", &json!({})).unwrap();
+            style(s, to);
+            let now = std::fs::read_to_string(&fsc).unwrap();
+            crate::fsc::config_values(&now).unwrap().get("ui.font").cloned()
+        };
+        let plain = "[ui]\nstyle = \"acrylic\"\n";
+        assert_eq!(fsc_font(&mut s, plain, "neubrutalism"), Some(json!("MonaspiceAr Nerd Font")));
+        let own = "[ui]\nstyle = \"neubrutalism\"\nfont = \"Mine Sans\"\n";
+        assert_eq!(fsc_font(&mut s, own, "acrylic"), Some(json!("Mine Sans")));
+
+        // Set by hand, both stay through a change of style.
+        s.command("bar.set", &json!({ "opacity": 0.8 })).unwrap();
+        assert!(!s.settings.opacity.by_style);
+        let own = json!({ "interface": { "family": "Mine Sans", "size": 12 }, "mono": fonts().1 });
+        s.command("toolkits.fonts", &own).unwrap();
+        style(&mut s, "neumorphic");
+        assert_eq!((s.settings.opacity.value, s.settings.bar.opacity), (0.8, 0.8));
+        assert_eq!(fonts().0.family, "Mine Sans");
+
+        // And the style's again once asked.
+        s.command("opacity.set", &json!({ "byStyle": true })).unwrap();
+        assert_eq!(s.settings.bar.opacity, 1.0);
+
+        // A ready-made theme brings both, and they come off with it.
+        s.command("preset.apply", &json!({ "name": "Neubrutalism" })).unwrap();
+        assert_eq!((fonts().0.family.as_str(), fonts().0.size), ("MonaspiceAr Nerd Font", 12));
+        assert_eq!((fonts().1.family.as_str(), fonts().1.size), ("MonaspiceAr Nerd Font", 11));
+        s.command("preset.undo", &json!({})).unwrap();
+        assert_eq!(
+            (fonts().0.family.as_str(), fonts().1.family.as_str()),
+            ("Mine Sans", "Mine Mono")
+        );
+        assert!(s.settings.font_by_style.is_empty());
     }
 
     #[test]
@@ -6538,9 +6624,10 @@ hl.config({
         let parts = s.preset_parts(&json!({ "name": "Frosted acrylic" })).unwrap();
         let ids: Vec<&str> =
             parts.as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, ["look", "style", "opacity", "titlebars"]);
+        assert_eq!(ids, ["look", "style", "fonts", "opacity", "titlebars"]);
         assert_eq!(parts[1]["detail"], "Frosted acrylic");
-        assert_eq!(parts[2]["detail"], "70% everywhere");
+        assert_eq!(parts[2]["detail"], "0xProto Nerd Font, the style's");
+        assert_eq!(parts[3]["detail"], "65% everywhere, the style's");
 
         // Only the style: nothing else moves.
         let apply = |parts: Value| json!({ "name": "Frosted acrylic", "parts": parts });
@@ -6556,8 +6643,8 @@ hl.config({
         // All of it, then back.
         s.command("preset.apply", &json!({ "name": "Frosted acrylic" })).unwrap();
         assert_ne!(s.look, look);
-        assert_eq!(s.settings.opacity.value, 0.7);
-        assert_eq!(s.settings.bar.opacity, 0.7);
+        assert_eq!(s.settings.opacity.value, 0.65);
+        assert_eq!(s.settings.bar.opacity, 0.65);
         assert_eq!(s.state()["beforeTheme"]["theme"], "Frosted acrylic");
         s.command("preset.undo", &json!({})).unwrap();
         assert_eq!(s.look, look);
@@ -6595,6 +6682,7 @@ hl.config({
         p.fonts = Some(preset::ThemeFonts {
             interface: font("Missing Sans"),
             mono: font("Missing Mono"),
+            by_style: Vec::new(),
         });
         p.icons = Some(preset::ThemeIcons { icons: Some("Nowhere".into()), ..Default::default() });
         p.bar =
@@ -6639,6 +6727,9 @@ hl.config({
         let text = std::fs::read_to_string(&fsc).unwrap();
         assert!(text.starts_with("# mine\n") && text.contains("width = 700"), "{text}");
         assert!(text.contains("style = \"acrylic\""), "{text}");
+        assert!(text.contains("opacity = 0.65"), "the style's: {text}");
+        // Its opacity is not what this is about from here on.
+        s.settings.opacity.sync = false;
 
         // One given another style on its own page is left alone after.
         s.command("toolkits.custardLook", &json!({ "look": "neubrutalism" })).unwrap();
@@ -6677,6 +6768,7 @@ hl.config({
     #[test]
     fn the_color_defaults_come_back_and_leave_the_desktops_own_alone() {
         let mut s = session();
+        s.settings.opacity.sync = false;
         s.command("colors.set", &json!({ "hue_nudge": -40.0, "opacity": 0.6 })).unwrap();
         s.settings.colors.off = vec!["kitty".into()];
         s.command("colors.defaults", &json!({})).unwrap();

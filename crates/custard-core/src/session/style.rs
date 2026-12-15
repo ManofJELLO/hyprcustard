@@ -82,7 +82,7 @@ impl Session {
     }
 
     /// Whether a part takes the next style the app does.
-    fn style_follows(&self, id: &str) -> bool {
+    pub(super) fn style_follows(&self, id: &str) -> bool {
         match id {
             "bar" => self.settings.bar.style == "app",
             "titlebars" => self.look.bars_style_file.is_some(),
@@ -126,7 +126,29 @@ impl Session {
                 }
             }
         }
+        // And what the style comes with, where that was left to it.
+        if let Err(e) = self.opacity_to_style() {
+            failed.push(format!("the opacity ({e})"));
+        }
+        failed.extend(self.fonts_to_style());
         failed
+    }
+
+    /// Set one key in FSC's config: whatever else is staged on the FSC page
+    /// stays staged. Whether it changed.
+    pub(super) fn write_fsc(&mut self, key: &str, value: Value) -> Result<bool> {
+        let path = fsc::config_path();
+        let text = fsc::read_config(&path)?;
+        let mut change = Map::new();
+        change.insert(key.into(), value);
+        let written = fsc::edit_config(&text, &change)?;
+        if written == text {
+            return Ok(false);
+        }
+        paths::backup(&path, self.settings.backups_to_keep)?;
+        paths::write_atomic(&path, &written)?;
+        self.desk.fsc_values = fsc::config_values(&written)?;
+        Ok(true)
     }
 
     /// Draw a part in the app's style.
@@ -149,18 +171,7 @@ impl Session {
                 self.run_command("toolkits.custardLook", &json!({ "look": style }))?;
             }
             "fsc" => {
-                // Only this key: whatever else is staged on the FSC page
-                // stays staged.
-                let path = fsc::config_path();
-                let text = fsc::read_config(&path)?;
-                let mut change = Map::new();
-                change.insert("ui.style".into(), json!(style));
-                let written = fsc::edit_config(&text, &change)?;
-                if written != text {
-                    paths::backup(&path, self.settings.backups_to_keep)?;
-                    paths::write_atomic(&path, &written)?;
-                    self.desk.fsc_values = fsc::config_values(&written)?;
-                }
+                self.write_fsc("ui.style", json!(style))?;
                 fsc::wear(&style);
             }
             _ => return Err(Error::other(format!("nothing called `{id}` has a style"))),

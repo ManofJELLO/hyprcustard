@@ -368,8 +368,13 @@ follows it changes too.
   Ghostty can follow them too, without your own configs being edited. **Make these the desktop's
   default sans-serif and monospace fonts** goes further, to anything that asks fontconfig, through
   a marked block in `~/.config/fontconfig/fonts.conf`. It is off unless you turn it on.
+  **Follow the style**, first in each list, is the style's own font and changes with it:
+  MonaspiceAr Nerd Font in Neubrutalism, 0xProto Nerd Font in the other two. On Arch they are in
+  `otf-monaspace-nerd` and `ttf-0xproto-nerd`.
 * **Opacity**: **Keep them in step** gives every see-through background the same opacity. Each can
-  be left out. Hyprland's window opacity, which fades text too, stays on the Look page.
+  be left out. **Follow the style** has it change with the style: 65% in Frosted acrylic, 100% in
+  the other two. Set one of your own and it stays. Hyprland's window opacity, which fades text
+  too, stays on the Look page.
 
 **Saved themes** keep a look under a name.
 
@@ -382,8 +387,8 @@ follows it changes too.
 * **Put it back** undoes the last theme you applied, also after closing the app.
 * A theme with window options gives you exactly those, whatever your own config says. Parts a
   theme does not have are left as they are.
-* Four are built in: one for each style, which keep your colors, fonts and window rules, and
-  **Hyprland defaults**, a way back to plain windows.
+* Four are built in: one for each style, with its font and opacity, which keep your colors and
+  window rules, and **Hyprland defaults**, a way back to plain windows.
 * **Import…** and **Export…** move themes in and out as files, to share or back up. Yours are
   kept in `~/.config/hyprcustard/hypr-themes/`.
 
