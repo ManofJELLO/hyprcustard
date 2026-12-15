@@ -118,6 +118,8 @@ Singleton {
     // A Wi-Fi app the machine has (nm-connection-editor, iwgtk, nmtui…), for
     // what the wireless panel does not do itself.
     readonly property string wifiApp: get("wifi_app", "")
+    // The app's own small program, which joins a new network through iwd.
+    readonly property string watcher: get("watcher", "") || ""
     // Whether the bar serves notifications, where they pop up, for how long
     // when the app does not say, how wide, and how many at once.
     readonly property bool notifications: get("notifications", false)

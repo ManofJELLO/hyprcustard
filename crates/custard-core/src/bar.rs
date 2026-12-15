@@ -789,6 +789,8 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
         "power_layout": settings.power_layout,
         "power_icons": settings.power_icons,
     });
+    // What joins a Wi-Fi network where iwd runs it.
+    out["watcher"] = json!(crate::colors::follow::binary());
     // Added apart: the object is as big as json! will build in one go.
     out["caret"] = json!(settings.caret);
     out["blur"] = json!(settings.blur);

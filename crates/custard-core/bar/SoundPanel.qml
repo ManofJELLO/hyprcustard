@@ -86,6 +86,8 @@ PanelWindow {
             const active = (params.Profile || [])[0];
             out.push({
                 id: o.id,
+                // Never given to another device, as an id is.
+                key: String(p["object.serial"] ?? o.id),
                 name: p["device.description"] || p["device.alias"] || p["device.name"] || "Bluetooth headset",
                 // Which kind is in use: "phones", "headset", or "" (off).
                 mode: active ? root.kindOf(active) : "",
@@ -115,7 +117,7 @@ PanelWindow {
         return classes.indexOf("Audio/Source") >= 0 ? "headset" : "phones";
     }
 
-    function btOf(id) { return root.bluetooth.find(b => b.id === id) ?? null; }
+    function btOf(key) { return root.bluetooth.find(b => b.key === key) ?? null; }
 
     // Switch a device to a profile. Shown at once; pw-dump confirms it.
     function setProfile(id, index, mode) {
@@ -126,14 +128,14 @@ PanelWindow {
 
     // Every audio node PipeWire has now.
     readonly property var audio: Pipewire.nodes.values.filter(n => n && n.audio)
-    readonly property var liveIds: root.audio.map(n => n.id)
     function devices(sink) { return root.audio.filter(n => !n.isStream && n.isSink === sink); }
     function streams() { return root.audio.filter(n => n.isStream); }
     // What turned up since the panel opened.
     readonly property int fresh: {
-        const seen = root.outputs.concat(root.inputs, root.apps).map(r => r.id);
-        return root.audio.filter(n => seen.indexOf(n.id) < 0).length
-             + root.bluetooth.filter(b => root.btRows.indexOf(b.id) < 0).length;
+        // By the nodes themselves: PipeWire gives a gone one's id to the next.
+        const seen = root.outputs.concat(root.inputs, root.apps).map(r => r.node);
+        return root.audio.filter(n => seen.indexOf(n) < 0).length
+             + root.bluetooth.filter(b => root.btRows.indexOf(b.key) < 0).length;
     }
 
     // Bound while the panel is open, so their names and volumes are known.
@@ -187,11 +189,11 @@ PanelWindow {
     }
 
     function take() {
-        const rows = list => list.map(n => ({ id: n.id, node: n }));
+        const rows = list => list.map(n => ({ node: n }));
         root.outputs = rows(root.devices(true));
         root.inputs = rows(root.devices(false));
         root.apps = rows(root.streams());
-        root.btRows = root.bluetooth.map(b => b.id);
+        root.btRows = root.bluetooth.map(b => b.key);
         root.frozenHeight = Math.min(root.maxHeight,
                                      2 * root.pad + 2 * root.gap + 2 * root.rowHeight + 8 + root.listHeight());
         list.contentY = 0;
@@ -538,7 +540,7 @@ PanelWindow {
         required property var modelData
         property bool sink: true
         readonly property var node: modelData.node
-        readonly property bool gone: dev.panel?.liveIds.indexOf(modelData.id) < 0
+        readonly property bool gone: !dev.panel || dev.panel.audio.indexOf(modelData.node) < 0
         readonly property bool chosen: !dev.gone && dev.node === (dev.sink ? Pipewire.defaultAudioSink
                                                                             : Pipewire.defaultAudioSource)
         property string kept: ""
@@ -767,7 +769,7 @@ PanelWindow {
                             id: app
                             required property var modelData
                             readonly property var node: modelData.node
-                            readonly property bool gone: root.liveIds.indexOf(modelData.id) < 0
+                            readonly property bool gone: root.audio.indexOf(modelData.node) < 0
                             property string kept: ""
                             readonly property string live: app.gone ? ""
                                 : root.nameOf(app.node) + (root.mediaOf(app.node) !== ""

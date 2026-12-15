@@ -238,9 +238,17 @@ pub fn binary() -> Option<PathBuf> {
         .or_else(|| paths::which(PROGRAM))
 }
 
-/// Ids of running watchers, other than this process.
+/// What has the watcher's program join a Wi-Fi network instead, for the bar.
+pub const WIFI_JOIN: &str = "--wifi-join";
+
+/// Ids of running watchers, other than this process. One that is joining a
+/// Wi-Fi network for the bar is not watching anything.
 pub fn running_pids() -> Vec<u32> {
-    crate::procs::named(PROGRAM)
+    let joining = |pid: &u32| {
+        std::fs::read(format!("/proc/{pid}/cmdline"))
+            .is_ok_and(|c| c.split(|b| *b == 0).nth(1) == Some(WIFI_JOIN.as_bytes()))
+    };
+    crate::procs::named(PROGRAM).into_iter().filter(|p| !joining(p)).collect()
 }
 
 /// Start the watcher now, in the background. It outlives the app.

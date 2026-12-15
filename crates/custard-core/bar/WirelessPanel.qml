@@ -364,6 +364,9 @@ PanelWindow {
         }
         TapHandler {
             enabled: btn.present && btn.active
+            // Takes the click for itself: by default the row under the
+            // button is clicked too, and Forget would join the network.
+            gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: btn.pressed()
         }
     }

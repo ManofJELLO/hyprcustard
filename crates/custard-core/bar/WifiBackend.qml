@@ -5,8 +5,10 @@ import Quickshell.Io
 // Wi-Fi for the wireless panel, through whichever service runs it:
 // NetworkManager, the most common, through Quickshell's own Networking; or
 // iwd on its own, through its D-Bus interface (busctl, which comes with
-// systemd) and iwctl for a new network's password. With neither, `kind` is
-// empty and the panel offers the Wi-Fi app the Bar page found.
+// systemd) and custard-watch for a new network's password, which it reads
+// from its standard input: on a command line, anyone could read it. With
+// neither, `kind` is empty and the panel offers the Wi-Fi app the Bar page
+// found.
 //
 // Both give the same list: [{ key, name, secure, enterprise, signal (0 to
 // 1), known, connected, busy }], connected first, then saved, then by
@@ -42,7 +44,7 @@ Scope {
     }
     function scan() {
         if (!wifi.nmHere && iwd.device !== "")
-            iwd.run(["busctl", "call", "net.connman.iwd", iwd.device, "net.connman.iwd.Station", "Scan"], true);
+            iwd.run(["busctl", "call", "net.connman.iwd", iwd.device, "net.connman.iwd.Station", "Scan"], { quiet: true });
     }
     // Connect to the network `key` names; `psk` is its password, for one
     // that is secured and not saved yet.
@@ -53,13 +55,17 @@ Scope {
             wifi.nm.connect(key, psk);
             return;
         }
-        const n = iwd.list.find(x => x.key === key);
-        if (!n)
+        if (!iwd.list.some(x => x.key === key)) {
+            wifi.error = "Could not connect: the network is gone";
+            wifi.pending = "";
             return;
+        }
         if (psk !== "")
-            iwd.run(["iwctl", "--passphrase", psk, "station", iwd.ifname, "connect", n.name]);
+            iwd.run(["sh", "-c", '[ -x "$1" ] || set -- custard-watch "$2"; exec "$1" --wifi-join "$2"',
+                     "sh", Config.watcher, key], { joins: key, secret: psk });
         else
-            iwd.run(["busctl", "--timeout=60", "call", "net.connman.iwd", key, "net.connman.iwd.Network", "Connect"]);
+            iwd.run(["busctl", "--timeout=60", "call", "net.connman.iwd", key, "net.connman.iwd.Network", "Connect"],
+                    { joins: key });
     }
     function disconnect(key) {
         wifi.error = "";
@@ -133,11 +139,35 @@ Scope {
         // Networks as last read, before their signal is known.
         property var read: []
 
-        function run(command, quiet) {
-            if (act.running)
+        // The network last joined, until the list is read after it.
+        property string joined: ""
+
+        // What is asked for while something else is still being done, in
+        // order: a click is never lost to a scan or a slow connection.
+        property var queue: []
+
+        // `how`: `quiet` for what nobody asked for, which says nothing when
+        // it fails and is skipped when something is running; `joins`, the
+        // network it connects to; `secret`, a line for its standard input.
+        function run(command, how) {
+            const job = Object.assign({ command: command, quiet: false, joins: "", secret: "" }, how || {});
+            if (!act.running && iwd.queue.length === 0)
+                iwd.start(job);
+            else if (!job.quiet)
+                iwd.queue = iwd.queue.concat([job]);
+        }
+        function next() {
+            if (act.running || iwd.queue.length === 0)
                 return;
-            act.quiet = !!quiet;
-            act.command = command;
+            const job = iwd.queue[0];
+            iwd.queue = iwd.queue.slice(1);
+            iwd.start(job);
+        }
+        function start(job) {
+            act.quiet = job.quiet;
+            act.joins = job.joins;
+            act.secret = job.secret;
+            act.command = job.command;
             act.running = true;
         }
 
@@ -201,13 +231,16 @@ Scope {
                 for (const [path, dbm] of JSON.parse(text).data[0])
                     by[path] = dbm / 100;
             } catch (e) {}
+            // Joined, or it was and is not any more: the wait is over.
+            if (wifi.pending !== "" && (iwd.joined === wifi.pending
+                                        || iwd.read.some(n => n.key === wifi.pending && n.connected)))
+                wifi.pending = "";
+            iwd.joined = "";
             // -90 dBm is nothing, -45 dBm full.
             iwd.list = wifi.order(iwd.read.filter(n => n.name !== "").map(n => Object.assign({}, n, {
                 signal: by[n.key] === undefined ? 0 : Math.max(0, Math.min(1, (by[n.key] + 90) / 45)),
                 busy: n.key === wifi.pending && !n.connected
             })));
-            if (wifi.pending !== "" && iwd.list.some(n => n.key === wifi.pending && n.connected))
-                wifi.pending = "";
         }
 
         function refresh() {
@@ -231,14 +264,28 @@ Scope {
     Process {
         id: act
         property bool quiet: false
+        property string joins: ""
+        property string secret: ""
+        stdinEnabled: true
+        onStarted: {
+            if (act.secret !== "")
+                act.write(act.secret + "\n");
+            act.secret = "";
+        }
         stderr: StdioCollector { id: actErr }
         onExited: code => {
             if (code !== 0 && !act.quiet) {
                 const why = actErr.text.trim().split("\n").pop() || "it failed";
-                wifi.error = (wifi.pending !== "" ? "Could not connect: " : "") + why;
-                wifi.pending = "";
+                wifi.error = (act.joins !== "" ? "Could not connect: " : "") + why;
+                // Another may have been asked for since.
+                if (wifi.pending === act.joins)
+                    wifi.pending = "";
             }
+            if (code === 0 && act.joins !== "")
+                iwd.joined = act.joins;
             iwd.refresh();
+            // Not from inside its own end.
+            Qt.callLater(iwd.next);
         }
     }
     // Fresh every few seconds while the panel is open, and now and then

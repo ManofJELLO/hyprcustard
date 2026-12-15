@@ -17,12 +17,17 @@
 //! page does and applies it — unless something is fullscreen, in which case
 //! it waits until nothing is, or the last change was too recent, in which
 //! case it waits out the minimum gap.
+//!
+//! It also has an errand of the bar's, which can have nothing to do with
+//! wallpapers but needs a program that is installed and small: see [`wifi`].
 
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
+
+mod wifi;
 
 use custard_core::colors::follow::{self, Follower, Next, Status};
 use custard_core::colors::{self, named, targets, wallpaper, ColorSettings};
@@ -53,6 +58,9 @@ which also starts it at login. It follows the choices saved in
 
 Options:
   --poll <seconds>   how often to look again with no event (default 120)
+  --wifi-join <network>
+                     instead of all that, join a Wi-Fi network through iwd,
+                     by its D-Bus path, with the password on standard input
   --version          print the version
   --help             this
 ";
@@ -74,6 +82,19 @@ fn main() {
                 Some(s) if s > 0 => poll = Duration::from_secs(s),
                 _ => fail("--poll takes a number of seconds"),
             },
+            follow::WIFI_JOIN => {
+                let Some(network) = args.next() else { fail("--wifi-join takes a network") };
+                let done = wifi::read_password(std::io::stdin().lock())
+                    .and_then(|password| wifi::join(&network, &password));
+                match done {
+                    Ok(()) => return,
+                    // Alone on its line: the bar shows it as it is.
+                    Err(why) => {
+                        eprintln!("{why}");
+                        std::process::exit(1);
+                    }
+                }
+            }
             other => fail(&format!("unknown option {other}; see --help")),
         }
     }
