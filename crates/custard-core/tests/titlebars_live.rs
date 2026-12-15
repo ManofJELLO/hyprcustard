@@ -171,3 +171,119 @@ fn the_guard_keeps_a_config_quiet_before_the_plugin_loads() {
     assert!(!out.starts_with("error"), "{out}");
     preview.stop();
 }
+
+/// Where each window's bar is, low and near its left end, clear of the
+/// title and the buttons, and a spot on the card's light gray bar inside
+/// the window: the unfocused window's first.
+fn bar_and_body_spots(signature: &str) -> [((usize, usize), (usize, usize)); 2] {
+    let clients: serde_json::Value =
+        serde_json::from_str(&on(signature, &["-j", "clients"])).unwrap();
+    let mut spots: Vec<(i64, ((usize, usize), (usize, usize)))> = clients
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let x = c["at"][0].as_i64().unwrap() as usize;
+            let y = c["at"][1].as_i64().unwrap() as usize;
+            let w = c["size"][0].as_i64().unwrap() as usize;
+            let focus = c["focusHistoryID"].as_i64().unwrap();
+            // The bar sits on top of the window, outside its box.
+            (-focus, ((x + w / 2, y - 4), (x + 30, y + 90)))
+        })
+        .collect();
+    assert_eq!(spots.len(), 2, "two windows: {clients}");
+    spots.sort_by_key(|s| s.0);
+    [spots[0].1, spots[1].1]
+}
+
+#[test]
+#[ignore = "starts a nested Hyprland; needs a session, CustardBars and grim"]
+fn an_unfocused_bar_dims_with_its_window() {
+    let plugin_so = std::env::var_os("CUSTARDBARS_SO")
+        .map(PathBuf::from)
+        .or_else(|| custard_core::hyprpm::plugin_so(titlebars::PLUGIN))
+        .expect("CustardBars built, by hyprpm or at $CUSTARDBARS_SO");
+    let mut preview = Preview::new();
+    let request = Request {
+        original: PathBuf::from("titlebars.lua"),
+        source: bars_lua("#ffe0e0e0"),
+        is_animation: false,
+        is_motion_driven: false,
+        plugin_so,
+        size: (760, 480),
+        hold_secs: 0.0,
+        background: 0x1e1e2e,
+        desktop_backdrop: false,
+        bars: true,
+    };
+    preview.start(&request).expect("the preview should start");
+    std::thread::sleep(Duration::from_secs(4));
+    let sig = preview.signature().expect("running").to_string();
+
+    // Opacity would darken an unfocused bar over the dark backdrop as well:
+    // held at 1, only the dim is left.
+    let out = on(
+        &sig,
+        &[
+            "eval",
+            "hl.config({ decoration = { dim_inactive = true, dim_strength = 0.5, \
+             active_opacity = 1, inactive_opacity = 1 } })",
+        ],
+    );
+    assert!(!out.starts_with("error"), "{out}");
+    std::thread::sleep(Duration::from_millis(1500));
+
+    let [(dim_bar, dim_body), (lit_bar, lit_body)] = bar_and_body_spots(&sig);
+    let frame = std::fs::read(preview.capture().expect("a frame")).unwrap();
+    std::fs::write(out_dir().join("titlebars-dim.png"), &frame).unwrap();
+    let (db, lb) = (pixel(&frame, dim_bar), pixel(&frame, lit_bar));
+    let (dw, lw) = (pixel(&frame, dim_body), pixel(&frame, lit_body));
+    eprintln!("bars: unfocused {db:?}, focused {lb:?}; bodies: unfocused {dw:?}, focused {lw:?}");
+
+    // Hyprland dims the body by the strength, and the bar should go as dark.
+    let ratio = |a: [u8; 3], b: [u8; 3]| f64::from(a[0]) / f64::from(b[0].max(1));
+    let (bar_ratio, body_ratio) = (ratio(db, lb), ratio(dw, lw));
+    assert!((body_ratio - 0.5).abs() < 0.06, "Hyprland should dim the body by half: {body_ratio}");
+    assert!(
+        (bar_ratio - body_ratio).abs() < 0.06,
+        "the bar dims {bar_ratio}, the body {body_ratio}"
+    );
+
+    // And it can be kept bright.
+    let out = on(
+        &sig,
+        &["eval", "hl.config({ plugin = { custardbars = { dim_with_window = false } } })"],
+    );
+    assert!(!out.starts_with("error"), "{out}");
+    std::thread::sleep(Duration::from_millis(600));
+    let frame = std::fs::read(preview.capture().expect("a frame")).unwrap();
+    std::fs::write(out_dir().join("titlebars-dim-off.png"), &frame).unwrap();
+    let (db, lb) = (pixel(&frame, dim_bar), pixel(&frame, lit_bar));
+    assert!(ratio(db, lb) > 0.95, "dim_with_window off: {db:?} against {lb:?}");
+
+    // A window kept from dimming by a rule keeps its bar bright too.
+    let out =
+        on(&sig, &["eval", "hl.config({ plugin = { custardbars = { dim_with_window = true } } })"]);
+    assert!(!out.starts_with("error"), "{out}");
+    let out = on(
+        &sig,
+        &[
+            "eval",
+            "hl.window_rule({ name = \"bars-no-dim\", match = { class = \".*\" }, no_dim = true })",
+        ],
+    );
+    assert!(!out.starts_with("error"), "{out}");
+    std::thread::sleep(Duration::from_millis(1500));
+    let frame = std::fs::read(preview.capture().expect("a frame")).unwrap();
+    std::fs::write(out_dir().join("titlebars-no-dim.png"), &frame).unwrap();
+    let (db, lb) = (pixel(&frame, dim_bar), pixel(&frame, lit_bar));
+    let (dw, lw) = (pixel(&frame, dim_body), pixel(&frame, lit_body));
+    eprintln!("no_dim: bars {db:?} {lb:?}; bodies {dw:?} {lw:?}");
+    assert!(
+        ratio(dw, lw) > 0.95,
+        "Hyprland should leave a no_dim body alone: {dw:?} against {lw:?}"
+    );
+    assert!(ratio(db, lb) > 0.95, "no_dim: {db:?} against {lb:?}");
+
+    preview.stop();
+}
