@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.28.0
 
 - **One look for the whole desktop.** The Themes page has two tabs now.
   **Your look** holds what every part shares: colors, one style, fonts and
