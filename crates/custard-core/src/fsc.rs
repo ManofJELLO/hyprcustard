@@ -1231,10 +1231,10 @@ pub fn config_values(text: &str) -> Result<Map<String, Value>> {
 
 /// How opaque FSC's popup is where it is most see-through, from its `ui`
 /// settings (`values`, by `section.key`; unset ones take FSC's defaults),
-/// as FSC's `draw/panel.rs` draws it: acrylic's tint is its frost times
-/// 0.72 (on a dark background; 0.9 on a light one, so 0.72 is the safe
-/// side; an FSC that takes the styles from this repo draws it at the
-/// opacity itself, which is above that), the fade goes down to 0.45 of the opacity behind the visualizer,
+/// as FSC's `draw/panel.rs` draws it. Acrylic's tint is the opacity itself
+/// from FSC 0.17.1 on, and was 0.72 of it before (on a dark background): the
+/// lower is the safe side, as a blur rule under it works for both. The fade
+/// goes down to 0.45 of the opacity behind the visualizer,
 /// and the other styles are solid at it. `None` when it is not a layer
 /// surface: a window takes Hyprland's opacity rule, and layer rules do not
 /// reach it.

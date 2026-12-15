@@ -137,14 +137,7 @@ const HWS_ACK_LUA: &[(&str, &str)] = &[
 
 /// Style numbers FSC's qml/Look.qml may lack or keep, by property name. The
 /// rest of the block is still held to the window's.
-const FSC_ACK_STYLE: &[(&str, &str)] = &[
-    // hyprcustard 0.27.0: acrylic's opacity is the window's tint, and a card
-    // is coated over it, where it was the card's with the window at x0.72.
-    // FSC draws its own acrylic panel the old way until it follows. Take
-    // these out then.
-    ("specAcrylicCardCoat", "new in 0.27.0; FSC's acrylic follows in a release of its own"),
-    ("specAcrylicWindowTint", "gone in 0.27.0; FSC's acrylic still tints the old way"),
-];
+const FSC_ACK_STYLE: &[(&str, &str)] = &[];
 
 /// Shader directives the shader editor does not read.
 const HWS_ACK_DIRECTIVES: &[(&str, &str)] = &[
