@@ -874,3 +874,163 @@ fn a_blurred_bar_blurs_its_box_and_not_its_shadow() {
         .collect();
     assert!(bad.is_empty(), "QML problems:\n{}", bad.join("\n"));
 }
+
+/// Hyprland 0.57 fades a closed popup or layer from a picture of it, and
+/// blurs behind all of that picture its ignore_alpha lets through, whatever
+/// region the window had named: a shadow in it turned dark as it went. So
+/// nothing is closed with its shadow on (Closing.qml).
+#[test]
+#[ignore = "starts a nested Hyprland and Quickshell"]
+fn a_closing_menu_or_panel_never_blurs_its_shadow() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("config");
+    let config = dir.path().join("nested.lua");
+    // Gray, a blur that darkens, and a fade slow enough to look at.
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x700\", position = \"0x0\", scale = 1 })\n\
+         hl.config({\n\
+             misc = { background_color = \"rgba(808080ff)\", disable_hyprland_logo = true,\n\
+                      disable_splash_rendering = true },\n\
+             decoration = { blur = { enabled = true, popups = true, brightness = 0.1, contrast = 1.0,\n\
+                                     vibrancy = 0.0, noise = 0.0, passes = 1, size = 2 } },\n\
+         })\n\
+         hl.curve(\"line\", { type = \"bezier\", points = { { 0, 0 }, { 1, 1 } } })\n\
+         hl.animation({ leaf = \"layers\", enabled = true, speed = 0.1, bezier = \"line\", style = \"fade\" })\n\
+         hl.animation({ leaf = \"fade\", enabled = true, speed = 30, bezier = \"line\" })\n\
+         hl.animation({ leaf = \"fadeLayersIn\", enabled = true, speed = 0.1, bezier = \"line\" })\n\
+         hl.animation({ leaf = \"fadePopupsIn\", enabled = true, speed = 0.1, bezier = \"line\" })\n\
+         hl.layer_rule({ match = { namespace = \"quickshell\" }, blur = true, blur_popups = true, ignore_alpha = 0.05 })\n",
+    )
+    .unwrap();
+
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, ..Default::default() };
+    let bus = private_bus();
+    let nested = start_hyprland(&config);
+    let errors = hyprctl::on_instance(&nested.sig, &["configerrors"]).unwrap_or_default();
+    assert!(errors.trim().is_empty(), "{errors}");
+    let mut wrong = Vec::new();
+    for style in ["neumorphic", "acrylic", "neubrutalism", "flat"] {
+        let settings =
+            BarSettings { style: style.into(), opacity: 0.9, blur: true, ..Default::default() };
+        bar::install(&home, &settings, &machine, &scheme).unwrap();
+        // The bar's own menu and power menu, opened and closed by the test.
+        let probe = bar::dir(&home).join("probe.qml");
+        std::fs::write(&probe, PROBE).unwrap();
+        let log_path = dir.path().join(format!("qs-{style}.log"));
+        let log = std::fs::File::create(&log_path).unwrap();
+        let mut qs = Command::new(&program)
+            .arg("-p")
+            .arg(&probe)
+            .env("WAYLAND_DISPLAY", &nested.socket)
+            .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+            .env("QT_QPA_PLATFORM", "wayland")
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .expect("start Quickshell");
+        // The probe opens both, closes them after 2 s, and says when.
+        let said = |what: &str| {
+            wait_for(12, || std::fs::read_to_string(&log_path).ok().filter(|t| t.contains(what)))
+                .unwrap_or_else(|| {
+                    panic!("{style}: no {what}\n{}", std::fs::read_to_string(&log_path).unwrap())
+                })
+        };
+        let spots = said("PROBE open");
+        std::thread::sleep(Duration::from_millis(700));
+        shot(&nested.socket, &format!("closing-{style}-open"));
+        // A point in each shadow, just past the middle of the card's bottom
+        // edge: the tooltip's as the probe says, the menu's from its layer.
+        let num = |key: &str| -> usize {
+            let after = spots.split(&format!("{key}=")).nth(1).unwrap();
+            let end = after.find(|c: char| !c.is_ascii_digit()).unwrap_or(after.len());
+            after[..end].parse().unwrap()
+        };
+        let past = 1;
+        let (x, y, w, h) = layers_named(&nested.sig, "quickshell")
+            .into_iter()
+            .max_by_key(|l| l.3)
+            .expect("the power menu maps");
+        let at = [
+            ("tooltip", 130, num("tipBottom") + past),
+            ("power menu", (x + w / 2) as usize, (y + h) as usize - num("panelRoom") + past),
+        ];
+        let look = || -> Vec<u32> {
+            at.iter().map(|(_, x, y)| level(&pixel(&nested.socket, *x, *y))).collect()
+        };
+        let open = look();
+        said("PROBE close");
+        std::thread::sleep(Duration::from_millis(500));
+        shot(&nested.socket, &format!("closing-{style}-fading"));
+        let fading = look();
+        for ((name, _, _), (o, f)) in at.iter().zip(open.iter().zip(&fading)) {
+            println!("{style} {name}: shadow {o} open, {f} closing");
+            if f + 4 < *o {
+                wrong.push(format!("{style} {name}: {o} -> {f}"));
+            }
+        }
+        // And the cards are still on their way out, not gone at once.
+        for (name, x, y) in at {
+            let card = level(&pixel(&nested.socket, x, y - 6));
+            assert!(card < 0x70, "{style} {name}: nothing left to fade ({card})");
+        }
+        let _ = qs.kill();
+        let _ = qs.wait();
+        let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+        let bad: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("ERROR") || (l.contains("WARN") && l.contains(".qml")))
+            .collect();
+        assert!(bad.is_empty(), "QML problems:\n{}", bad.join("\n"));
+        std::thread::sleep(Duration::from_millis(3500));
+    }
+    assert!(wrong.is_empty(), "a shadow got darker as it closed: {wrong:?}");
+}
+
+/// The bar's tooltip and power menu by themselves. A tray menu takes a tray
+/// item; it closes as the tooltip does.
+const PROBE: &str = r#"
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+
+ShellRoot {
+    PanelWindow {
+        id: strip
+        anchors { top: true; left: true }
+        implicitWidth: 300; implicitHeight: 40
+        color: "transparent"
+        WlrLayershell.namespace: "quickshell"
+        Item {
+            id: spot
+            x: 100; y: 5; width: 60; height: 20
+        }
+        Tooltip {
+            id: tip
+            target: spot
+            text: "A tooltip
+of two lines"
+        }
+    }
+    PowerMenu { id: power }
+    Timer {
+        interval: 600; running: true
+        onTriggered: { tip.hovered = true; power.show(); }
+    }
+    Timer {
+        interval: 1800; running: true
+        onTriggered: console.log("PROBE open tipBottom=" + (25 + tip.implicitHeight - tip.room)
+                                 + " panelRoom=" + Theme.panelRoom + ";")
+    }
+    Timer {
+        interval: 4000; running: true
+        onTriggered: { tip.hovered = false; power.hide(); console.log("PROBE close"); }
+    }
+}
+"#;

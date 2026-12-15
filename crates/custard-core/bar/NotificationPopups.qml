@@ -24,11 +24,26 @@ PanelWindow {
     readonly property int pad: Theme.panelRoom
     readonly property int slot: center.cardHeight + 2 * pad + 4
 
-    visible: center.stack.length > 0
+    visible: closer.shown
+    // How many places there are; the last popups keep theirs as they go.
+    property int places: 0
+    Component.onCompleted: root.places = root.center.stack.length
+    Closing {
+        id: closer
+        open: root.center.stack.length > 0
+        onGone: root.places = 0
+    }
+    Connections {
+        target: root.center
+        function onStackChanged() {
+            if (root.center.stack.length > 0)
+                root.places = root.center.stack.length;
+        }
+    }
     screen: center.popupScreen
     color: "transparent"
     implicitWidth: Config.notifyWidth + 2 * pad
-    implicitHeight: Math.max(1, center.stack.length * slot)
+    implicitHeight: Math.max(1, places * slot)
     exclusionMode: ExclusionMode.Normal
     anchors {
         top: root.top
@@ -66,7 +81,7 @@ PanelWindow {
 
     Repeater {
         id: cards
-        model: root.center.stack.length
+        model: root.places
         delegate: Item {
             id: place
             required property int index
@@ -77,7 +92,29 @@ PanelWindow {
             readonly property var held: root.center.stack[index] ?? null
             readonly property var n: held ? held.n : null
 
-            visible: n !== null
+            // What the card says, kept when the last popups go so they fade
+            // as they were; a place left empty among others is cleared.
+            readonly property var live: n ? {
+                app: n.appName,
+                summary: n.summary,
+                body: n.body,
+                icon: n.appIcon,
+                image: n.image,
+                critical: n.urgency === NotificationUrgency.Critical,
+                actions: n.actions.filter(a => a.identifier !== "default").map(a => a.text),
+                time: root.center.times[n.id] ?? 0
+            } : null
+            property var said: null
+            function keep() {
+                if (place.live)
+                    place.said = place.live;
+                else if (root.center.stack.length > 0)
+                    place.said = null;
+            }
+            onLiveChanged: place.keep()
+            Component.onCompleted: place.keep()
+
+            visible: said !== null
             width: root.width
             height: root.slot
             // From the corner outward.
@@ -91,10 +128,11 @@ PanelWindow {
             Panel {
                 id: placeCard
                 anchors { fill: parent; bottomMargin: 4 }
+                closing: closer
 
                 // A critical one's edge.
                 Rectangle {
-                    visible: place.n !== null && place.n.urgency === NotificationUrgency.Critical
+                    visible: place.said !== null && place.said.critical
                     anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                     width: 3
                     color: Theme.red
@@ -124,16 +162,7 @@ PanelWindow {
                     anchors { fill: parent; margins: root.center.cardPad }
                     lines: 3
                     hovered: cardHover.hovered
-                    entry: place.n ? {
-                        app: place.n.appName,
-                        summary: place.n.summary,
-                        body: place.n.body,
-                        icon: place.n.appIcon,
-                        image: place.n.image,
-                        critical: place.n.urgency === NotificationUrgency.Critical,
-                        actions: place.n.actions.filter(a => a.identifier !== "default").map(a => a.text),
-                        time: root.center.times[place.n.id] ?? 0
-                    } : ({})
+                    entry: place.said ?? ({})
                     onDismissed: root.center.dismiss(place.n)
                     onInvoked: index => {
                         const a = place.n.actions.filter(a => a.identifier !== "default")[index];

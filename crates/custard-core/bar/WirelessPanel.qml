@@ -33,7 +33,7 @@ PanelWindow {
     readonly property alias wifi: wifiBackend
     WifiBackend {
         id: wifiBackend
-        active: root.open
+        active: root.open || root.visible
         wanted: Config.has("wireless")
     }
 
@@ -146,11 +146,6 @@ PanelWindow {
 
     function hide() {
         open = false;
-        root.asking = "";
-        // Looking for devices costs power and slows Wi-Fi; stop when closed.
-        if (root.looking && root.adapter && root.adapter.discovering)
-            root.adapter.discovering = false;
-        root.looking = false;
     }
 
     function take() {
@@ -177,7 +172,18 @@ PanelWindow {
              : 0xf00af;
     }
 
-    visible: open
+    visible: closer.shown
+    Closing {
+        id: closer
+        open: root.open
+        onGone: {
+            root.asking = "";
+            // Looking for devices costs power and slows Wi-Fi; stop when closed.
+            if (root.looking && root.adapter && root.adapter.discovering)
+                root.adapter.discovering = false;
+            root.looking = false;
+        }
+    }
     color: "transparent"
     implicitWidth: 2 * pad + 2 * gap + innerWidth
     implicitHeight: frozenHeight
@@ -211,7 +217,7 @@ PanelWindow {
 
     HyprlandFocusGrab {
         windows: [root]
-        active: root.visible
+        active: root.visible && root.open
         onCleared: {
             root.clearedAt = Date.now();
             root.hide();
@@ -683,6 +689,7 @@ PanelWindow {
     Panel {
         id: panel
         anchors.fill: parent
+        closing: closer
 
         Item {
             anchors { fill: parent; margins: root.gap }

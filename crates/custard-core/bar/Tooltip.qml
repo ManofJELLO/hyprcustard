@@ -19,7 +19,15 @@ PopupWindow {
     anchor.edges: Config.bottom ? Edges.Top : Edges.Bottom
     anchor.gravity: Config.bottom ? Edges.Top : Edges.Bottom
 
-    visible: shown && text !== ""
+    visible: closer.shown
+    Closing {
+        id: closer
+        open: tip.shown && tip.text !== ""
+    }
+    // What it says, kept as it closes.
+    property string said: ""
+    onTextChanged: if (tip.text !== "") tip.said = tip.text
+    Component.onCompleted: tip.said = tip.text
     color: "transparent"
     // Blur behind the card alone, not its shadow, where the bar's rule
     // blurs its popups (blur_popups).
@@ -47,11 +55,13 @@ PopupWindow {
         anchors.margins: -1
         radius: 3
         color: "transparent"
+        opacity: closer.cast
         border.width: 1
         border.color: Qt.rgba(Theme.shadow.r, Theme.shadow.g, Theme.shadow.b, 0.6)
     }
     Neu {
         floating: true
+        cast: closer.cast
         visible: Config.shaped
         anchors.fill: card
         depth: Theme.depthSmall
@@ -68,7 +78,7 @@ PopupWindow {
         Text {
             id: label
             anchors.centerIn: parent
-            text: tip.text
+            text: tip.said
             textFormat: tip.rich ? Text.RichText : Text.PlainText
             color: Theme.foreground
             font.family: Theme.font

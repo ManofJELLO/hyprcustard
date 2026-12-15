@@ -71,12 +71,18 @@ PopupWindow {
     }
     implicitWidth: card.width + 2 * room
     implicitHeight: card.height + 2 * room
-    visible: false
+    // Its entries are here, so it can be shown.
+    property bool settled: false
+    visible: closer.shown
+    Closing {
+        id: closer
+        open: root.open && root.settled
+    }
 
     onOpenChanged: {
         if (open) {
             if (count > 0) {
-                visible = true;
+                settled = true;
             } else {
                 settle.restart();
                 giveUp.restart();
@@ -84,23 +90,52 @@ PopupWindow {
         } else {
             settle.stop();
             giveUp.stop();
-            visible = false;
+            settled = false;
+            grab.active = false;
+            // An open submenu goes with it.
+            closeSub(null, null);
         }
     }
     onVisibleChanged: {
         if (visible) {
             // Grab once the menu's surface exists, or the grab misses it.
-            if (!isSub) Qt.callLater(() => { if (root.visible) grab.active = true; });
+            if (!isSub) Qt.callLater(() => { if (root.visible && root.open) grab.active = true; });
             return;
         }
         grab.active = false;
+        nextEntry = null;
+        nextRow = null;
         subEntry = null;
         subRow = null;
     }
 
+    // The entry whose submenu opens once the open one has closed.
+    property QsMenuEntry nextEntry: null
+    property Item nextRow: null
+    // Close the open submenu, its shadow first, then open the one for
+    // `entry`, if any. A new one is built for it rather than reshaped.
+    function closeSub(entry, row) {
+        nextEntry = entry;
+        nextRow = row;
+        if (sub.item && sub.item.visible)
+            sub.item.open = false;
+        else
+            subGone();
+    }
+    function subGone() {
+        const e = nextEntry, r = nextRow;
+        nextEntry = null;
+        nextRow = null;
+        subEntry = null;
+        subRow = null;
+        if (e)
+            Qt.callLater(() => { if (root.open) { root.subEntry = e; root.subRow = r; } });
+    }
+
+    // Kept while it closes, so its entries stay until it has gone.
     QsMenuOpener {
         id: opener
-        menu: root.open ? root.handle : null
+        menu: root.open || root.visible ? root.handle : null
     }
 
     HyprlandFocusGrab {
@@ -117,7 +152,7 @@ PopupWindow {
     Timer {
         id: settle
         interval: 40
-        onTriggered: if (root.open && root.count > 0) root.visible = true
+        onTriggered: if (root.open && root.count > 0) root.settled = true
     }
     // An app that sends no entries: give up rather than stay "open" unseen.
     Timer {
@@ -135,6 +170,7 @@ PopupWindow {
         anchors.margins: -1
         radius: 3
         color: "transparent"
+        opacity: closer.cast
         border.width: 1
         border.color: Qt.rgba(Theme.shadow.r, Theme.shadow.g, Theme.shadow.b, 0.6)
     }
@@ -143,6 +179,7 @@ PopupWindow {
     // as acrylic's is.
     Neu {
         floating: true
+        cast: closer.cast
         visible: Config.shaped
         anchors.fill: card
         depth: Theme.depthSmall
@@ -257,16 +294,14 @@ PopupWindow {
                         anchors.fill: parent
                         enabled: !row.entry.isSeparator && row.entry.enabled
                         onClicked: {
+                            // Not from a menu on its way out.
+                            if (!root.open)
+                                return;
                             if (row.entry.hasChildren) {
-                                const again = row.isOpenSub;
-                                // Close the old submenu first, so a new one is
-                                // built for this entry rather than reshaped.
-                                root.subEntry = null;
-                                root.subRow = null;
-                                if (!again) {
-                                    const e = row.entry, r = row;
-                                    Qt.callLater(() => { root.subEntry = e; root.subRow = r; });
-                                }
+                                if (row.isOpenSub)
+                                    root.closeSub(null, null);
+                                else
+                                    root.closeSub(row.entry, row);
                             } else {
                                 row.entry.triggered();
                                 root.dismissed();
@@ -289,6 +324,10 @@ PopupWindow {
             // A submenu closing because another entry was chosen here is not
             // a dismissal (subEntry is already null then).
             item.dismissed.connect(() => { if (root.subEntry !== null) root.dismissed(); });
+            item.visibleChanged.connect(() => {
+                if (sub.item && !sub.item.visible && !sub.item.open)
+                    Qt.callLater(root.subGone);
+            });
             item.open = true;
         }
     }

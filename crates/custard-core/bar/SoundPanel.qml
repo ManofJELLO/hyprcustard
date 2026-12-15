@@ -139,7 +139,7 @@ PanelWindow {
     }
 
     // Bound while the panel is open, so their names and volumes are known.
-    PwObjectTracker { objects: root.open ? root.audio : [] }
+    PwObjectTracker { objects: root.open || root.visible ? root.audio : [] }
 
     readonly property int pad: Theme.panelRoom
     readonly property int gap: 14
@@ -220,7 +220,11 @@ PanelWindow {
         return want !== "" ? Quickshell.iconPath(want, true) : "";
     }
 
-    visible: open
+    visible: closer.shown
+    Closing {
+        id: closer
+        open: root.open
+    }
     color: "transparent"
     implicitWidth: 2 * pad + 2 * gap + innerWidth
     implicitHeight: frozenHeight
@@ -254,7 +258,7 @@ PanelWindow {
 
     HyprlandFocusGrab {
         windows: [root]
-        active: root.visible
+        active: root.visible && root.open
         onCleared: {
             root.clearedAt = Date.now();
             root.hide();
@@ -653,6 +657,7 @@ PanelWindow {
     Panel {
         id: panel
         anchors.fill: parent
+        closing: closer
 
         Item {
             anchors { fill: parent; margins: root.gap }

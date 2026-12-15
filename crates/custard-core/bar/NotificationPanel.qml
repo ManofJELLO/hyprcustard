@@ -81,7 +81,11 @@ PanelWindow {
         }
     }
 
-    visible: open
+    visible: closer.shown
+    Closing {
+        id: closer
+        open: root.open
+    }
     color: "transparent"
     implicitWidth: Config.notifyWidth + 2 * pad + 2 * gap
     implicitHeight: Math.min(maxHeight, 2 * pad + 2 * gap + 2 * rowHeight + 8 + Math.max(rowHeight, items.implicitHeight))
@@ -111,7 +115,7 @@ PanelWindow {
 
     HyprlandFocusGrab {
         windows: [root]
-        active: root.visible
+        active: root.visible && root.open
         onCleared: {
             root.clearedAt = Date.now();
             root.hide();
@@ -147,6 +151,7 @@ PanelWindow {
     Panel {
         id: panel
         anchors.fill: parent
+        closing: closer
 
         Item {
             anchors { fill: parent; margins: root.gap }

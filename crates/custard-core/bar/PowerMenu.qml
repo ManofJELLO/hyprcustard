@@ -71,7 +71,6 @@ PanelWindow {
 
     function hide() {
         open = false;
-        confirming = null;
     }
 
     function choose(a) {
@@ -86,6 +85,9 @@ PanelWindow {
     }
 
     function run(a) {
+        // Not twice, from a second key as it closes.
+        if (!root.open)
+            return;
         const command = Config.power[a.id] ?? "";
         hide();
         if (command !== "")
@@ -113,7 +115,12 @@ PanelWindow {
         onLoaded: root.uptime = Number(text().split(" ")[0]) || 0
     }
 
-    visible: open
+    visible: closer.shown
+    Closing {
+        id: closer
+        open: root.open
+        onGone: root.confirming = null
+    }
     color: "transparent"
     implicitWidth: panel.pad * 2 + root.gap * 2 + root.innerWidth
     implicitHeight: panel.pad * 2 + root.gap * 3 + root.buttonsHeight + root.answerHeight
@@ -146,7 +153,7 @@ PanelWindow {
 
     HyprlandFocusGrab {
         windows: [root]
-        active: root.visible
+        active: root.visible && root.open
         onCleared: {
             root.clearedAt = Date.now();
             root.hide();
@@ -157,6 +164,8 @@ PanelWindow {
         id: keys
         focus: true
         Keys.onPressed: event => {
+            if (!root.open)
+                return;
             const k = event.key;
             const n = root.actions.length;
             const next = k === Qt.Key_Right || k === Qt.Key_Down || k === Qt.Key_Tab || k === Qt.Key_L || k === Qt.Key_J;
@@ -195,6 +204,7 @@ PanelWindow {
     Panel {
         id: panel
         anchors.fill: parent
+        closing: closer
 
         Grid {
             id: buttons

@@ -186,7 +186,8 @@ PanelWindow {
     }
 
     function launch(a) {
-        if (!a)
+        // Not twice, from a second key as it closes.
+        if (!a || !root.open)
             return;
         const counts = Object.assign({}, root.usage);
         counts[a.id] = (counts[a.id] ?? 0) + 1;
@@ -231,7 +232,11 @@ PanelWindow {
         }
     }
 
-    visible: open
+    visible: closer.shown
+    Closing {
+        id: closer
+        open: root.open
+    }
     color: "transparent"
     implicitWidth: Config.launcherWidth + 2 * panel.pad
     implicitHeight: panel.pad * 2 + 2 * root.gap + root.rowHeight + root.gap
@@ -265,7 +270,7 @@ PanelWindow {
 
     HyprlandFocusGrab {
         windows: [root]
-        active: root.visible
+        active: root.visible && root.open
         // Hyprland ends the grab on a click outside the launcher.
         onCleared: {
             root.clearedAt = Date.now();
@@ -276,6 +281,7 @@ PanelWindow {
     Panel {
         id: panel
         anchors.fill: parent
+        closing: closer
 
         ColumnLayout {
             anchors { fill: parent; margins: root.gap }

@@ -24,6 +24,9 @@ Item {
     // neumorphic, one plain shadow to the bottom right instead of the light
     // and dark pair, which would not belong to anything there.
     property bool floating: false
+    // How much of its shadow it casts, 1 to 0: a window on its way out has
+    // none (Closing).
+    property real cast: 1
     property real radius: 6
     property real depth: neu.sunk ? Theme.depth : Theme.depth
     property color fill: Config.acrylic ? (neu.sunk ? Theme.frostWell : Theme.frostFace)
@@ -46,6 +49,8 @@ Item {
     // The hard shadow's offset.
     readonly property int _offset: Math.round(neu.depth)
 
+    function _casting(c) { return Qt.rgba(c.r, c.g, c.b, c.a * neu.cast); }
+
     ShaderEffect {
         visible: !neu._software && !neu._brutal
         x: -neu._room
@@ -64,9 +69,9 @@ Item {
         readonly property real blur: neu._blur
         readonly property real sunk: neu.sunk ? 1 : 0
         readonly property color fill: neu.fill
-        readonly property color dark: Config.acrylic ? (neu.sunk ? Theme.innerShadow : Theme.dropShadow)
-                                                     : neu._float ? Theme.floatShadow
-                                                     : neu.sunk ? Theme.innerDark : Theme.shadowDark
+        readonly property color dark: neu._casting(Config.acrylic ? (neu.sunk ? Theme.innerShadow : Theme.dropShadow)
+                                                   : neu._float ? Theme.floatShadow
+                                                   : neu.sunk ? Theme.innerDark : Theme.shadowDark)
         readonly property color light: Config.acrylic ? Theme.rim
                                                       : neu._float ? "transparent"
                                                       : neu.sunk ? Theme.innerLight : Theme.shadowLight
@@ -91,6 +96,7 @@ Item {
     // Neubrutalism's shadow, as an L past the right and bottom edges.
     Rectangle {
         visible: neu._brutal && !neu.sunk
+        opacity: neu.cast
         x: neu.width
         y: neu._offset
         width: neu._offset
@@ -99,6 +105,7 @@ Item {
     }
     Rectangle {
         visible: neu._brutal && !neu.sunk
+        opacity: neu.cast
         x: neu._offset
         y: neu.height
         width: neu.width - neu._offset
