@@ -254,6 +254,9 @@ fn a_new_user_starts_from_the_example_and_every_page_saves() {
         }
 
         // 5. Colors, wired into Hyprland only.
+        //    From a palette: the default, the wallpaper, would be the one on
+        //    the real desktop, found by its running program.
+        run(&mut s, "colors.set", json!({ "source": "scheme:gruvbox-dark" }));
         let (asked, palettes) = s.colors_job();
         s.set_colors_built(&asked, colors::build(&asked, &palettes).map_err(|e| e.to_string()));
         run(&mut s, "colors.wire", json!({ "id": "hyprland" }));
@@ -278,7 +281,7 @@ fn a_new_user_starts_from_the_example_and_every_page_saves() {
         gaps(&mut s, 17);
         run(&mut s, "colors.apply", json!({}));
         still("after applying colors", 17);
-        run(&mut s, "preset.save", json!({ "name": "Colored", "includeColors": true }));
+        run(&mut s, "preset.save", json!({ "name": "Colored", "parts": ["look", "colors"] }));
         gaps(&mut s, 21);
         run(
             &mut s,

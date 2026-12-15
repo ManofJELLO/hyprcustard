@@ -169,8 +169,17 @@ shaders:
 
 # Write style/spec.toml's numbers into the window's and the bar's Theme.qml
 # and qtstyle/spec.h. A test fails while they differ from the spec.
+# Fishsticks & Custard draws its popup in the same styles from a copy of its
+# own: FSC=<its checkout> writes that too, with the shader. Until it has been
+# done and released, `make upstream-check` says so.
 style-spec:
-	CUSTARD_SPEC_WRITE=1 $(CARGO) test -q -p custard-core --lib style_spec
+	CUSTARD_SPEC_WRITE=1 CUSTARD_SPEC_FSC="$(abspath $(FSC))" $(CARGO) test -q -p custard-core --lib style_spec
+	@if [ -n "$(FSC)" ]; then \
+		git -C "$(FSC)" diff --quiet -- crates/fsc-app/shaders/neu.frag || "$(FSC)/packaging/release/shaders.sh"; \
+		echo "FSC's copy is written: commit it there."; \
+	else \
+		echo "FSC has a copy of its own: make style-spec FSC=<its checkout> writes it."; \
+	fi
 
 # A pacman package of what is committed here, for using hyprcustard as a
 # user would between releases: see packaging/local/PKGBUILD. Built from a

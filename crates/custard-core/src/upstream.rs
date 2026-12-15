@@ -356,6 +356,12 @@ fn fsc_style(root: &Path, r: &mut Report) {
             r.changed("style numbers: FSC's qml/Look.qml differs from the window's Theme.qml");
         }
     }
+    // The panel's constants, in an FSC that has them.
+    if root.join("crates/fsc-app/src/draw/spec.rs").exists()
+        && read(root, "crates/fsc-app/src/draw/spec.rs") != crate::style_spec::fsc_panel()
+    {
+        r.changed("style numbers: FSC's draw/spec.rs differs from style/spec.toml (run make style-spec FSC=<checkout>)");
+    }
     if root.join("crates/fsc-app/shaders/neu.frag").exists()
         && read(root, "crates/fsc-app/shaders/neu.frag")
             != include_str!("../../custard-gui/shaders/neu.frag")

@@ -235,6 +235,9 @@ impl Session {
             "toolkits.fontFollow" => {
                 let id = payload.get("id").and_then(Value::as_str).unwrap_or_default();
                 let on = payload.get("on").and_then(Value::as_bool).unwrap_or(false);
+                if matches!(id, "app" | "bar") {
+                    return self.own_font(id == "bar", on);
+                }
                 let Some(&(id, label)) = fonts::FOLLOWERS.iter().find(|(f, _)| *f == id) else {
                     return Err(Error::other(format!("{id} cannot follow the fonts")));
                 };
@@ -297,6 +300,30 @@ impl Session {
         result
     }
 
+    /// This window's font, or the bar's: the interface font, or kept as the
+    /// family it is in now.
+    fn own_font(&mut self, bar: bool, follow: bool) -> Result<Option<String>> {
+        let family = if follow {
+            String::new()
+        } else {
+            let now = fonts::read(&paths::apps_config_home()).interface;
+            now.ok_or_else(|| Error::other("no interface font is set yet to keep"))?.family
+        };
+        if bar {
+            self.run_command("bar.set", &json!({ "font": family }))?;
+        } else {
+            self.settings.font = family;
+            self.settings.save()?;
+        }
+        self.scan_toolkits();
+        let what = if bar { "The bar" } else { "hyprcustard" };
+        Ok(Some(if follow {
+            format!("{what} takes the interface font when it next starts")
+        } else {
+            format!("{what} keeps the font it has")
+        }))
+    }
+
     /// Give the apps that follow the Fonts card its fonts: all of them, or
     /// only `only`. Returns what changed, by name.
     pub(super) fn fonts_to_followers(
@@ -333,13 +360,18 @@ impl Session {
         Ok(changed)
     }
 
-    fn scan_toolkits(&mut self) {
+    pub(super) fn scan_toolkits(&mut self) {
+        self.desk.toolkits_found = installed();
+        self.desk.toolkit_scan = Some(self.read_toolkits());
+    }
+
+    /// What GTK and Qt are set to now, and what is installed for them.
+    pub(super) fn read_toolkits(&self) -> ToolkitScan {
         let home = paths::apps_config_home();
         let desk = toolkits::Desktop::read(&home);
         let sources = colors::qt_style::hypr_sources(&self.settings.resolved_config_path());
         let prefer_dark = tt::gtk_prefers_dark(&home);
-        self.desk.toolkits_found = installed();
-        self.desk.toolkit_scan = Some(ToolkitScan {
+        ToolkitScan {
             gtk: tt::gtk_themes(&desk, prefer_dark),
             kvantum: tt::kvantum_themes(&home, &desk),
             gtk_pins: pins::find(&sources).into_iter().filter(|p| p.key == "gtk-theme").collect(),
@@ -348,7 +380,7 @@ impl Session {
             fonts: Some(fonts::read(&home)),
             gtk_now: desk.gtk_theme,
             prefer_dark,
-        });
+        }
     }
 
     fn gtk_theme(&self, id: &str) -> Option<tt::GtkTheme> {
@@ -473,6 +505,13 @@ impl Session {
                 },
                 "on": self.settings.font_follow.iter().any(|f| f == id),
             })).collect::<Vec<_>>(),
+            // These follow unless they were given a font of their own.
+            "fontOwn": [
+                { "id": "app", "name": "This window", "font": self.settings.font,
+                  "installed": true },
+                { "id": "bar", "name": "The bar", "font": self.settings.bar.font,
+                  "installed": crate::bar::installed(&paths::apps_config_home()) },
+            ],
             "fontSizes": [fonts::SIZES.0, fonts::SIZES.1],
         })
     }

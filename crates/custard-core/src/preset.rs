@@ -1,11 +1,16 @@
-//! Themes: the whole look — every Look option, the animations and the curves
-//! they run on, and, if asked for, the shaders, the desktop's colors and the
-//! wallpaper — saved under a name, and put back with one click.
+//! Themes: the whole desktop's look, saved under a name and put back with
+//! one click: Hyprland's look and animations, the style everything is drawn
+//! in, colors, fonts, opacity, the bar, title bars, icons, GTK and Qt
+//! themes, shaders, rules and the wallpaper.
 //!
-//! A theme is complete rather than a list of changes. Applying one makes the
-//! look block set everything it holds, so the result is that theme whatever
-//! the user's own config says, and switching from one theme to another never
-//! leaves a value behind from the first.
+//! A theme holds parts ([`PARTS`]), each whole: applying one makes that part
+//! what the theme says, whatever was there, and a part it does not have is
+//! left alone. The user picks which of them go in, and which are applied.
+//!
+//! What belongs to a machine or to habits stays out: monitors, commands and
+//! the apps buttons open, keys, input, whether the bar serves notifications.
+//! Title bar buttons are among them, since they run commands: a theme may
+//! come from anyone, and nothing in one is ever run.
 //!
 //! Themes are JSON files in `~/.config/hyprcustard/hypr-themes/`, one per
 //! theme, readable and shareable as they are. Values take the same shapes the
@@ -25,7 +30,125 @@ use crate::motion::{self, AnimSetting, LiveMotion, Points};
 use crate::paths;
 
 /// The format version written into each file.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
+
+/// What a theme can hold, by id, with what the page calls it, in the order
+/// they are shown and applied.
+pub const PARTS: &[(&str, &str)] = &[
+    ("look", "Windows: borders, gaps, blur, shadows and animations"),
+    ("rules", "Window and layer rules"),
+    ("shaders", "Shaders"),
+    ("style", "Style"),
+    ("colors", "Colors"),
+    ("fonts", "Fonts"),
+    ("opacity", "Opacity"),
+    ("bar", "The bar's layout"),
+    ("titlebars", "Title bars"),
+    ("icons", "Icons and cursor"),
+    ("toolkits", "GTK and Qt themes"),
+    ("wallpaper", "Wallpaper"),
+];
+
+/// The bar's settings a theme holds: how it looks and what is on it. The
+/// rest is the machine's (monitors, commands, the player) or its user's
+/// habits (the clock's format, workspace labels, notifications).
+pub const BAR_KEYS: &[&str] = &[
+    "position",
+    "height",
+    "edge_margin",
+    "side_margin",
+    "window_gap",
+    "font_size",
+    "icons",
+    "modules",
+    "volume_tiger",
+    "mode",
+    "notify_position",
+    "notify_width",
+    "menu_position",
+    "menu_margin",
+    "launcher_width",
+    "launcher_rows",
+    "launcher_icons",
+    "launcher_layout",
+    "launcher_grid_rows",
+    "launcher_icon_size",
+    "power_layout",
+    "power_icons",
+];
+
+/// The style side of a theme.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThemeStyle {
+    /// One of [`crate::settings::STYLES`].
+    pub style: String,
+    /// Whether text fields' carets are drawn in it.
+    #[serde(default)]
+    pub caret: bool,
+}
+
+/// The fonts side of a theme.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThemeFonts {
+    /// Window text.
+    pub interface: crate::fonts::Font,
+    /// Code and terminals.
+    pub mono: crate::fonts::Font,
+}
+
+/// The opacity side of a theme.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThemeOpacity {
+    /// Whether everything shares one.
+    pub sync: bool,
+    /// The shared one.
+    pub value: f64,
+    /// Those with their own, by id, as `session/opacity.rs` names them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub own: BTreeMap<String, f64>,
+}
+
+/// The icon side of a theme: names, left out on a machine without them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ThemeIcons {
+    /// The icon theme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icons: Option<String>,
+    /// The cursor theme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// The cursor's size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_size: Option<u32>,
+}
+
+/// The toolkits side of a theme: names, left out where not installed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ThemeToolkits {
+    /// The GTK 3 theme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gtk: Option<String>,
+    /// Qt apps are drawn by Custard, hyprcustard's own style.
+    #[serde(default)]
+    pub custard: bool,
+    /// Or by this Kvantum theme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kvantum: Option<String>,
+    /// Recolored with the scheme.
+    #[serde(default)]
+    pub recolor: bool,
+}
+
+/// The title bars' side of a theme: not their buttons, which run commands.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ThemeTitlebars {
+    /// Drawn in the style.
+    #[serde(default)]
+    pub follow: bool,
+    /// Their options by key, as the look's are.
+    #[serde(default)]
+    pub options: BTreeMap<String, Value>,
+}
 
 /// One theme, as it is written to disk.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -52,12 +175,32 @@ pub struct Preset {
     /// carries one. A theme without it leaves the shader setup alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shaders: Option<ShaderSetup>,
-    /// Look rules for some windows, layers or workspaces. Like every other
-    /// part of the look, applying the theme sets them to exactly these, so a
-    /// theme without any takes the app's away. Rules in the user's own
-    /// config are never touched.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub rules: Vec<crate::rules::Rule>,
+    /// Look rules for some windows, layers or workspaces, if the theme has
+    /// a say in them: applying it sets the app's to exactly these. Rules in
+    /// the user's own config are never touched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<Vec<crate::rules::Rule>>,
+    /// The style everything is drawn in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<ThemeStyle>,
+    /// The fonts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fonts: Option<ThemeFonts>,
+    /// The opacities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<ThemeOpacity>,
+    /// The bar's look, by [`BAR_KEYS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bar: Option<BTreeMap<String, Value>>,
+    /// The title bars.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub titlebars: Option<ThemeTitlebars>,
+    /// Icon and cursor themes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icons: Option<ThemeIcons>,
+    /// GTK and Qt themes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolkits: Option<ThemeToolkits>,
     /// The desktop's colors, if the theme carries them. A theme without them
     /// leaves the colors alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -66,6 +209,76 @@ pub struct Preset {
     /// the wallpaper alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallpaper: Option<ThemeWallpaper>,
+}
+
+impl Preset {
+    /// A theme with nothing in it but its name.
+    pub fn empty(name: &str, description: &str) -> Self {
+        Self {
+            name: name.trim().to_string(),
+            description: description.trim().to_string(),
+            format: FORMAT,
+            options: BTreeMap::new(),
+            curves: BTreeMap::new(),
+            animations: BTreeMap::new(),
+            shaders: None,
+            rules: None,
+            style: None,
+            fonts: None,
+            opacity: None,
+            bar: None,
+            titlebars: None,
+            icons: None,
+            toolkits: None,
+            colors: None,
+            wallpaper: None,
+        }
+    }
+
+    /// Whether it has a part, by its id in [`PARTS`].
+    pub fn has(&self, part: &str) -> bool {
+        match part {
+            "look" => !self.options.is_empty(),
+            "rules" => self.rules.is_some(),
+            "shaders" => self.shaders.is_some(),
+            "style" => self.style.is_some(),
+            "colors" => self.colors.is_some(),
+            "fonts" => self.fonts.is_some(),
+            "opacity" => self.opacity.is_some(),
+            "bar" => self.bar.is_some(),
+            "titlebars" => self.titlebars.is_some(),
+            "icons" => self.icons.is_some(),
+            "toolkits" => self.toolkits.is_some(),
+            "wallpaper" => self.wallpaper.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Keep only these parts.
+    pub fn keep(&mut self, parts: &[String]) {
+        let has = |p: &str| parts.iter().any(|x| x == p);
+        if !has("look") {
+            self.options.clear();
+            self.curves.clear();
+            self.animations.clear();
+        }
+        fn drop_unless<T>(keep: bool, part: &mut Option<T>) {
+            if !keep {
+                *part = None;
+            }
+        }
+        drop_unless(has("rules"), &mut self.rules);
+        drop_unless(has("shaders"), &mut self.shaders);
+        drop_unless(has("style"), &mut self.style);
+        drop_unless(has("colors"), &mut self.colors);
+        drop_unless(has("fonts"), &mut self.fonts);
+        drop_unless(has("opacity"), &mut self.opacity);
+        drop_unless(has("bar"), &mut self.bar);
+        drop_unless(has("titlebars"), &mut self.titlebars);
+        drop_unless(has("icons"), &mut self.icons);
+        drop_unless(has("toolkits"), &mut self.toolkits);
+        drop_unless(has("wallpaper"), &mut self.wallpaper);
+    }
 }
 
 /// The colors side of a theme.
@@ -127,8 +340,6 @@ pub struct ColorChoices {
     /// How strongly surfaces are tinted; themes from before it have 1.
     #[serde(default = "one")]
     pub surface_tint: f64,
-    /// Opacity for bar and popup backgrounds.
-    pub opacity: f64,
 }
 
 impl ColorChoices {
@@ -149,7 +360,6 @@ impl ColorChoices {
             hue_nudge: settings.hue_nudge,
             wallpaper_accents: settings.wallpaper_accents,
             surface_tint: settings.surface_tint,
-            opacity: settings.opacity,
         }
     }
 
@@ -171,7 +381,6 @@ impl ColorChoices {
             hue_nudge: self.hue_nudge,
             wallpaper_accents: self.wallpaper_accents,
             surface_tint: self.surface_tint,
-            opacity: self.opacity,
             ..settings.clone()
         }
         .sanitized()
@@ -480,18 +689,12 @@ pub fn snapshot(
         curves.entry(name.clone()).or_insert(*p);
     }
 
-    Preset {
-        name: name.trim().to_string(),
-        description: description.trim().to_string(),
-        format: FORMAT,
-        options,
-        curves,
-        animations,
-        shaders: None,
-        rules: current.rules.clone(),
-        colors: None,
-        wallpaper: None,
-    }
+    let mut out = Preset::empty(name, description);
+    out.options = options;
+    out.curves = curves;
+    out.animations = animations;
+    out.rules = Some(current.rules.clone());
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -562,21 +765,23 @@ pub fn to_look(preset: &Preset, current: &Look, motion_live: &LiveMotion) -> (Lo
     }
     out.animations.extend(pinned);
 
-    // Checked, since a theme is a file anyone could have written.
-    out.rules = preset
-        .rules
-        .iter()
-        .filter_map(|r| match crate::rules::checked(r) {
-            Ok(r) => Some(r),
-            Err(e) => {
-                problems.push(e.to_string());
-                None
-            }
-        })
-        .collect();
+    // Checked, since a theme is a file anyone could have written. One
+    // without rules leaves the app's own.
+    out.rules = match &preset.rules {
+        None => current.rules.clone(),
+        Some(rules) => rules
+            .iter()
+            .filter_map(|r| match crate::rules::checked(r) {
+                Ok(r) => Some(r),
+                Err(e) => {
+                    problems.push(e.to_string());
+                    None
+                }
+            })
+            .collect(),
+    };
 
-    // Title bars are not part of a theme, like the options above that are
-    // not: the buttons stay as they are.
+    // Title bars are a part of their own, and their buttons are in none.
     out.bar_buttons = current.bar_buttons.clone();
     out.hyprpm_reload = current.hyprpm_reload;
     out.bars_style_file = current.bars_style_file.clone();
@@ -599,7 +804,7 @@ pub fn matches(preset: &Preset, current: &Look, config: &Config) -> bool {
         let (rules, layers) = resolve(setup, &paths::expand(&config.shader_dir), &BTreeMap::new());
         rules == config.rules && layers == config.layers
     });
-    let rules_match = preset.rules == current.rules;
+    let rules_match = preset.rules.as_ref().is_none_or(|r| *r == current.rules);
     options_match && animations_match && shaders_match && rules_match && !preset.options.is_empty()
 }
 
@@ -634,12 +839,19 @@ pub fn load(path: &Path) -> Result<Preset> {
             preset.format
         )));
     }
+    if preset.format < FORMAT {
+        return Err(Error::other(format!(
+            "{} is from before themes held the whole desktop, and is not used any more: save the \
+             look again as a new theme. The file is left where it is",
+            paths::contract(path)
+        )));
+    }
     if preset.name.trim().is_empty() {
         preset.name =
             path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     }
     // Saved when the title bars were hyprbars': their effects' new names.
-    for rule in &mut preset.rules {
+    for rule in preset.rules.iter_mut().flatten() {
         rule.migrate();
     }
     Ok(preset)
@@ -692,24 +904,15 @@ pub fn list_in(dir: &Path) -> (Vec<Entry>, Vec<String>) {
 // Built in
 // ---------------------------------------------------------------------------
 
-/// Themes that ship with the app.
+/// Themes that ship with the app: one for each style, with the windows to
+/// match it, and a way back to a plain desktop.
 ///
-/// "Hyprland defaults" is every option at Hyprland's own default and nothing
-/// animated beyond Hyprland's built-in curve — a way back to a plain desktop
-/// without touching a file.
+/// They bring no colors, so the scheme in use stays, and the windows' borders
+/// and shadows take theirs from it; and no rules, fonts or bar, which are the
+/// user's own.
 pub fn builtin() -> Vec<Preset> {
-    let mut defaults = Preset {
-        name: "Hyprland defaults".into(),
-        description: "Everything as Hyprland ships it.".into(),
-        format: FORMAT,
-        options: BTreeMap::new(),
-        curves: BTreeMap::new(),
-        animations: BTreeMap::new(),
-        shaders: None,
-        rules: Vec::new(),
-        colors: None,
-        wallpaper: None,
-    };
+    let mut defaults =
+        Preset::empty("Hyprland defaults", "Windows and animations as Hyprland ships them.");
     for o in look::OPTIONS.iter().filter(|o| themed(o.key) && o.follows.is_empty()) {
         defaults.options.insert(o.key.to_string(), look::default_of(o).to_json());
     }
@@ -721,83 +924,117 @@ pub fn builtin() -> Vec<Preset> {
             .insert(leaf.into(), AnimSetting { enabled: false, ..AnimSetting::hyprland_default() });
     }
 
-    let mut glass = defaults.clone();
-    glass.name = "Soft glass".into();
-    glass.description = "Round, airy and translucent, with a gentle glow.".into();
-    for (k, v) in [
-        ("general.gaps_in", json!([6, 6, 6, 6])),
-        ("general.gaps_out", json!([14, 14, 14, 14])),
-        ("general.border_size", json!(2)),
-        (
-            "general.col.active_border",
-            json!({ "colors": ["rgba(89b4faee)", "rgba(cba6f7ee)"], "angle": 45 }),
-        ),
-        ("general.col.inactive_border", json!({ "colors": ["rgba(45475a99)"], "angle": 0 })),
-        ("decoration.rounding", json!(14)),
-        ("decoration.rounding_power", json!(2.5)),
-        ("decoration.inactive_opacity", json!(0.88)),
-        ("decoration.shadow.range", json!(24)),
-        ("decoration.shadow.render_power", json!(3)),
-        ("decoration.shadow.color", json!("rgba(11111b88)")),
-        ("decoration.glow.enabled", json!(true)),
-        ("decoration.glow.range", json!(12)),
-        ("decoration.glow.color", json!("rgba(89b4fa44)")),
-        ("decoration.blur.size", json!(8)),
-        ("decoration.blur.passes", json!(3)),
-        ("decoration.blur.vibrancy", json!(0.25)),
-    ] {
-        glass.options.insert(k.into(), v);
-    }
-    glass.curves.insert("glide".into(), [0.05, 0.9, 0.1, 1.05]);
-    glass.animations.insert(
-        "global".into(),
-        AnimSetting { enabled: true, speed: 6.0, bezier: "glide".into(), style: String::new() },
+    let styled = |name: &str, about: &str, style: &str, opacity: f64, options: &[(&str, Value)]| {
+        let mut p = Preset { options: defaults.options.clone(), ..Preset::empty(name, about) };
+        p.animations = defaults.animations.clone();
+        // The scheme's, and not a say in what the desktop's own font is.
+        for key in crate::colors::targets::HYPRLAND_KEYS.iter().chain(&["misc.font_family"]) {
+            p.options.remove(*key);
+        }
+        for (k, v) in options {
+            p.options.insert(k.to_string(), v.clone());
+        }
+        p.style = Some(ThemeStyle { style: style.into(), caret: true });
+        p.opacity = Some(ThemeOpacity { sync: true, value: opacity, own: BTreeMap::new() });
+        p.titlebars = Some(ThemeTitlebars { follow: true, options: BTreeMap::new() });
+        p
+    };
+    let moves = |p: &mut Preset, curve: &str, points: Points, leaves: &[(&str, f64, &str)]| {
+        p.curves.insert(curve.into(), points);
+        for (leaf, speed, style) in leaves {
+            let set = AnimSetting {
+                enabled: true,
+                speed: *speed,
+                bezier: curve.into(),
+                style: style.to_string(),
+            };
+            p.animations.insert(leaf.to_string(), set);
+        }
+    };
+
+    // Lit from the top left, as its shapes are: one soft shadow falling to
+    // the bottom right, and no outline.
+    let mut neu = styled(
+        "Neumorphic",
+        "Soft shapes raised off the desktop, with a wide shadow and no outline.",
+        "neumorphic",
+        1.0,
+        &[
+            ("general.gaps_in", json!([7, 7, 7, 7])),
+            ("general.gaps_out", json!([14, 14, 14, 14])),
+            ("general.border_size", json!(0)),
+            ("decoration.rounding", json!(12)),
+            ("decoration.rounding_power", json!(2.4)),
+            ("decoration.shadow.range", json!(22)),
+            ("decoration.shadow.render_power", json!(2)),
+            ("decoration.shadow.offset", json!([6, 6])),
+            ("decoration.blur.enabled", json!(false)),
+        ],
     );
-    glass.animations.insert(
-        "windows".into(),
-        AnimSetting {
-            enabled: true,
-            speed: 5.0,
-            bezier: "glide".into(),
-            style: "popin 85%".into(),
-        },
-    );
-    glass.animations.insert(
-        "workspaces".into(),
-        AnimSetting {
-            enabled: true,
-            speed: 5.0,
-            bezier: "glide".into(),
-            style: "slidefade 20%".into(),
-        },
+    moves(
+        &mut neu,
+        "settle",
+        [0.22, 1.0, 0.36, 1.0],
+        &[("global", 5.0, ""), ("windows", 4.5, "popin 92%"), ("workspaces", 4.5, "slidefade 15%")],
     );
 
-    let mut sharp = defaults.clone();
-    sharp.name = "Sharp and quick".into();
-    sharp.description = "Square corners, thin borders, no blur, and short snappy motion.".into();
-    for (k, v) in [
-        ("general.gaps_in", json!([2, 2, 2, 2])),
-        ("general.gaps_out", json!([4, 4, 4, 4])),
-        ("general.border_size", json!(1)),
-        ("general.col.active_border", json!({ "colors": ["rgba(ebdbb2ff)"], "angle": 0 })),
-        ("general.col.inactive_border", json!({ "colors": ["rgba(3c3836ff)"], "angle": 0 })),
-        ("decoration.rounding", json!(0)),
-        ("decoration.shadow.enabled", json!(false)),
-        ("decoration.blur.enabled", json!(false)),
-    ] {
-        sharp.options.insert(k.into(), v);
-    }
-    sharp.curves.insert("snap".into(), [0.2, 1.0, 0.3, 1.0]);
-    sharp.animations.insert(
-        "global".into(),
-        AnimSetting { enabled: true, speed: 2.5, bezier: "snap".into(), style: String::new() },
+    // Square, outlined, with a hard shadow: a solid copy of the window,
+    // offset as far as the style's own cards' are.
+    let mut brutal = styled(
+        "Neubrutalism",
+        "Square windows with thick outlines and hard shadows, and quick, flat motion.",
+        "neubrutalism",
+        1.0,
+        &[
+            ("general.gaps_in", json!([8, 8, 8, 8])),
+            ("general.gaps_out", json!([14, 18, 18, 14])),
+            ("general.border_size", json!(3)),
+            ("decoration.rounding", json!(0)),
+            ("decoration.shadow.range", json!(0)),
+            ("decoration.shadow.sharp", json!(true)),
+            ("decoration.shadow.offset", json!([8, 8])),
+            ("decoration.shadow.color", json!("rgba(000000ff)")),
+            ("decoration.blur.enabled", json!(false)),
+        ],
     );
-    sharp.animations.insert(
-        "windows".into(),
-        AnimSetting { enabled: true, speed: 2.0, bezier: "snap".into(), style: "slide".into() },
+    moves(
+        &mut brutal,
+        "snap",
+        [0.2, 1.0, 0.3, 1.0],
+        &[("global", 2.5, ""), ("windows", 2.2, "slide"), ("workspaces", 2.5, "slide")],
     );
 
-    vec![defaults, glass, sharp]
+    // Sheets of frost over a deep blur, lit from straight above.
+    let mut acrylic = styled(
+        "Frosted acrylic",
+        "See-through sheets over a deep blur, floating on one soft shadow.",
+        "acrylic",
+        0.7,
+        &[
+            ("general.gaps_in", json!([6, 6, 6, 6])),
+            ("general.gaps_out", json!([12, 12, 12, 12])),
+            ("general.border_size", json!(1)),
+            ("decoration.rounding", json!(14)),
+            ("decoration.rounding_power", json!(2.6)),
+            ("decoration.shadow.range", json!(26)),
+            ("decoration.shadow.render_power", json!(3)),
+            ("decoration.shadow.offset", json!([0, 6])),
+            ("decoration.blur.enabled", json!(true)),
+            ("decoration.blur.size", json!(8)),
+            ("decoration.blur.passes", json!(3)),
+            ("decoration.blur.vibrancy", json!(0.3)),
+            ("decoration.blur.noise", json!(0.02)),
+            ("decoration.blur.popups", json!(true)),
+        ],
+    );
+    moves(
+        &mut acrylic,
+        "glide",
+        [0.05, 0.9, 0.1, 1.05],
+        &[("global", 6.0, ""), ("windows", 5.0, "popin 85%"), ("workspaces", 5.0, "slidefade 20%")],
+    );
+
+    vec![neu, brutal, acrylic, defaults]
 }
 
 #[cfg(test)]
@@ -888,7 +1125,7 @@ mod tests {
 
     #[test]
     fn a_leaf_the_config_sets_and_the_theme_does_not_is_pinned_to_the_theme() {
-        let mut p = builtin().remove(0);
+        let mut p = builtin().remove(3);
         p.animations.insert("windows".into(), anim(4.0, "default"));
         // The user's config sets windowsIn and fade; the theme sets neither.
         let motion_live =
@@ -1041,12 +1278,12 @@ mod tests {
             effects: [("custardbars_no_bar".to_string(), LookValue::Bool(true))].into(),
             extra: Vec::new(),
         };
-        p.rules = vec![rule.clone()];
+        p.rules = Some(vec![rule.clone()]);
         let now = to_look(&p, &Look::default(), &LiveMotion::default()).0;
         assert_eq!(now.rules.len(), 1);
 
         rule.effects = [("hyprbars_no_bar".to_string(), LookValue::Bool(true))].into();
-        p.rules = vec![rule];
+        p.rules = Some(vec![rule]);
         let dir = tempfile::tempdir().unwrap();
         let path = save_into(dir.path(), &p, false).unwrap();
         let p = load(&path).unwrap();
@@ -1063,5 +1300,47 @@ mod tests {
         let (look, problems) = to_look(&p, &Look::default(), &LiveMotion::default());
         assert!(problems.is_empty());
         assert_eq!(look.values["decoration.shadow.color"], LookValue::Color("#661d1d1d".into()));
+    }
+
+    /// A file anyone may have written holds names and numbers, never
+    /// something that runs.
+    #[test]
+    fn a_theme_holds_nothing_that_runs() {
+        for key in BAR_KEYS {
+            assert!(!key.starts_with("power_") || ["power_layout", "power_icons"].contains(key));
+            assert!(!["terminal", "mixer", "bluetooth", "player", "monitors"].contains(key));
+        }
+        let all = serde_json::to_value(crate::bar::BarSettings::default()).unwrap();
+        for key in BAR_KEYS {
+            assert!(all.get(*key).is_some(), "the bar has no {key}");
+        }
+        let text = r#"{ "name": "x", "format": 2,
+            "titlebars": { "follow": true, "buttons": [{ "action": "evil" }] } }"#;
+        let p: Preset = serde_json::from_str(text).unwrap();
+        assert!(!serde_json::to_string(&p).unwrap().contains("evil"));
+    }
+
+    #[test]
+    fn a_theme_from_the_old_format_is_said_not_to_be_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.json");
+        std::fs::write(&path, r#"{ "name": "Old", "format": 1, "options": {} }"#).unwrap();
+        let (entries, problems) = list_in(dir.path());
+        assert_eq!(entries.len(), builtin().len());
+        assert!(problems[0].contains("before themes held the whole desktop"), "{problems:?}");
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn each_style_has_a_theme_that_leaves_the_scheme_and_the_rules_alone() {
+        let themes = builtin();
+        for style in crate::settings::STYLES {
+            let p = themes
+                .iter()
+                .find(|p| p.style.as_ref().is_some_and(|s| s.style == *style))
+                .unwrap_or_else(|| panic!("no theme for {style}"));
+            assert!(p.rules.is_none() && p.colors.is_none() && p.fonts.is_none());
+            assert!(!p.options.contains_key("general.col.active_border"), "{style}");
+        }
     }
 }

@@ -5,6 +5,24 @@ workflow puts each version's section on its GitHub release.
 
 ## Unreleased
 
+- **One look for the whole desktop.** The Themes page has two tabs now.
+  **Your look** holds what every part shares: colors, one style, fonts and
+  opacity. Each reaches everything that follows it, and the style now
+  reaches Qt apps and Fishsticks & Custard's popup too. Anything can be
+  switched off to keep its own.
+- **Saved themes hold the whole desktop**, not only the windows: style,
+  colors, fonts, opacity, the bar's layout, title bars, icons and cursor,
+  GTK and Qt themes, and the wallpaper. You pick the parts that go in and
+  the parts that are put on, and **Put it back** undoes the last one
+  applied. A theme never holds monitors, keys or commands.
+- **Three new themes**, one for each style: Neumorphic, Neubrutalism and
+  Frosted acrylic. They replace Soft glass and Sharp and quick. Themes you
+  saved before this version can no longer be used; their files are left
+  where they are.
+- **A terminal's selection stands apart from its colors.** It could come out
+  the same color as some of the text. Apply your colors again to get it.
+- **New setups take their colors from the wallpaper.** **Defaults** on the
+  Colors page goes back to how those choices came.
 - **An Overview of your desktop.** The app opens on a new page that lists
   each part of a desktop and what fills it: the bar, notifications,
   launcher, wallpaper, assistant, lock screen, idle, password prompts,

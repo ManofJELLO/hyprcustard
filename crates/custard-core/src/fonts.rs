@@ -1,5 +1,5 @@
 //! The desktop's fonts: the interface font and the monospace one, for Qt
-//! and GTK apps, set from the GTK and Qt page.
+//! and GTK apps, set from the Themes page (Your look).
 //!
 //! - **Qt**: qt6ct's and qt5ct's `[Fonts] general` and `fixed`, in QFont's
 //!   string form (Qt 6's and Qt 5's differ).
@@ -32,7 +32,7 @@ use crate::error::{Error, Result};
 use crate::paths;
 
 /// A font family at a size in points.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Font {
     /// The family's name, as fontconfig lists it.
     pub family: String,
@@ -54,9 +54,27 @@ pub struct SystemFonts {
 /// The least and most a font can be set to, in points.
 pub const SIZES: (u32, u32) = (6, 32);
 
+// Found by its exact text in files already written, so it keeps naming the
+// page the fonts were on first. That page still leads to them.
 const BEGIN: &str =
     "<!-- hyprcustard: fonts. Written by hyprcustard's GTK and Qt page; turn it off there. -->";
 const END: &str = "<!-- hyprcustard: end of fonts -->";
+
+/// Whether a family is on this machine, as fontconfig lists them. Where
+/// there is no `fc-list` to ask, it is taken to be.
+pub fn installed(family: &str) -> bool {
+    if cfg!(test) {
+        return !family.starts_with("Missing");
+    }
+    let Ok(out) = std::process::Command::new("fc-list").args([":", "family"]).output() else {
+        return true;
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .flat_map(|l| l.split(','))
+        .any(|f| f.trim().replace('\\', "").eq_ignore_ascii_case(family.trim()))
+        || matches!(family, "monospace" | "sans-serif" | "serif")
+}
 
 fn qt_conf(config_home: &Path, ct: &str) -> PathBuf {
     config_home.join(ct).join(format!("{ct}.conf"))
@@ -296,7 +314,7 @@ pub fn terminal_file(config_home: &Path, id: &str) -> Option<TerminalFile> {
 /// A terminal's font file: the font, or, with none, nothing set, so the
 /// config's own font is used again.
 fn terminal_text(id: &str, mono: Option<&Font>) -> String {
-    let head = "# Written by hyprcustard's GTK and Qt page (Fonts). Turn it off there.\n";
+    let head = "# Written by hyprcustard's Themes page (Your look, Fonts). Turn it off there.\n";
     match (id, mono) {
         (_, None) => format!("{head}# Not following: the config's own font is used.\n"),
         ("kitty", Some(f)) => format!("{head}font_family {}\nfont_size {}\n", f.family, f.size),

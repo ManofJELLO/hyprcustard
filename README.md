@@ -32,8 +32,8 @@ What you can do with it:
   see-through terminal, blur behind the bar, or no gaps when a workspace has one window.
 * **Animations**: every Hyprland animation, its speed, style and curve, with a curve editor and
   a preview.
-* **Themes**: save the whole look under a name, switch between themes with one click, and share
-  them as files.
+* **Themes**: one style, one set of fonts and one opacity across the whole desktop. Save the
+  whole look under a name, put all or parts of it on again, and share it as a file.
 * **Wallpaper**: browse your wallpapers and put one up, through the wallpaper program you
   already use.
 * **Colors**: one color scheme, from a palette, your wallpaper or a color you pick, written for
@@ -41,10 +41,10 @@ What you can do with it:
   hyprtoolkit apps such as hyprpwcenter. It can keep
   following your wallpaper as it changes.
 * **Icons and cursors**: choose an icon theme and a cursor theme for every app at once.
-* **GTK and Qt themes and fonts**: preview the GTK 3 and Kvantum themes you have installed, drawn
+* **GTK and Qt themes**: preview the GTK 3 and Kvantum themes you have installed, drawn
   by the toolkit itself, and use one with a click. Qt apps can also use **Custard**, hyprcustard's
   own Qt style, which looks like this app and draws in your color scheme. A Kvantum theme can take
-  on your color scheme too. Set the desktop's interface and monospace fonts in one place.
+  on your color scheme too.
 * **Bar**: a ready-made bar for the top or bottom of the screen, running in Quickshell, that
   follows your color scheme, with its own app launcher, power menu and notifications. Set it up,
   choose what it shows, and have it start at login.
@@ -197,9 +197,9 @@ There are three kinds of page, and each says which it is at the top:
   what you add from the Overview. On Colors, **Apply** is the moment
   your apps change.
 
-Themes mix the two: saving or deleting a theme happens at once, and applying one shows its look
-straight away. Its colors and wallpaper go on at once too, but its look stays only if you press
-Save.
+Themes mix the two: what reaches other apps is written at once, and what is in your Hyprland
+config (windows, rules, title bars, Hyprland's own font) shows straight away but stays only if you
+press Save.
 
 ## What it changes in your files
 
@@ -354,32 +354,45 @@ For the animation you select:
 
 ![The Themes page](docs/themes.png)
 
-A theme is the whole look: every Look option, the animations and their curves, and your look
-rules. Behavior settings and your cursor stay as they are.
+The whole desktop's look in one place, on two tabs.
 
-* **Save as theme** saves what is on your desktop now, including unsaved changes. **Apply**
-  puts a theme on at once. Press Save to keep its look. **Update** saves the current desktop
-  over one of your themes.
-* Applying a theme gives you exactly that theme, whatever your own config says, and nothing is
-  left behind from the previous one. Your cursor settings are never changed by a theme.
-* Three themes are built in: **Hyprland defaults** (a way back to a plain desktop),
-  **Soft glass** and **Sharp and quick**.
-* **Import…** and **Export…** move themes in and out as files, to share or back up. Your themes
-  are kept in `~/.config/hyprcustard/hypr-themes/`.
+**Your look** holds what every part of the desktop shares. Change one here and everything that
+follows it changes too.
 
-A theme can also include more:
+* **Colors**: the scheme in use, and the way to the [Colors](#colors) page.
+* **Style**: **Neumorphic**, **Neubrutalism** or **Frosted acrylic**, for this app, the bar, title
+  bars, Qt apps that use Custard and Fishsticks & Custard's popup. Switch one off and it keeps the
+  style it has. GTK apps take the colors, fonts and opacity, but their shapes are their theme's own.
+* **Fonts**: the desktop's **interface** and **monospace** fonts, set for Qt and GTK apps at
+  once (qt6ct, qt5ct, GTK's `settings.ini` and gsettings). This app, the bar, Hyprland, kitty and
+  Ghostty can follow them too, without your own configs being edited. **Make these the desktop's
+  default sans-serif and monospace fonts** goes further, to anything that asks fontconfig, through
+  a marked block in `~/.config/fontconfig/fonts.conf`. It is off unless you turn it on.
+* **Opacity**: **Keep them in step** gives every see-through background the same opacity. Each can
+  be left out. Hyprland's window opacity, which fades text too, stays on the Look page.
 
-* **Include shaders**: your HyprWindowShade rules and layer shaders, and the shader files
-  themselves, so the theme looks the same on another machine. If you already have a different
-  version of one of its shaders, you choose **Replace mine** (yours is backed up), **Keep both**,
-  or **Look only**.
-* **Include colors**: the color scheme you last applied, exactly as it was, even one made from
-  a wallpaper.
-* **Include wallpaper**: the wallpaper on screen and how it is fitted. The wallpaper is
-  remembered by its path, so on a machine without that file the theme says so and leaves your
-  wallpaper alone.
+**Saved themes** keep a look under a name.
 
-Colors and wallpaper go on at once when you apply a theme. **Look only** leaves them alone.
+* **Save as theme** saves the desktop as it is now, unsaved changes included. You pick the parts
+  that go in: windows and animations, window rules, shaders, style, colors, fonts, opacity, the
+  bar's layout, title bars, icons and cursor, GTK and Qt themes, and the wallpaper. **Update…**
+  does the same over one of your themes.
+* **Apply…** lists what a theme would change, with a switch for each part. The windows' part
+  stays only if you press Save; the rest goes on, and stays, at once.
+* **Put it back** undoes the last theme you applied, also after closing the app.
+* A theme with window options gives you exactly those, whatever your own config says. Parts a
+  theme does not have are left as they are.
+* Four are built in: one for each style, which keep your colors, fonts and window rules, and
+  **Hyprland defaults**, a way back to plain windows.
+* **Import…** and **Export…** move themes in and out as files, to share or back up. Yours are
+  kept in `~/.config/hyprcustard/hypr-themes/`.
+
+A theme never holds monitors, keys or commands, so one from somebody else changes how your
+desktop looks and not what its buttons run. Shaders are the one part that is code: they run on
+your graphics card, so leave that part off if you don't trust where it came from. If you already have a different version of one
+of its shaders, you choose between **Replace mine** (yours is backed up) and **Keep both**. Fonts,
+icons, GTK themes and wallpapers are named, not included: what is missing on your machine is left
+out, and the app says so.
 
 ---
 
@@ -444,6 +457,9 @@ For the wallpaper and a picked color you also choose:
   shadows (or its highlights, for a light scheme).
 * **Nudge the seed's hue**: turns the starting color by a few degrees, such as when a photo
   makes a yellow look orange.
+
+Until you choose, the colors come from the wallpaper. **Defaults** puts these choices back to how
+they came, and leaves your list of apps alone.
 
 **Which apps get it.** Every app you have installed is listed and can be turned off:
 
@@ -519,7 +535,7 @@ Pick an icon theme and a cursor theme from what's installed, with a preview of e
 
 ![The GTK and Qt page](docs/gtk-and-qt.png)
 
-This page has a card for each of GTK 3, Custard and Kvantum that is installed, and one for fonts.
+This page has a card for each of GTK 3, Custard and Kvantum that is installed. Fonts are on the [Themes](#themes) page.
 
 Click a theme to preview it. The preview is a set of real widgets drawn by GTK or Qt
 themselves, offscreen, so nothing opens on your screen. Nothing changes until you press **Use**.
@@ -551,13 +567,6 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
   If you have applied a color scheme, **Recolor it with your color scheme** uses the theme's
   shapes with your colors, and the Colors page keeps it up to date from then on. Qt apps change
   the next time they start.
-* **Fonts**: the desktop's **interface** and **monospace** fonts, set for Qt and GTK apps at
-  once (qt6ct, qt5ct, GTK's `settings.ini` and gsettings). Hyprland, kitty and Ghostty can follow
-  them too, without your own configs being edited, and so does the bar when its font is
-  **Follow**. **Make these the
-  desktop's default sans-serif and monospace fonts** goes further, to anything that asks
-  fontconfig, through a marked block in `~/.config/fontconfig/fonts.conf`. It is off unless you
-  turn it on.
 * If your `hyprland.lua` sets the GTK theme with gsettings, a theme used here lasts only until
   Hyprland reloads. **Take it out** comments out that line.
 
@@ -767,6 +776,7 @@ the window opens after a minute anyway.
 |---|---|
 | A change on the Look, Window rules or Animation page you haven't saved | **Discard changes** |
 | An option the Look page sets | **Reset** beside it, or **Clear all**, then Save |
+| A theme you applied | **Put it back** on the Themes page, under **Saved themes** |
 | A rule you moved into the app | Delete it in the app, and uncomment your original line |
 | Everything the app wrote into your config | **Take hyprcustard out** on the Settings page |
 | A wallpaper taking over your login line | **Give it back** on the Wallpaper page |
@@ -776,7 +786,7 @@ the window opens after a minute anyway.
 | The bar's launcher or power menu taking over your key | **Give it back** on the Bar page |
 | The bar taking over notifications | **Give it back** on the Notifications page |
 | A program started from the Overview | **Take it out** on the Overview page |
-| The desktop's default fonts in `fonts.conf` | Turn the setting off on the GTK and Qt page |
+| The desktop's default fonts in `fonts.conf` | Turn the setting off on the Themes page |
 | A theme used on the GTK and Qt page | Use your old one again on the same page; Kvantum's and qt6ct's settings are backed up first |
 | The shader block | **Remove managed block** on the Effects page, under **What gets written** |
 | Anything else | Copy a file back from `~/.config/hyprcustard/backups/` |

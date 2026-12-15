@@ -819,11 +819,12 @@ pub fn render(id: &str, scheme: &Scheme, alphas: impl Into<Alphas>) -> String {
         }
         "kitty" => {
             let mut out = header("#");
+            let (s_ground, s_text) = scheme.selection();
             for (k, v) in [
                 ("foreground", r("on_surface")),
                 ("background", r("surface")),
-                ("selection_foreground", r("on_secondary_container")),
-                ("selection_background", r("secondary_container")),
+                ("selection_foreground", s_text.clone()),
+                ("selection_background", s_ground.clone()),
                 ("cursor", r("primary")),
                 ("cursor_text_color", r("on_primary")),
                 ("url_color", r("tertiary")),
@@ -849,13 +850,14 @@ pub fn render(id: &str, scheme: &Scheme, alphas: impl Into<Alphas>) -> String {
         }
         "ghostty" => {
             let mut out = header("#");
+            let (s_ground, s_text) = scheme.selection();
             for (k, v) in [
                 ("background", r("surface")),
                 ("foreground", r("on_surface")),
                 ("cursor-color", r("primary")),
                 ("cursor-text", r("on_primary")),
-                ("selection-background", r("secondary_container")),
-                ("selection-foreground", r("on_secondary_container")),
+                ("selection-background", s_ground.clone()),
+                ("selection-foreground", s_text.clone()),
             ] {
                 out.push_str(&format!("{k} = {v}\n"));
             }

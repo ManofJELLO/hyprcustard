@@ -21,6 +21,7 @@ fn main() {
         "qml/components/LineEdit.qml",
         "qml/components/PageScroll.qml",
         "qml/components/PasswordDialog.qml",
+        "qml/components/PartsDialog.qml",
         "qml/components/PillButton.qml",
         "qml/components/Raised.qml",
         "qml/components/SaveNote.qml",
@@ -39,6 +40,7 @@ fn main() {
         "qml/pages/BindsPage.qml",
         "qml/pages/ColorsPage.qml",
         "qml/pages/EffectsPage.qml",
+        "qml/pages/FontsCard.qml",
         "qml/pages/FscPage.qml",
         "qml/pages/IconsPage.qml",
         "qml/pages/InputPage.qml",
@@ -52,13 +54,16 @@ fn main() {
         "qml/pages/PluginsPage.qml",
         "qml/pages/TitleBarsPage.qml",
         "qml/pages/NotificationsPage.qml",
+        "qml/pages/OpacityCard.qml",
         "qml/pages/OverviewPage.qml",
         "qml/pages/PreviewPage.qml",
         "qml/pages/RulesPage.qml",
         "qml/pages/SettingsPage.qml",
         "qml/pages/ShadersPage.qml",
+        "qml/pages/SavedThemesTab.qml",
         "qml/pages/ThemesPage.qml",
         "qml/pages/ToolkitsPage.qml",
+        "qml/pages/YourLookTab.qml",
     ];
 
     let module = QmlModule::new("dev.hyprcustard.gui")

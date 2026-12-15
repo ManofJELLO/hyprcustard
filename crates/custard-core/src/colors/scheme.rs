@@ -100,7 +100,44 @@ pub struct Scheme {
     pub base16: Vec<String>,
 }
 
+/// The least a terminal's selection stands apart from the background and
+/// from each accent, as a contrast ratio.
+const SELECTION_APART: f64 = 1.6;
+
 impl Scheme {
+    /// A terminal's selection: its background and its text.
+    ///
+    /// It is the secondary container where that stands apart from both the
+    /// background and every accent. At higher contrast Material lifts that
+    /// container to the accents' own tone, and a word in an accent color
+    /// then looks the same as a selected one. The selection moves to the tone
+    /// furthest from both instead, in the same hue.
+    pub fn selection(&self) -> (String, String) {
+        let was = self.role("secondary_container").to_string();
+        let text = self.role("on_secondary_container").to_string();
+        let ground = tone_of(self.role("surface"));
+        // base03 is comments; 08 and up are the accents.
+        let words: Vec<f64> =
+            std::iter::once(3).chain(8..16).map(|n| tone_of(self.base(n))).collect();
+        let apart = |t: f64| {
+            words.iter().map(|w| ratio_of_tones(t, *w)).fold(ratio_of_tones(t, ground), f64::min)
+        };
+        let Some(color) = parse(&was) else { return (was, text) };
+        if apart(tone_of(&was)) >= SELECTION_APART {
+            return (was, text);
+        }
+        let best = (0..=100).map(f64::from).max_by(|a, b| apart(*a).total_cmp(&apart(*b)));
+        let hct = Hct::new(color);
+        let ground = hex(Hct::from(hct.get_hue(), hct.get_chroma(), best.unwrap_or(50.0)).into());
+        let reads = |c: &str| ratio_of_tones(tone_of(c), tone_of(&ground));
+        let text = [self.role("on_surface"), &text, "#ffffff", "#000000"]
+            .into_iter()
+            .find(|c| reads(c) >= 4.5)
+            .unwrap_or(if reads("#ffffff") >= reads("#000000") { "#ffffff" } else { "#000000" })
+            .to_string();
+        (ground, text)
+    }
+
     /// A role's color, or black for a name the scheme does not have.
     pub fn role(&self, name: &str) -> &str {
         self.roles.get(name).map(String::as_str).unwrap_or("#000000")
@@ -1335,5 +1372,27 @@ mod tests {
         assert_eq!(parse("ff112233").map(hex), Some("#112233".into()));
         assert_eq!(parse("#12345"), None);
         assert_eq!(parse("#gggggg"), None);
+    }
+
+    /// A word in an accent color must not look selected.
+    #[test]
+    fn a_selection_stands_apart_from_the_accents() {
+        for seed in ["#88938e", "#d79921", "#3366cc", "#a03050", "#406040"] {
+            for (style, _, _) in STYLES {
+                for dark in [true, false] {
+                    for contrast in [-0.5, 0.0, 0.5, 1.0] {
+                        let s = from_seed("t", parse(seed).unwrap(), style, dark, contrast);
+                        let (ground, text) = s.selection();
+                        let what = format!("{seed} {style} dark {dark} {contrast}: {ground}");
+                        let r = |a: &str| ratio_of_tones(tone_of(a), tone_of(&ground));
+                        for n in std::iter::once(3).chain(8..16) {
+                            assert!(r(s.base(n)) >= 1.3, "{what} on base {n} {}", s.base(n));
+                        }
+                        assert!(r(s.role("surface")) >= 1.3, "{what} on the background");
+                        assert!(r(&text) >= 4.5, "{what} under {text}");
+                    }
+                }
+            }
+        }
     }
 }

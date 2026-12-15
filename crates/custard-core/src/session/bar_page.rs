@@ -179,7 +179,7 @@ impl Session {
             "bar.set" => self.set_bar_choices(payload),
             "bar.install" => {
                 let scheme = colors::current().map(Ok).unwrap_or_else(|| {
-                    colors::build(&colors::ColorSettings::default(), &colors::named::builtins())
+                    colors::build(&colors::ColorSettings::plain(), &colors::named::builtins())
                         .map(|b| b.scheme)
                 })?;
                 bar::install(&home, &self.bar_drawn(), &self.bar_machine(), &scheme)?;

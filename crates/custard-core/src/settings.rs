@@ -43,7 +43,7 @@ pub struct Settings {
     /// The font family the app is drawn in. Empty follows the system font:
     /// the one Qt is given by qt6ct or the desktop.
     pub font: String,
-    /// The apps that follow the GTK and Qt page's fonts, by
+    /// The apps that follow the Themes page's fonts, by
     /// [`crate::fonts::FOLLOWERS`] id. None until the user turns one on.
     pub font_follow: Vec<String>,
     /// How the app's shapes are drawn: `neumorphic` (raised and pressed in,
@@ -51,6 +51,10 @@ pub struct Settings {
     /// shadows) or `acrylic` (frosted: see-through shapes over the blurred
     /// desktop, with soft shadows for height).
     pub style: String,
+    /// What keeps a style of its own rather than following this one: `qt`
+    /// and `fsc`. The bar and the title bars keep their own choice where
+    /// their other settings are.
+    pub style_own: Vec<String>,
     /// How opaque the acrylic style's window is, 0.3 to 0.95: the rest is
     /// the desktop behind it, which Hyprland blurs when its blur is on.
     pub acrylic_opacity: f64,
@@ -140,6 +144,7 @@ impl Default for Settings {
             font: String::new(),
             font_follow: Vec::new(),
             style: STYLES[0].to_string(),
+            style_own: Vec::new(),
             acrylic_opacity: ACRYLIC_OPACITY,
             caret: false,
             fsc: crate::fsc::FscSettings::default(),

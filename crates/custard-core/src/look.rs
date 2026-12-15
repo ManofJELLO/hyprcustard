@@ -1618,7 +1618,7 @@ pub static OPTIONS: &[Opt] = &[
         Kind::Text,
         NONE,
         r#""Sans""#,
-        "Hyprland's own text: group bars, the splash and its notices. The GTK and Qt page's \
+        "Hyprland's own text: group bars, the splash and its notices. The Themes page's \
          Fonts card can keep it to the desktop's interface font.",
     ),
     opt(

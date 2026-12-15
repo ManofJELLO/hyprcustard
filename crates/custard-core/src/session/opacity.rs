@@ -1,7 +1,7 @@
 //! One opacity for every background that has one.
 //!
 //! The bar, popups, terminals, the app's frosted cards, Qt's and FSC's popup
-//! each keep an opacity of their own, on their own pages. While the Colors
+//! each keep an opacity of their own, on their own pages. While the Themes
 //! page's switch is on, they are kept in step: changing any one of them, on
 //! any page, changes the rest to match, except those the user leaves out.
 //! Each is still written where it always was; the switch only moves them
@@ -194,7 +194,43 @@ impl Session {
         }))
     }
 
-    /// The Colors page's card.
+    /// Every opacity as it is, for a theme.
+    pub(super) fn worn_opacity(&self) -> crate::preset::ThemeOpacity {
+        let shared = &self.settings.opacity;
+        crate::preset::ThemeOpacity {
+            sync: shared.sync,
+            value: shared.value,
+            own: MEMBERS
+                .iter()
+                .filter(|(id, _)| !shared.follows(id) && self.opacity_member_here(id))
+                .filter_map(|(id, _)| Some((id.to_string(), self.opacity_of(id)?)))
+                .collect(),
+        }
+    }
+
+    /// And as a theme has them. Those it does not name follow the shared
+    /// one, or, with nothing shared, stay.
+    pub(super) fn put_on_opacity(&mut self, o: &crate::preset::ThemeOpacity) -> Result<()> {
+        self.settings.opacity.sync = false;
+        for (id, _) in MEMBERS {
+            if let Some(v) = o.own.get(*id).filter(|_| self.opacity_member_here(id)) {
+                self.set_opacity_of(id, v.clamp(0.0, 1.0))?;
+            }
+        }
+        self.settings.opacity.own = MEMBERS
+            .iter()
+            .map(|(id, _)| id.to_string())
+            .filter(|id| o.sync && o.own.contains_key(id))
+            .collect();
+        self.settings.opacity.sync = o.sync;
+        self.settings.save()?;
+        if o.sync {
+            self.share_opacity(o.value)?;
+        }
+        Ok(())
+    }
+
+    /// The Themes page's card.
     pub(super) fn opacity_view(&self) -> Value {
         json!({
             "sync": self.settings.opacity.sync,

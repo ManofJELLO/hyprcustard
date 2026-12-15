@@ -1379,7 +1379,7 @@ mod tests {
 
     fn scheme() -> Scheme {
         crate::colors::build(
-            &crate::colors::ColorSettings::default(),
+            &crate::colors::ColorSettings::plain(),
             &crate::colors::named::builtins(),
         )
         .unwrap()

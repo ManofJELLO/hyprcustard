@@ -14,6 +14,12 @@ use crate::look::{self, LookValue};
 use crate::titlebars::{self, Button};
 use crate::{hyprpm, paths, preview};
 
+/// The style file the block loads, beside the config.
+pub(super) fn style_file(settings: &crate::settings::Settings) -> String {
+    let path = settings.resolved_config_path();
+    path.with_file_name(titlebars::STYLE_FILE).to_string_lossy().into_owned()
+}
+
 impl Session {
     /// The page's state.
     pub(super) fn titlebars_view(&self) -> Value {
@@ -113,10 +119,7 @@ impl Session {
             }
             "bars.follow" => {
                 let on = payload.get("on").and_then(Value::as_bool).unwrap_or(true);
-                self.look.bars_style_file = on.then(|| {
-                    let path = self.settings.resolved_config_path();
-                    path.with_file_name(titlebars::STYLE_FILE).to_string_lossy().into_owned()
-                });
+                self.look.bars_style_file = on.then(|| style_file(&self.settings));
                 Ok(None)
             }
             "bars.floatingOnly" => {
@@ -261,7 +264,7 @@ impl Session {
 
     /// Whether the applied color scheme reaches Hyprland: its target is on,
     /// and the config loads the colors file.
-    fn scheme_reaches_hyprland(&self) -> bool {
+    pub(super) fn scheme_reaches_hyprland(&self) -> bool {
         !self.settings.colors.off.iter().any(|o| o == "hyprland")
             && self.desk.targets.iter().any(|t| t.id == "hyprland" && t.wired)
     }

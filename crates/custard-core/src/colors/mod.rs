@@ -96,24 +96,26 @@ pub struct ColorSettings {
     pub start_with: String,
 }
 
+/// The colors come from the wallpaper, shaped the way the app's author runs
+/// them. Everything is there to change on the Colors page.
 impl Default for ColorSettings {
     fn default() -> Self {
         Self {
-            source: "scheme:gruvbox-dark".into(),
-            style: "tonal-spot".into(),
+            source: "wallpaper".into(),
+            style: "content".into(),
             dark: true,
             mid: false,
             light_tone: scheme::LIGHT_TONE,
             dark_tone: scheme::DARK_TONE,
             mid_muted: scheme::MID_MUTED,
-            contrast: 0.0,
-            pick: "prominent".into(),
+            contrast: 0.5,
+            pick: "colorful".into(),
             monitor: String::new(),
             whole_folder: false,
-            wallpaper_surfaces: false,
-            hue_nudge: 0.0,
+            wallpaper_surfaces: true,
+            hue_nudge: 25.0,
             wallpaper_accents: true,
-            surface_tint: 1.0,
+            surface_tint: 2.0,
             opacity: 1.0,
             terminal_opacity: None,
             off: Vec::new(),
@@ -124,6 +126,19 @@ impl Default for ColorSettings {
 }
 
 impl ColorSettings {
+    /// A scheme that needs no wallpaper, for drawing something before any
+    /// colors have been applied.
+    pub fn plain() -> Self {
+        Self {
+            source: "scheme:gruvbox-dark".into(),
+            style: "tonal-spot".into(),
+            contrast: 0.0,
+            hue_nudge: 0.0,
+            surface_tint: 1.0,
+            ..Self::default()
+        }
+    }
+
     /// Bring anything out of range back into it.
     pub fn sanitized(mut self) -> Self {
         self.contrast =
@@ -402,7 +417,7 @@ mod tests {
 
     #[test]
     fn a_named_source_builds_without_touching_anything() {
-        let b = build(&ColorSettings::default(), &named::builtins()).unwrap();
+        let b = build(&ColorSettings::plain(), &named::builtins()).unwrap();
         assert_eq!(b.scheme.name, "Gruvbox Dark");
         assert!(b.candidates.is_empty());
         assert!(b.wallpaper.is_none());

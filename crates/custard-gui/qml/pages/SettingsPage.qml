@@ -361,7 +361,7 @@ Item {
                     width: parent.width
                     label: "Font"
                     hint: "Following the system uses the font Qt is given by qt6ct or your desktop; the "
-                          + "GTK and Qt page sets that. A monospaced font is used for code and values too. "
+                          + "Themes page sets that. A monospaced font is used for code and values too. "
                           + "A change shows once hyprcustard restarts."
 
                     readonly property var families: Qt.fontFamilies()

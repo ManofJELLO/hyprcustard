@@ -57,7 +57,7 @@ ApplicationWindow {
     // `key` is what App.openPage takes.
     readonly property var pages: [
         { key: "overview", label: "Overview", hint: "Your desktop", section: "", saves: "" },
-        { key: "themes", label: "Themes", hint: "Save and switch looks", section: "Appearance", saves: "mixed" },
+        { key: "themes", label: "Themes", hint: "The whole look", section: "Appearance", saves: "mixed" },
         { key: "wallpaper", label: "Wallpaper", hint: "Pick and put up", section: "Appearance", saves: "now" },
         { key: "colors", label: "Colors", hint: "One scheme, every app", section: "Appearance", saves: "now" },
         { key: "look", label: "Look", hint: "Borders, blur, gaps", section: "Appearance", saves: "save" },
@@ -117,6 +117,7 @@ ApplicationWindow {
     Component.onCompleted: {
         App.backend = Backend
         App.confirmDialog = confirm
+        App.partsDialog = themeParts
         window.syncState()
     }
 
@@ -858,6 +859,10 @@ ApplicationWindow {
     }
 
     // Above the toast: a question has to be answerable even while one is up.
+    PartsDialog {
+        id: themeParts
+    }
+
     ConfirmDialog {
         id: confirm
     }

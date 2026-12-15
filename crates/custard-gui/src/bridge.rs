@@ -486,6 +486,9 @@ impl qobject::Backend {
                 .preset_conflicts(&payload)
                 .map(|v| json!(v).to_string())
                 .map_err(|e| e.to_string()),
+            "presetParts" => {
+                session.preset_parts(&payload).map(|v| v.to_string()).map_err(|e| e.to_string())
+            }
             "importPreview" => {
                 session.import_preview().map(|v| v.to_string()).map_err(|e| e.to_string())
             }

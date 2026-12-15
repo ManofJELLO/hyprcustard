@@ -17,6 +17,7 @@ QtObject {
     property string rawState: "{}"
     property var backend: null
     property var confirmDialog: null
+    property var partsDialog: null
 
     readonly property var state: {
         try {
@@ -240,6 +241,12 @@ QtObject {
     function choose(heading, body, acceptText, danger, onAccept, altText, onAlt) {
         if (app.confirmDialog)
             app.confirmDialog.choose(heading, body, acceptText, danger, onAccept, altText, onAlt)
+    }
+
+    // Which parts of a theme: `onAccept` gets the ids switched on.
+    function pickParts(heading, body, acceptText, parts, onAccept) {
+        if (app.partsDialog)
+            app.partsDialog.ask(heading, body, acceptText, parts, onAccept)
     }
 
     function confirm(heading, body, acceptText, danger, onAccept) {

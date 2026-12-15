@@ -38,6 +38,8 @@ mod input_page;
 mod opacity;
 mod removal;
 mod report;
+mod style;
+mod themes;
 mod titlebars_page;
 mod toolkits_page;
 mod walls_page;
@@ -265,6 +267,8 @@ pub struct Session {
     bar_busy: Option<String>,
     /// A wallpaper a theme asked for, waiting for the UI to put it up.
     theme_wallpaper: Option<Value>,
+    /// What the theme applied last replaced.
+    before_theme: Option<themes::Before>,
     /// Changes to Fishsticks & Custard's config staged on its page and not
     /// yet written: name to value, or null to go back to FSC's default. Kept
     /// here rather than in the page so the header and the quit check can
@@ -306,7 +310,7 @@ impl Session {
             let scheme = match colors::current() {
                 Some(s) => s,
                 None => {
-                    colors::build(&colors::ColorSettings::default(), &colors::named::builtins())?
+                    colors::build(&colors::ColorSettings::plain(), &colors::named::builtins())?
                         .scheme
                 }
             };
@@ -399,6 +403,7 @@ impl Session {
             colors_applied: colors::current(),
             bar_busy: None,
             theme_wallpaper: None,
+            before_theme: themes::read_before(),
             fsc_pending: serde_json::Map::new(),
             systemd_session: colors::follow::systemd_available(),
             wall_scan: None,
@@ -464,7 +469,10 @@ impl Session {
                         "description": e.preset.description,
                         "file": e.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                         "builtin": e.path.is_none(),
-                        "active": preset::matches(&e.preset, &self.look, &self.config),
+                        "active": preset::matches(&e.preset, &self.look, &self.config)
+                            && e.preset.style.as_ref().is_none_or(|s| s.style == self.settings.style),
+                        "style": e.preset.style.as_ref().map(|s| style::label(&s.style)),
+                        "partCount": preset::PARTS.iter().filter(|(p, _)| e.preset.has(p)).count(),
                         "hasShaders": e.preset.shaders.is_some(),
                         "ruleCount": e.preset.shaders.as_ref().map_or(0, |s| s.rules.len()),
                         "layerCount": e.preset.shaders.as_ref().map_or(0, |s| s.layers.len()),
@@ -472,7 +480,7 @@ impl Session {
                         "options": e.preset.options,
                         "curveCount": e.preset.curves.len(),
                         "animationCount": e.preset.animations.len(),
-                        "lookRuleCount": e.preset.rules.len(),
+                        "lookRuleCount": e.preset.rules.as_ref().map_or(0, Vec::len),
                         "colors": e.preset.colors.as_ref().map(theme_colors_view),
                         "wallpaper": e.preset.wallpaper.as_ref().map(|w| json!({
                             "path": w.path,
@@ -497,230 +505,10 @@ impl Session {
         }))
     }
 
-    /// Save what is on the desktop as a theme: a new one, or, given the
-    /// `file` of one of the user's, over that one in place.
-    fn save_preset(&mut self, payload: &Value) -> Result<Option<String>> {
-        let flag =
-            |key: &str, default: bool| payload.get(key).and_then(Value::as_bool).unwrap_or(default);
-        let updating = payload
-            .get("file")
-            .and_then(Value::as_str)
-            .filter(|f| !f.is_empty())
-            .map(|_| self.preset_named(payload).cloned())
-            .transpose()?;
-        let (name, description) = match &updating {
-            Some(old) => (
-                old.preset.name.clone(),
-                payload
-                    .get("description")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-                    .unwrap_or_else(|| old.preset.description.clone()),
-            ),
-            None => (
-                payload.get("name").and_then(Value::as_str).unwrap_or_default().to_string(),
-                payload.get("description").and_then(Value::as_str).unwrap_or_default().to_string(),
-            ),
-        };
-        if updating.as_ref().is_some_and(|e| e.path.is_none()) {
-            return Err(Error::other("built-in themes cannot be changed; save a copy instead"));
-        }
-        if updating.is_none()
-            && self.presets.iter().any(|e| e.path.is_none() && e.preset.name == name.trim())
-        {
-            return Err(Error::other(format!("{name} is a built-in theme's name")));
-        }
-        let mut p = preset::snapshot(
-            &name,
-            &description,
-            &self.look,
-            &self.live.look,
-            &self.live.motion,
-            &self.config_curves,
-        );
-        let mut left_out = Vec::new();
-        if flag("includeShaders", true) {
-            p.shaders = preset::capture_shaders(&self.config);
-        }
-        if flag("includeColors", false) {
-            p.colors = self.capture_colors();
-            if p.colors.is_none() {
-                left_out.push("no colors have been applied yet, so it has none");
-            }
-        }
-        if flag("includeWallpaper", false) {
-            p.wallpaper = self.capture_wallpaper();
-            if p.wallpaper.is_none() {
-                left_out.push("no wallpaper was found on screen, so it has none");
-            }
-        }
-        let path = match updating.and_then(|e| e.path) {
-            Some(path) => {
-                let text = serde_json::to_string_pretty(&p)?;
-                paths::write_atomic(&path, &format!("{text}\n"))?;
-                path
-            }
-            None => {
-                let replace = flag("replace", false);
-                preset::save_into(&preset::dir(), &p, replace)?
-            }
-        };
-        self.rescan_presets();
-        let mut msg = format!("Saved the theme {} to {}", p.name, paths::contract(&path));
-        if !left_out.is_empty() {
-            msg.push_str(&format!(". But {}", left_out.join(", and ")));
-        }
-        Ok(Some(msg))
-    }
-
-    /// The colors on the desktop now, for a theme: the scheme last applied,
-    /// and the Colors page's choices when they are what made it.
-    fn capture_colors(&self) -> Option<preset::ThemeColors> {
-        let scheme = self.colors_applied.clone()?;
-        let choices = match &self.colors_built {
-            Some(Ok(b)) if b.scheme == scheme => {
-                Some(preset::ColorChoices::of(&self.settings.colors))
-            }
-            _ => None,
-        };
-        Some(preset::ThemeColors { scheme, choices })
-    }
-
-    /// The wallpaper on screen now, for a theme: the first monitor's.
-    fn capture_wallpaper(&self) -> Option<preset::ThemeWallpaper> {
-        let found = match &self.wall_scan {
-            Some(scan) if !scan.found.wallpapers.is_empty() => scan.found.clone(),
-            _ => colors::wallpaper::detect(),
-        };
-        let wall = found.for_monitor("")?;
-        Some(preset::ThemeWallpaper {
-            path: paths::contract(&wall.path),
-            fit: self.settings.wallpaper.fit.clone(),
-        })
-    }
-
-    /// Put a theme's colors on the desktop, and its choices on the Colors
-    /// page. Following the wallpaper goes on only if the theme's colors came
-    /// from one; otherwise it stops, as it does when applying on the page.
-    fn apply_theme_colors(&mut self, theme: &preset::ThemeColors) -> Result<()> {
-        let choices = match &theme.choices {
-            Some(c) => c.over(&self.settings.colors),
-            None => self.settings.colors.clone(),
-        };
-        self.apply_scheme(&theme.scheme, &choices)?;
-        if choices != self.settings.colors {
-            self.settings.colors = choices;
-            self.settings.save()?;
-            self.colors_built = None;
-        }
-        if let Some(following) = colors::follow::following() {
-            if self.settings.colors.source == "wallpaper" && theme.choices.is_some() {
-                colors::follow::write_snapshot(&colors::ColorSettings {
-                    start_with: following.start_with,
-                    ..self.settings.colors.clone()
-                })?;
-            } else {
-                self.stop_following()?;
-            }
-        }
-        Ok(())
-    }
-
     /// The wallpaper a theme just applied asked for, for the UI to put up:
     /// that runs on a thread, so the session cannot do it itself.
     pub fn take_theme_wallpaper(&mut self) -> Option<Value> {
         self.theme_wallpaper.take()
-    }
-
-    fn apply_preset(&mut self, payload: &Value) -> Result<Option<String>> {
-        let entry = self.preset_named(payload)?.clone();
-        let look_only = payload.get("lookOnly").and_then(Value::as_bool).unwrap_or(false);
-
-        // The shaders first: they write files, and can refuse, and a refusal
-        // should leave the look as it was too.
-        let mut shader_notes = Vec::new();
-        let mut shaders_applied = false;
-        if let (Some(setup), false) = (&entry.preset.shaders, look_only) {
-            let dir = paths::expand(&self.config.shader_dir);
-            let on_conflict = match payload.get("onConflict").and_then(Value::as_str) {
-                Some("replace") => preset::OnConflict::Replace,
-                Some("keep_both") => preset::OnConflict::KeepBoth,
-                _ => {
-                    let conflicts = preset::shader_conflicts(setup, &dir);
-                    if !conflicts.is_empty() {
-                        return Err(Error::other(format!(
-                            "{} would change shaders you already have ({}) — say whether to \
-                             replace them or keep both",
-                            entry.preset.name,
-                            conflicts.join(", ")
-                        )));
-                    }
-                    preset::OnConflict::Replace
-                }
-            };
-            let (rules, layers, notes) = preset::install_shaders(
-                setup,
-                &dir,
-                &entry.preset.name,
-                on_conflict,
-                self.settings.backups_to_keep,
-            )?;
-            self.config.rules = rules;
-            self.config.layers = layers;
-            shader_notes = notes;
-            shaders_applied = true;
-            self.rescan_shaders();
-        }
-
-        let (look, problems) = preset::to_look(&entry.preset, &self.look, &self.live.motion);
-        // The theme's rules replace the app's, moved ones included; a move
-        // not yet saved is called off, so its original stays where it is.
-        self.moves.clear();
-        // Which of their own lines they keep is about their file, not the
-        // theme, so it stays.
-        let mut look = look;
-        look.keep_values = std::mem::take(&mut self.look.keep_values);
-        look.keep_animations = std::mem::take(&mut self.look.keep_animations);
-        self.look = look;
-        if self.look_is_live() {
-            self.resync_look()?;
-        }
-        let mut msg = format!("Applied {} — Save to keep its look", entry.preset.name);
-
-        // Colors and wallpaper are not in the Hyprland config, so they are
-        // not held for Save: they go on the desktop, and stay, at once.
-        let mut problems = problems;
-        if let (Some(c), false) = (&entry.preset.colors, look_only) {
-            match self.apply_theme_colors(c) {
-                Ok(()) => msg.push_str(". Its colors are on your apps"),
-                Err(e) => problems.push(format!("its colors ({e})")),
-            }
-        }
-        if let (Some(w), false) = (&entry.preset.wallpaper, look_only) {
-            let path = paths::expand(&w.path);
-            if path.exists() {
-                if !w.fit.is_empty() && w.fit != self.settings.wallpaper.fit {
-                    self.settings.wallpaper.fit = w.fit.clone();
-                    self.settings.save()?;
-                }
-                self.theme_wallpaper = Some(json!({
-                    "path": path.to_string_lossy(),
-                    "keepColors": entry.preset.colors.is_some(),
-                }));
-            } else {
-                problems.push(format!("its wallpaper, {}, which is not on this machine", w.path));
-            }
-        }
-        if shaders_applied {
-            msg.push_str(". Its shader rules take effect when you save");
-            if !shader_notes.is_empty() {
-                msg.push_str(&format!(" ({})", shader_notes.join("; ")));
-            }
-        }
-        if !problems.is_empty() {
-            msg.push_str(&format!(". Left out: {}", problems.join("; ")));
-        }
-        Ok(Some(msg))
     }
 
     /// True when the config has unsaved changes.
@@ -1248,6 +1036,8 @@ impl Session {
         state["guard"] = self.guard_view();
         state["input"] = self.input_view();
         state["opacity"] = self.opacity_view();
+        state["style"] = self.style_view();
+        state["beforeTheme"] = self.before_theme_view();
         state["desktop"] = self.desktop_view();
         state["setup"] =
             crate::setup::view(&self.settings.resolved_config_path(), self.live.version);
@@ -1363,7 +1153,19 @@ impl Session {
                 // setting, a reset, a theme, a resync.
                 let before = self.guard_snapshot();
                 let shared = self.opacity_before(name);
-                let result = self.run_command(name, payload);
+                let styled = self.style_before(name);
+                let mut result = self.run_command(name, payload);
+                // A new style reaches everything that follows it.
+                if let (Ok(said), Some(styled)) = (&mut result, styled) {
+                    let failed = self.style_after(styled);
+                    if !failed.is_empty() {
+                        *said = Some(format!(
+                            "{}. Not changed: {}",
+                            said.as_deref().unwrap_or("Saved"),
+                            failed.join("; ")
+                        ));
+                    }
+                }
                 self.guard_after(before);
                 // One opacity moved, the rest that follow it move too.
                 if let (Ok(_), Some(shared)) = (&result, shared) {
@@ -1375,8 +1177,10 @@ impl Session {
         // hyprtoolkit wears the app's look, which these may have changed.
         // The bar's font sets the marks' height.
         let restyles =
-            matches!(name, "settings.update" | "config.update" | "colors.apply" | "bar.set")
-                || ["theme.", "icons.", "toolkits."].iter().any(|p| name.starts_with(p));
+            matches!(
+                name,
+                "settings.update" | "style.set" | "config.update" | "colors.apply" | "bar.set"
+            ) || ["theme.", "icons.", "toolkits.", "preset."].iter().any(|p| name.starts_with(p));
         if result.is_ok() && restyles {
             self.restyle_hyprtoolkit();
             // And title bars in the app's style.
@@ -1829,6 +1633,7 @@ impl Session {
             }
             "preset.save" => self.save_preset(payload),
             "preset.apply" => self.apply_preset(payload),
+            "preset.undo" => self.undo_preset(),
             "preset.delete" => {
                 let entry = self.preset_named(payload)?.clone();
                 let path =
@@ -1924,6 +1729,15 @@ impl Session {
 
             // --- desktop colors ---
             "colors.set" => self.set_colors(payload),
+            "colors.defaults" => {
+                // What shapes the scheme goes back; which apps take it, the
+                // monitor, the opacities and how the wallpaper is followed
+                // are the desktop's own.
+                let fresh = colors::ColorSettings::default();
+                let choices = serde_json::to_value(preset::ColorChoices::of(&fresh))?;
+                self.set_colors(&choices)?;
+                Ok(Some("Back to hyprcustard's own color choices: Apply puts them on".into()))
+            }
             "colors.apply" => self.apply_colors(),
             "colors.wire" => self.wire_colors(payload),
             "colors.fix" => self.fix_colors(payload),
@@ -1982,6 +1796,7 @@ impl Session {
             c if c.starts_with("bar.") => self.bar_command(c, payload),
             c if c.starts_with("desktop.") => self.desktop_command(c, payload),
             "opacity.set" => self.opacity_command(payload),
+            "style.set" => self.style_command(payload),
             c if c.starts_with("bars.") => self.titlebars_command(c, payload),
             c if c.starts_with("input.") => self.input_command(c, payload),
             "setup.startFromExample" => {
@@ -3839,7 +3654,9 @@ mod tests {
     fn session() -> Session {
         paths::own_config_dir();
         let mut s = Session {
-            settings: Settings::default(),
+            // A scheme that needs no wallpaper: these must not read the
+            // one on the desktop they run on.
+            settings: Settings { colors: colors::ColorSettings::plain(), ..Settings::default() },
             config: Config::default(),
             saved: Config::default(),
             look: Look::default(),
@@ -3874,6 +3691,7 @@ mod tests {
             colors_applied: None,
             bar_busy: None,
             theme_wallpaper: None,
+            before_theme: None,
             fsc_pending: serde_json::Map::new(),
             systemd_session: false,
             wall_scan: None,
@@ -5540,7 +5358,7 @@ mod tests {
         let mut r = Rule::new("lr1", RuleKind::Layer);
         r.matches.insert("namespace".into(), LookValue::Text("rofi".into()));
         r.effects.insert("blur".into(), LookValue::Bool(true));
-        p.rules = vec![r];
+        p.rules = Some(vec![r]);
         p.name = "Ruled".into();
         s.presets.push(preset::Entry { preset: p.clone(), path: None });
         s.command("preset.apply", &json!({ "name": p.name })).unwrap();
@@ -5555,7 +5373,7 @@ mod tests {
         let mut r = Rule::new("lr1", RuleKind::Window);
         r.matches.insert("class".into(), LookValue::Text("k".into()));
         r.extra.push(("float".into(), "os.execute('x') or true".into()));
-        p.rules = vec![r];
+        p.rules = Some(vec![r]);
         p.name = "Sneaky".into();
         s.presets.push(preset::Entry { preset: p, path: None });
         let msg = s.command("preset.apply", &json!({ "name": "Sneaky" })).unwrap().unwrap();
@@ -5564,7 +5382,7 @@ mod tests {
     }
 
     #[test]
-    fn themes_carry_look_rules_and_one_without_takes_them_away() {
+    fn themes_carry_look_rules_and_one_without_leaves_them() {
         let (_dir, _p, mut s) = rule_session("");
         s.command(
             "rule.addLook",
@@ -5579,9 +5397,9 @@ mod tests {
             &Default::default(),
             &BTreeMap::new(),
         );
-        assert_eq!(p.rules.len(), 1);
-        s.command("preset.apply", &json!({ "name": "Soft glass" })).unwrap();
-        assert!(s.look.rules.is_empty(), "a theme without rules takes the app's away");
+        assert_eq!(p.rules.as_ref().unwrap().len(), 1);
+        s.command("preset.apply", &json!({ "name": "Frosted acrylic" })).unwrap();
+        assert_eq!(s.look.rules.len(), 1, "a theme without rules leaves the app's");
         let back: preset::Preset =
             serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(back.rules, p.rules);
@@ -5842,7 +5660,7 @@ hl.config({
     fn applying_a_theme_sets_the_whole_look_and_marks_it_in_use() {
         let mut s = session();
         s.command("look.set", &json!({ "key": "decoration.rounding", "value": 3 })).unwrap();
-        s.command("preset.apply", &json!({ "name": "Soft glass" })).unwrap();
+        s.command("preset.apply", &json!({ "name": "Frosted acrylic" })).unwrap();
         assert_eq!(s.look.values["decoration.rounding"], LookValue::Int(14));
         assert!(s.look.animations.contains_key("windows"));
         assert!(s.look.curves.contains_key("glide"));
@@ -5852,12 +5670,12 @@ hl.config({
             .as_array()
             .unwrap()
             .iter()
-            .find(|p| p["name"] == "Soft glass")
+            .find(|p| p["name"] == "Frosted acrylic")
             .unwrap()
             .clone();
         assert_eq!(glass["active"], json!(true));
         assert!(s.command("preset.apply", &json!({ "name": "No such" })).is_err());
-        assert!(s.command("preset.delete", &json!({ "name": "Soft glass" })).is_err());
+        assert!(s.command("preset.delete", &json!({ "name": "Frosted acrylic" })).is_err());
     }
 
     #[test]
@@ -5902,7 +5720,7 @@ hl.config({
         // Look only leaves the rules alone.
         s.config.rules.clear();
         let mut look_only = pick.clone();
-        look_only["lookOnly"] = json!(true);
+        look_only["parts"] = json!(["look"]);
         s.command("preset.apply", &look_only).unwrap();
         assert!(s.config.rules.is_empty());
     }
@@ -5934,14 +5752,15 @@ hl.config({
             ..Default::default()
         });
 
-        // Off unless asked for.
-        s.command("preset.save", &json!({ "name": "Plain theme test" })).unwrap();
+        // Only what was picked goes in.
+        s.command("preset.save", &json!({ "name": "Plain theme test", "parts": ["look"] }))
+            .unwrap();
         let plain = s.presets.iter().find(|e| e.preset.name == "Plain theme test").unwrap();
         assert!(plain.preset.colors.is_none() && plain.preset.wallpaper.is_none());
 
         s.command(
             "preset.save",
-            &json!({ "name": "Dunes theme test", "includeColors": true, "includeWallpaper": true }),
+            &json!({ "name": "Dunes theme test", "parts": ["look", "colors", "wallpaper"] }),
         )
         .unwrap();
         let entry = s.presets.iter().find(|e| e.preset.name == "Dunes theme test").unwrap().clone();
@@ -5970,7 +5789,7 @@ hl.config({
         s.colors_applied = None;
         s.command(
             "preset.apply",
-            &json!({ "name": entry.preset.name, "file": file, "lookOnly": true }),
+            &json!({ "name": entry.preset.name, "file": file, "parts": ["look"] }),
         )
         .unwrap();
         assert!(s.colors_applied.is_none());
@@ -6021,7 +5840,7 @@ hl.config({
 
         // A built-in one is not overwritten.
         assert!(s
-            .command("preset.save", &json!({ "name": "Soft glass", "file": "/nope.json" }))
+            .command("preset.save", &json!({ "name": "Frosted acrylic", "file": "/nope.json" }))
             .is_err());
         let _ = std::fs::remove_file(&file);
     }
@@ -6428,7 +6247,8 @@ hl.config({
     fn applying_something_else_stops_following_and_applying_the_wallpaper_updates_it() {
         let (_dir, cfg, mut s) = rule_session("-- mine\n");
         let _lock = colors::follow::SNAPSHOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let follow = colors::ColorSettings { source: "wallpaper".into(), ..Default::default() };
+        let follow =
+            colors::ColorSettings { source: "wallpaper".into(), ..colors::ColorSettings::plain() };
         colors::follow::write_snapshot(&follow).unwrap();
         s.set_watch_block(Some(Path::new("/x/custard-watch"))).unwrap();
 
@@ -6700,5 +6520,169 @@ hl.config({
         assert_eq!(colors::follow::following().unwrap(), followed);
         assert_eq!(s.settings.colors.style, "vibrant");
         colors::follow::clear_snapshot().unwrap();
+    }
+
+    /// A theme changes the parts picked, and the way back puts each of
+    /// them as it was, unsaved edits included.
+    #[test]
+    fn a_theme_goes_on_by_parts_and_comes_off_whole() {
+        let _lock = colors::follow::SNAPSHOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (_dir, _cfg, mut s) = rule_session("");
+        let home = paths::apps_config_home();
+        tt_look(&home, "neumorphic");
+        s.command("look.set", &json!({ "key": "decoration.rounding", "value": 5 })).unwrap();
+        s.command("opacity.set", &json!({ "sync": true, "value": 0.9 })).unwrap();
+        let (look, settings) = (s.look.clone(), s.settings.clone());
+        assert!(s.command("preset.undo", &json!({})).is_err(), "nothing to put back yet");
+
+        let parts = s.preset_parts(&json!({ "name": "Frosted acrylic" })).unwrap();
+        let ids: Vec<&str> =
+            parts.as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["look", "style", "opacity", "titlebars"]);
+        assert_eq!(parts[1]["detail"], "Frosted acrylic");
+        assert_eq!(parts[2]["detail"], "70% everywhere");
+
+        // Only the style: nothing else moves.
+        let apply = |parts: Value| json!({ "name": "Frosted acrylic", "parts": parts });
+        s.command("preset.apply", &apply(json!(["style"]))).unwrap();
+        assert_eq!(s.settings.style, "acrylic");
+        assert_eq!(crate::toolkit_themes::custard_look(&home).look, "acrylic");
+        assert_eq!(s.look, look);
+        assert_eq!(s.settings.opacity, settings.opacity);
+        s.command("preset.undo", &json!({})).unwrap();
+        assert_eq!(s.settings.style, "neumorphic");
+        assert_eq!(crate::toolkit_themes::custard_look(&home).look, "neumorphic");
+
+        // All of it, then back.
+        s.command("preset.apply", &json!({ "name": "Frosted acrylic" })).unwrap();
+        assert_ne!(s.look, look);
+        assert_eq!(s.settings.opacity.value, 0.7);
+        assert_eq!(s.settings.bar.opacity, 0.7);
+        assert_eq!(s.state()["beforeTheme"]["theme"], "Frosted acrylic");
+        s.command("preset.undo", &json!({})).unwrap();
+        assert_eq!(s.look, look);
+        assert_eq!(s.settings.opacity, settings.opacity);
+        assert_eq!(s.settings.bar, settings.bar);
+        assert_eq!(s.settings.style, settings.style);
+        assert_eq!(s.settings.caret, settings.caret);
+        assert_eq!(s.state()["beforeTheme"], Value::Null);
+        assert!(themes::read_before().is_none());
+
+        assert!(s.command("preset.apply", &apply(json!(["nope"]))).is_err());
+        assert!(s.command("preset.apply", &apply(json!([]))).is_err());
+    }
+
+    /// The way back outlives the window.
+    #[test]
+    fn a_theme_comes_off_after_the_app_was_closed() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        s.command("look.set", &json!({ "key": "decoration.rounding", "value": 5 })).unwrap();
+        s.command("preset.apply", &json!({ "name": "Neubrutalism" })).unwrap();
+        s.before_theme = themes::read_before();
+        s.command("preset.undo", &json!({})).unwrap();
+        assert_eq!(s.settings.style, "neumorphic");
+        assert_eq!(s.look.values["decoration.rounding"], LookValue::Int(5));
+    }
+
+    /// What a theme names and this machine lacks is said, and the rest goes
+    /// on.
+    #[test]
+    fn a_theme_with_missing_pieces_goes_on_without_them() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        let mut p = preset::Preset::empty("From afar", "");
+        p.style = Some(preset::ThemeStyle { style: "neubrutalism".into(), caret: false });
+        let font = |f: &str| crate::fonts::Font { family: f.into(), size: 10 };
+        p.fonts = Some(preset::ThemeFonts {
+            interface: font("Missing Sans"),
+            mono: font("Missing Mono"),
+        });
+        p.icons = Some(preset::ThemeIcons { icons: Some("Nowhere".into()), ..Default::default() });
+        p.bar =
+            Some([("height".to_string(), json!(40)), ("terminal".into(), json!("evil"))].into());
+        s.presets.push(preset::Entry { preset: p, path: None });
+        let parts = s.preset_parts(&json!({ "name": "From afar" })).unwrap();
+        let cannot = |id: &str| {
+            let all = parts.as_array().unwrap();
+            all.iter().find(|p| p["id"] == id).unwrap()["cannot"].as_str().unwrap().to_string()
+        };
+        assert!(cannot("fonts").contains("not installed") && cannot("style").is_empty());
+        let msg = s.command("preset.apply", &json!({ "name": "From afar" })).unwrap().unwrap();
+        assert_eq!(s.settings.style, "neubrutalism");
+        for said in ["Missing Sans", "Missing Mono", "Nowhere", "the bar's layout"] {
+            assert!(msg.contains(said), "{said}: {msg}");
+        }
+        assert_eq!(s.settings.bar.terminal, "", "never a command");
+    }
+
+    /// A style reaches the parts that follow it, and leaves the others.
+    #[test]
+    fn one_style_reaches_everything_that_follows_it() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        let home = paths::apps_config_home();
+        let fsc = crate::fsc::config_path();
+        std::fs::create_dir_all(fsc.parent().unwrap()).unwrap();
+        std::fs::write(&fsc, "# mine\n[ui]\nwidth = 700\n").unwrap();
+        s.command("fsc.refresh", &json!({})).unwrap();
+        tt_look(&home, "neumorphic");
+        let part = |s: &Session, id: &str| {
+            let view = s.state()["style"]["parts"].clone();
+            view.as_array().unwrap().iter().find(|p| p["id"] == id).cloned().unwrap()
+        };
+        let qt = || crate::toolkit_themes::custard_look(&home).look;
+
+        // An FSC with no style chosen follows, and so does Qt in the same one.
+        assert_eq!(part(&s, "fsc")["follows"], true);
+        assert_eq!(part(&s, "fsc")["value"], "Not chosen yet");
+        s.command("style.set", &json!({ "style": "acrylic" })).unwrap();
+        assert_eq!(s.settings.style, "acrylic");
+        assert_eq!(qt(), "acrylic");
+        let text = std::fs::read_to_string(&fsc).unwrap();
+        assert!(text.starts_with("# mine\n") && text.contains("width = 700"), "{text}");
+        assert!(text.contains("style = \"acrylic\""), "{text}");
+
+        // One given another style on its own page is left alone after.
+        s.command("toolkits.custardLook", &json!({ "look": "neubrutalism" })).unwrap();
+        assert_eq!(part(&s, "qt")["follows"], false);
+        // Also when the desktop passes over its style on the way to another.
+        for style in ["neubrutalism", "neumorphic", "acrylic"] {
+            s.command("style.set", &json!({ "style": style })).unwrap();
+            assert_eq!(qt(), "neubrutalism");
+            assert_eq!(part(&s, "qt")["follows"], false);
+        }
+        // And so is one told to keep what it has, though it matches.
+        s.command("style.set", &json!({ "follow": { "fsc": false } })).unwrap();
+        let mut settings = serde_json::to_value(&s.settings).unwrap();
+        settings["style"] = json!("neumorphic");
+        s.command("settings.update", &json!({ "settings": settings })).unwrap();
+        assert_eq!(qt(), "neubrutalism");
+        assert_eq!(std::fs::read_to_string(&fsc).unwrap(), text);
+
+        // Asked back, both take it at once, and move with it again.
+        s.command("style.set", &json!({ "follow": { "fsc": true, "qt": true } })).unwrap();
+        assert_eq!(qt(), "neumorphic");
+        s.command("style.set", &json!({ "style": "neubrutalism" })).unwrap();
+        assert_eq!(qt(), "neubrutalism");
+        assert!(std::fs::read_to_string(&fsc).unwrap().contains("style = \"neubrutalism\""));
+        assert!(s.command("style.set", &json!({ "style": "nope" })).is_err());
+    }
+
+    fn tt_look(home: &Path, look: &str) {
+        use crate::toolkit_themes::{custard_look, set_custard_look};
+        let mut now = custard_look(home);
+        now.look = look.into();
+        set_custard_look(home, &now, 0).unwrap();
+        assert!(crate::toolkit_themes::custard_conf(home).is_file());
+    }
+
+    #[test]
+    fn the_color_defaults_come_back_and_leave_the_desktops_own_alone() {
+        let mut s = session();
+        s.command("colors.set", &json!({ "hue_nudge": -40.0, "opacity": 0.6 })).unwrap();
+        s.settings.colors.off = vec!["kitty".into()];
+        s.command("colors.defaults", &json!({})).unwrap();
+        let want =
+            colors::ColorSettings { opacity: 0.6, off: vec!["kitty".into()], ..Default::default() };
+        assert_eq!(s.settings.colors, want);
+        assert_eq!(want.source, "wallpaper");
     }
 }

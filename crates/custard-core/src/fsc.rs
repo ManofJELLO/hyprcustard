@@ -952,6 +952,24 @@ pub fn job(op: &str) -> Result<Run> {
     })
 }
 
+/// Have a running FSC draw its popup in `style` now: its config is read only
+/// as it starts. Not waited for, and nothing is said when it cannot: the
+/// config has the style for its next start.
+pub fn wear(style: &str) {
+    if cfg!(test) || crate::procs::named("fscd").is_empty() {
+        return;
+    }
+    let style = style.to_string();
+    std::thread::spawn(move || {
+        let _ = std::process::Command::new("fsc")
+            .args(["style", &style])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    });
+}
+
 /// Stop `fscd` and start it again, so it reads its config: it only does so
 /// when it starts.
 pub fn restart() -> Result<String> {
@@ -1215,7 +1233,8 @@ pub fn config_values(text: &str) -> Result<Map<String, Value>> {
 /// settings (`values`, by `section.key`; unset ones take FSC's defaults),
 /// as FSC's `draw/panel.rs` draws it: acrylic's tint is its frost times
 /// 0.72 (on a dark background; 0.9 on a light one, so 0.72 is the safe
-/// side), the fade goes down to 0.45 of the opacity behind the visualizer,
+/// side; an FSC that takes the styles from this repo draws it at the
+/// opacity itself, which is above that), the fade goes down to 0.45 of the opacity behind the visualizer,
 /// and the other styles are solid at it. `None` when it is not a layer
 /// surface: a window takes Hyprland's opacity rule, and layer rules do not
 /// reach it.

@@ -169,6 +169,52 @@ fn qt_header(spec: &toml::Table) -> String {
     out
 }
 
+/// FSC's panel is drawn in Rust: the numbers its window (`app`) has, as
+/// constants.
+fn fsc_rust(spec: &toml::Table) -> String {
+    let mut out = String::from(
+        "//! HyprCustard's styles in numbers, written from its style/spec.toml by its\n\
+         //! `make style-spec FSC=<this repo>`. Do not edit here. A pair is the value\n\
+         //! on a dark background and on a light one.\n\
+         \n\
+         #![allow(dead_code)]\n\
+         \n",
+    );
+    for (group, key, n) in numbers(spec, Target::App) {
+        let name = format!("{group}_{key}").to_uppercase();
+        out.push_str(&match n {
+            Num::Int(i) => format!("pub const {name}: f64 = {i}.0;\n"),
+            Num::Real(f) => format!("pub const {name}: f64 = {};\n", real(f)),
+            Num::Pair(d, l) => {
+                format!("pub const {name}: (f64, f64) = ({}, {});\n", real(d), real(l))
+            }
+        });
+    }
+    out
+}
+
+/// The panel's constants as FSC should have them.
+pub(crate) fn fsc_panel() -> String {
+    let text = std::fs::read_to_string(repo().join("style/spec.toml")).unwrap();
+    fsc_rust(&text.parse().expect("style/spec.toml parses"))
+}
+
+/// What the spec writes in a checkout of FSC, whose popup is drawn in the
+/// same styles: its QML's block, its panel's constants, and the shader. It
+/// carries its own copy, so it builds and runs without hyprcustard.
+pub(crate) fn fsc_outputs(root: &Path) -> Vec<(PathBuf, String)> {
+    let text = std::fs::read_to_string(repo().join("style/spec.toml")).unwrap();
+    let spec: toml::Table = text.parse().expect("style/spec.toml parses");
+    let look = root.join("crates/fsc-app/qml/Look.qml");
+    let have = std::fs::read_to_string(&look).unwrap_or_else(|e| panic!("{look:?}: {e}"));
+    let shader = std::fs::read_to_string(repo().join("crates/custard-gui/shaders/neu.frag"));
+    vec![
+        (look.clone(), splice(&look, &have, &qml_block(&spec, Target::App))),
+        (root.join("crates/fsc-app/src/draw/spec.rs"), fsc_rust(&spec)),
+        (root.join("crates/fsc-app/shaders/neu.frag"), shader.unwrap()),
+    ]
+}
+
 /// `text` with its block between the markers replaced by `block`.
 fn splice(path: &Path, text: &str, block: &str) -> String {
     let begin = text
@@ -204,7 +250,11 @@ fn outputs() -> Vec<(PathBuf, String)> {
 fn the_style_spec_is_written_out_everywhere() {
     let write = std::env::var_os("CUSTARD_SPEC_WRITE").is_some();
     let mut stale = Vec::new();
-    for (path, want) in outputs() {
+    // A checkout of FSC is written only where it is named: someone may be
+    // working in it.
+    let fsc = std::env::var_os("CUSTARD_SPEC_FSC").filter(|f| write && !f.is_empty());
+    let theirs = fsc.map(|f| fsc_outputs(Path::new(&f))).unwrap_or_default();
+    for (path, want) in outputs().into_iter().chain(theirs) {
         let have = std::fs::read_to_string(&path).unwrap_or_default();
         if have != want {
             if write {
