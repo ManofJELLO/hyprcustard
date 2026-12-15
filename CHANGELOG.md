@@ -3,6 +3,20 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.29.0
+
+- **Neubrutalism's floating windows are square, with one hard shadow.** With
+  title bars in the style, a window with a bar leaves out your rounding and
+  Hyprland's soft shadow, so the bar no longer shows around its corners.
+  Other windows and other styles keep yours.
+- **Fonts that follow the style.** "Follow the style" is first in both font
+  lists on the Themes page: MonaspiceAr Nerd Font in Neubrutalism, 0xProto
+  Nerd Font in Neumorphic and Frosted acrylic. Fishsticks & Custard's popup
+  takes it too.
+- **Opacity that follows the style**, on by default: 65% in Frosted acrylic,
+  100% in Neumorphic and Neubrutalism. Set one of your own and it stays.
+- The ready-made themes bring their style's font and opacity.
+
 ## 0.28.1
 
 - **The bar's menus, tooltips, panels and notifications close cleanly.**
