@@ -3,7 +3,11 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.27.1
+
+Two title bar fixes are in CustardBars itself: run `hyprpm update` for them.
+An unfocused see-through bar dims as much as its window, and a title bar's
+buttons no longer work from behind the lock screen.
 
 - **The app no longer fails to start on some configs.** A letter outside
   plain English inside a `[[...]]` string in `hyprland.lua`, or a file it
