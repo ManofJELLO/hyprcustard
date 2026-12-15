@@ -990,7 +990,7 @@ pub const MARKERS: Markers = Markers {
 pub const MOVED: &str = "-- [moved to the HyprCustard bar block] ";
 
 /// Programs whose start line means another bar or shell.
-const BARS: &[&str] = &[
+pub(crate) const BARS: &[&str] = &[
     "waybar",
     "qs",
     "quickshell",

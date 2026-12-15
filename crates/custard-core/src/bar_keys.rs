@@ -35,7 +35,7 @@ pub const MOVED: &str = "-- [moved to the HyprCustard keys block] ";
 
 /// Programs that are app launchers. rofi and wofi count only when they
 /// show apps (`drun`, `run` or `combi`), not their window or other modes.
-const LAUNCHERS: &[&str] = &[
+pub(crate) const LAUNCHERS: &[&str] = &[
     "fuzzel",
     "tofi-drun",
     "tofi-run",
@@ -359,7 +359,7 @@ fn classify(text: &str, number: usize, line: &str) -> Option<Kind> {
 }
 
 /// The byte range of `hl.dsp.exec_cmd(...)`'s argument in a line.
-fn exec_arg(line: &str) -> Option<(usize, usize)> {
+pub(crate) fn exec_arg(line: &str) -> Option<(usize, usize)> {
     const CALL: &str = "exec_cmd(";
     if line.matches(CALL).count() != 1 {
         return None;
@@ -391,7 +391,7 @@ fn exec_arg(line: &str) -> Option<(usize, usize)> {
 
 /// The command a binding's argument stands for: a string, or a name given
 /// a string by `local name = "..."` on an earlier line.
-fn resolve(text: &str, number: usize, arg: &str) -> Option<String> {
+pub(crate) fn resolve(text: &str, number: usize, arg: &str) -> Option<String> {
     if let Some(s) = lua_string(arg) {
         return Some(s);
     }

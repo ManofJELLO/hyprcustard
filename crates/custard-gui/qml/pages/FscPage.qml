@@ -722,7 +722,7 @@ Item {
                         PillButton {
                             visible: parent.blur !== null && parent.blur.theirs !== true
                             text: "Lower it"
-                            tooltip: "Changes the rule on the Look rules page, and saves it unless other "
+                            tooltip: "Changes the rule on the Window rules page, and saves it unless other "
                                      + "edits are waiting"
                             onClicked: App.run("fsc.matchBlur", {})
                         }

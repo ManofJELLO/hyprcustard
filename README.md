@@ -18,6 +18,8 @@ when it opens.
 
 What you can do with it:
 
+* **See your whole desktop**: what fills each part of it, from the bar to password prompts:
+  hyprcustard's own piece, a program of yours, or nothing yet.
 * **Hyprland's look**: gaps, borders and their gradients, rounding, opacity, dimming, shadow,
   glow, blur, wobble, window groups and their tab bar, zoom and more. Changes show on your
   desktop as you drag.
@@ -26,7 +28,7 @@ What you can do with it:
 * **Input**: keyboard layouts and key repeat, mouse speed and acceleration, and touchpad,
   touchscreen and drawing tablet settings when you have one. A change that could lock you out
   goes back by itself unless you keep it.
-* **Look rules**: change the look for some windows, layers or workspaces only, such as a
+* **Window rules**: change the look for some windows, layers or workspaces only, such as a
   see-through terminal, blur behind the bar, or no gaps when a workspace has one window.
 * **Animations**: every Hyprland animation, its speed, style and curve, with a curve editor and
   a preview.
@@ -65,9 +67,10 @@ The app itself comes in three styles, and so do its bar and its Qt style:
 
 - [Install](#install) · [What you need](#what-you-need)
 - [First steps](#first-steps) · [How saving works](#how-saving-works) · [What it changes in your files](#what-it-changes-in-your-files)
-- Hyprland: [Look](#look) · [Behavior](#behavior) · [Look rules](#look-rules) · [Animation](#animation) · [Themes](#themes)
-- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar)
-- HyprWindowShade: [Rules and Layers](#rules-and-layers) · [Shaders](#shaders) · [Keybinds](#keybinds) · [Preview and import](#preview-and-import) · [Plugin](#plugin)
+- [Overview](#overview)
+- Hyprland: [Look](#look) · [Behavior](#behavior) · [Window rules](#window-rules) · [Animation](#animation) · [Themes](#themes)
+- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications)
+- Shaders and plugins: [Effects](#effects) · [Shaders](#shaders) · [Keys](#keys) · [Plugins](#plugins)
 - [Fishsticks & Custard](#fishsticks--custard) · [Settings](#settings) · [Command line](#command-line)
 - [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
 
@@ -157,7 +160,7 @@ Each of these is optional, and only matters for the page that uses it:
 | For | Install |
 |---|---|
 | The Wallpaper page | a wallpaper program: awww (or swww), hyprpaper, swaybg, or mpvpaper for videos. Keep using the one you have. |
-| Window shaders | the HyprWindowShade plugin, which the **Plugin** page installs for you through `hyprpm` (on Arch, the `hyprpm` package) |
+| Window shaders | the HyprWindowShade plugin, which the **Plugins** page installs for you through `hyprpm` (on Arch, the `hyprpm` package) |
 | The shader preview | `grim`; `swaybg` to show your wallpaper behind it; a terminal such as kitty, foot, alacritty, ghostty, wezterm or xterm |
 | SVG icon previews | `qt6-svg` |
 | The GTK and Qt page | GTK 3 (`gtk3`) for GTK themes; for Qt, the Custard style ships with hyprcustard, and Kvantum (`kvantum`) adds its themes. Qt apps read the style through qt6ct (`qt6ct`). |
@@ -184,13 +187,14 @@ how the page you're on saves its changes.
 
 There are three kinds of page, and each says which it is at the top:
 
-* **Waits for Save**: Look, Behavior, Look rules, Animation, Rules, Layers, Keybinds and Preview.
-  Look, Behavior, Look rules and Animation show a change on your desktop straight away, but only the **Save**
+* **Waits for Save**: Look, Behavior, Input, Window rules, Animation, Title bars, Effects and Keys.
+  All but Effects and Keys show a change on your desktop straight away, but only the **Save**
   button at the top writes it to your config. The header counts what is waiting, and closing
   the window with something unsaved asks first.
 * **Has its own Save**: Shaders (**Save shader** writes the one file you are looking at), and
   the settings on the Fishsticks page.
-* **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar and Settings. On Colors, **Apply** is the moment
+* **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar, Notifications, Settings, and
+  what you add from the Overview. On Colors, **Apply** is the moment
   your apps change.
 
 Themes mix the two: saving or deleting a theme happens at once, and applying one shows its look
@@ -208,10 +212,11 @@ between two marker comments of its own, like this:
 -- <<< HyprCustard look (managed by hyprcustard) <<<
 ```
 
-There is one block for each feature you use: **look** (Look, Behavior, Look rules and Animation),
+There is one block for each feature you use: **look** (Look, Behavior, Window rules and Animation),
 **HyprWindowShade** (shader rules), **wallpaper**, **colors**, **cursor**, **bar**, **keys** (the
-bar's launcher and power menu), **autostart** and **Fishsticks & Custard**. Everything above and below them stays exactly as you wrote it. The
-**Preview** page shows the HyprWindowShade block before it is written.
+bar's launcher and power menu), **desktop** (what you add from the Overview), **autostart** and
+**Fishsticks & Custard**. Everything above and below them stays exactly as you wrote it.
+**What gets written** on the Effects page shows the HyprWindowShade block before it is written.
 
 * **Don't edit inside a block by hand.** The app rewrites it on the next save. If you delete a
   block's two markers, the app forgets that block and leaves the lines alone.
@@ -236,6 +241,23 @@ picked as Hyprland runs, such as `require("themes." .. name)`, can't be followed
 Settings lists the files the app reads and any it couldn't follow.
 
 ---
+
+## Overview
+
+Hyprland gives you windows and workspaces; the rest of a desktop is programs you choose. This
+page, the first one, lists each part and what fills it now: the bar, notifications, launcher,
+wallpaper, voice assistant, lock screen, idle, password prompts, screenshots, clipboard and
+screen sharing. Every part is optional.
+
+* **Open** goes to the page that sets a part up. **Show** opens what was found for a part without
+  a page: the program, the line of your config that runs it, or what is missing.
+* A filled dot is a part that works, a hollow one a part nothing fills or that is not in use.
+  Yellow is kept for something your config starts that is not running.
+* For a part with nothing installed, the row names packages to choose from. hyprcustard does not
+  install them.
+* For a program that is installed but never started, **Add to my config** starts it at login from
+  a `HyprCustard desktop` block, and **Take it out** removes it again. **Copy** gives you the line
+  to put in yourself.
 
 ## Look
 
@@ -289,7 +311,7 @@ buttons, a cursor you cannot see) asks **Keep these settings?** and puts itself 
 seconds if you do not answer. A separate process does the same a few seconds later, so the
 change still goes back if hyprcustard has hung or closed.
 
-## Look rules
+## Window rules
 
 Change the look for some things only.
 
@@ -568,10 +590,6 @@ missing.
   to show hides itself: media while nothing plays, Bluetooth without an adapter.
 * **Colors** come from the Colors page, which lists the bar as one of its apps. A new scheme
   shows on the bar at once.
-* **Notifications**: popups in the bar's colors and style, a list of what has come in, and a
-  bell that opens it. Choose where they pop up, how long they stay, how many show at once,
-  a blur behind them and a sound. Only one program can show notifications, so if your config
-  starts dunst, mako, swaync or another, the page hands it over, and **Give it back** restores it.
 * **Sound panel**: right-click the volume for a panel under it, in the bar's style: the output
   and the input with their volumes and, when there is more than one, a choice of device; a
   Bluetooth headset's **Headphones** (full sound, no mic) or **Headset** (mic on, call quality)
@@ -615,20 +633,32 @@ missing.
   your own, copy the folder under another name and start that one. **Remove the bar** deletes
   only the files hyprcustard wrote, and takes its start and keys out of your config.
 
+## Notifications
+
+The bar can show notifications: popups in its colors and style, a list of what has come in, and a
+bell that opens it. Choose where they pop up, how long they stay, how many show at once, a blur
+behind them and a sound. Only one program can show notifications, so if your config starts dunst,
+mako, swaync or another, the page hands it over, and **Give it back** restores it.
+
 ---
 
-## Rules and Layers
+## Effects
 
-These pages are for the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade) plugin,
+This page is for the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade) plugin,
 which puts GLSL shaders on individual windows and layers. Install it from the
-[Plugin](#plugin) page.
+[Plugins](#plugins) page. It has three parts:
 
-* **Rules** put shaders on windows. Match a window by class or title (or the initial ones),
+* **Windows**: rules that put shaders on windows. Match a window by class or title (or the initial ones),
   then choose a shader for any of the moments the plugin knows: **Always**, **While focused**,
   **On open**, **On close**, **While moving**, **While fullscreen**, and more. Open window
   classes are offered by name.
-* **Layers** put shaders and open and close animations on layers such as your bar or launcher,
+* **Layers**: shaders and open and close animations on layers such as your bar or launcher,
   by namespace. Layers that are open now are offered by name.
+* **What gets written** shows the exact HyprWindowShade block that Save will write.
+  **Remove managed block** takes it out of your config, and nothing else.
+  **Import rules you wrote by hand** reads shader rules, layer shaders and binds already in your
+  config, outside the block, and brings them into the app. Your originals stay where they are.
+  Once the result looks right, delete them yourself, or the two copies will compete.
 
 ## Shaders
 
@@ -667,28 +697,22 @@ const bool INVERT = false;
 `// @param [name] <min> <max> [step] ["Label"]` applies to the next `const`, or to the one
 named. Constants like `PI` are left alone, and so is any `const` set by a calculation.
 
-## Keybinds
+## Keys
 
 Keys that toggle a shader on the focused window, and calls to run when your session starts
 (**At session start**), such as a shader for every window of one app. **Try it** runs a bind
 without pressing the key.
 
-## Preview and import
+## Plugins
 
-* **What gets written** shows the exact HyprWindowShade block that Save will write.
-  **Remove managed block** takes it out of your config, and nothing else.
-* **Import rules you wrote by hand** reads shader rules, layer shaders and binds already in your
-  config, outside the block, and brings them into the app. Your originals stay where they are.
-  Once the result looks right, delete them yourself, or the two copies will compete.
-
-## Plugin
-
-Installs, updates, reloads and removes HyprWindowShade through `hyprpm`, with its output shown
-below. Run **Update** after every Hyprland upgrade: it rebuilds the plugin for the new version,
+Installs, enables and removes the app's two Hyprland plugins, HyprWindowShade (the shaders) and
+CustardBars (the title bars), through `hyprpm`, with its output shown. Both come from one
+repository. Run **Update all** after every Hyprland upgrade: it rebuilds them for the new version,
 which takes a few minutes.
 
-When `hyprpm` needs your password, hyprcustard asks in a dialog of its own. **Run in a terminal**
-does the same job in a terminal window instead. Use it if you use `doas` rather than `sudo`.
+When `hyprpm` needs your password, hyprcustard asks in a dialog of its own. **Update in a terminal**
+and **Install in a terminal** do the same job in a terminal window instead. Use them if you use
+`doas` rather than `sudo`.
 
 ---
 
@@ -715,7 +739,7 @@ window and its voice. Once installed it is updated with the rest of your system,
 | Start at login | Starts hyprcustard in the tray when Hyprland starts. |
 | Style | How hyprcustard's shapes are drawn: **Neumorphic** (raised and pressed in, with soft shadows), **Neubrutalism** (thick outlines and hard, offset shadows) or **Frosted acrylic** (the desktop shows through, blurred by Hyprland, with frosted cards over it, and a slider for how much). |
 | Styled text caret | Draws the caret in text fields in the style. Off by default. |
-| App colors | How hyprcustard itself looks: **Slate** (its own look), **System** (your Qt colors), **Gruvbox Dark** or **Gruvbox Light**, or **Color scheme**, the scheme last applied on the Colors page. |
+| App colors | How hyprcustard itself looks: **Slate** (its own look), **System** (your Qt colors), or **Color scheme**, the scheme last applied on the Colors page. |
 | Font | Follow the system font, or choose one. |
 
 To make your own look for the app, **Write an example theme** puts a commented file in
@@ -741,7 +765,7 @@ the window opens after a minute anyway.
 
 | To undo | Do this |
 |---|---|
-| A change on the Look, Look rules or Animation page you haven't saved | **Discard changes** |
+| A change on the Look, Window rules or Animation page you haven't saved | **Discard changes** |
 | An option the Look page sets | **Reset** beside it, or **Clear all**, then Save |
 | A rule you moved into the app | Delete it in the app, and uncomment your original line |
 | Everything the app wrote into your config | **Take hyprcustard out** on the Settings page |
@@ -750,10 +774,11 @@ the window opens after a minute anyway.
 | The cursor taking over your config's lines | **Give them back** on the Icons page |
 | The bar taking over your config's bar lines | **Give them back** on the Bar page |
 | The bar's launcher or power menu taking over your key | **Give it back** on the Bar page |
-| The bar taking over notifications | **Give it back** on the Bar page |
+| The bar taking over notifications | **Give it back** on the Notifications page |
+| A program started from the Overview | **Take it out** on the Overview page |
 | The desktop's default fonts in `fonts.conf` | Turn the setting off on the GTK and Qt page |
 | A theme used on the GTK and Qt page | Use your old one again on the same page; Kvantum's and qt6ct's settings are backed up first |
-| The shader block | **Remove managed block** on the Preview page |
+| The shader block | **Remove managed block** on the Effects page, under **What gets written** |
 | Anything else | Copy a file back from `~/.config/hyprcustard/backups/` |
 
 To remove hyprcustard completely, first use **Take hyprcustard out** on the Settings page.

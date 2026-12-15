@@ -51,7 +51,7 @@ LookPage {
             shaderPath: barsPage.bars.previewPath || ""
             shaderName: "title bars"
             ready: barsPage.bars.built === true
-            notReady: "CustardBars is not installed: the Plugin page under this one installs it"
+            notReady: "CustardBars is not installed: the Plugins page installs it"
         }
     }
 
@@ -107,10 +107,10 @@ LookPage {
                     font.pixelSize: Theme.fontSize
                     text: barsPage.bars.built
                           ? "It is built, but your session is not running it, so nothing here "
-                            + "shows on your windows yet. Enable it on the Plugin page under this "
-                            + "one, then Reload there. The preview runs it either way."
+                            + "shows on your windows yet. Enable it on the Plugins page, "
+                            + "then Reload there. The preview runs it either way."
                           : "CustardBars comes in the HyprWindowShade repository, beside the "
-                            + "shader plugin. The Plugin page under this one installs it with "
+                            + "shader plugin. The Plugins page installs it with "
                             + "hyprpm. You can set "
                             + "everything here first; it is saved behind a check that the plugin "
                             + "is loaded."

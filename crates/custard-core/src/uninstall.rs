@@ -25,7 +25,7 @@ const COLORS_MARK: &str = "-- hyprcustard colors";
 
 /// Every block hyprcustard writes into a Hyprland config, with what to call
 /// it.
-pub const BLOCKS: [(&Markers, &str); 9] = [
+pub const BLOCKS: [(&Markers, &str); 10] = [
     (&crate::look::MARKERS, "its look block"),
     (&block::SHADE, "its window shader block"),
     (&crate::bar::MARKERS, "the bar's start at login"),
@@ -34,6 +34,7 @@ pub const BLOCKS: [(&Markers, &str); 9] = [
     (&crate::walls::startup::MARKERS, "its wallpaper at login"),
     (&crate::colors::follow::MARKERS, "following the wallpaper's colors"),
     (&crate::autostart::MARKERS, "its own start at login"),
+    (&crate::desktop::MARKERS, "what you added on the Overview page"),
     (&crate::fsc::MARKERS, "Fishsticks & Custard's block"),
 ];
 

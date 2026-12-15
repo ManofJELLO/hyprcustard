@@ -483,7 +483,7 @@ Item {
 
                     Card {
                         Layout.fillWidth: true
-                        title: "Look rules"
+                        title: "Window rules"
                         subtitle: "The Look page sets how everything looks. A rule here changes that for "
                                   + "some things only: one app see-through, no shadow on tiled windows, "
                                   + "blur behind the bar, no gaps when a workspace has one window. "

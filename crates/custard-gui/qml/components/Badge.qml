@@ -3,7 +3,8 @@ import dev.hyprcustard.gui
 
 // A small tinted label: a tag name, a warning, a state. In neubrutalism a
 // sticker: the tint at full strength, black text, outlined in the ink over
-// a small hard shadow.
+// a small hard shadow. A muted one stays gray there: at full strength the
+// gray would turn into a color, and say something it does not mean.
 Rectangle {
     id: badge
 
@@ -14,7 +15,7 @@ Rectangle {
     implicitWidth: label.implicitWidth + 14
     implicitHeight: 20
     radius: Theme.brutal ? 0 : height / 2
-    color: Theme.brutal ? Theme.pop(badge.tint)
+    color: Theme.brutal ? (Qt.colorEqual(badge.tint, Theme.muted) ? Theme.muted : Theme.pop(badge.tint))
          : badge.solid ? badge.tint : Theme.wash(badge.tint, Theme.dark ? 0.14 : 0.16)
     border.width: Theme.brutal ? Theme.inkWidth - 1 : 0
     border.color: Theme.ink

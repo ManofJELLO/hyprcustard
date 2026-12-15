@@ -313,7 +313,7 @@ LookPage {
                     color: Theme.warn
                     font.pixelSize: Theme.fontSizeSmall
                     text: "Nothing switches between the layouts yet: pick a key above, or bind one "
-                          + "on the Keybinds page."
+                          + "on the Keys page."
                 }
                 Text {
                     width: parent.width

@@ -1,0 +1,112 @@
+//! The Overview page's half of the session: what fills each part of the
+//! desktop, and the programs it starts at login for the user.
+
+use serde_json::{json, Value};
+
+use super::Session;
+use crate::config_tree::Tree;
+use crate::error::{Error, Result};
+use crate::{bar, bar_keys, desktop, paths};
+
+impl Session {
+    pub(super) fn desktop_command(
+        &mut self,
+        name: &str,
+        payload: &Value,
+    ) -> Result<Option<String>> {
+        match name {
+            "desktop.refresh" => {
+                self.desk.desktop_scan = Some(desktop::Scan::read());
+                // The power menu's Lock depends on the machine too.
+                if self.desk.bar_scan.is_none() {
+                    self.bar_command("bar.refresh", &json!({}))?;
+                }
+                Ok(None)
+            }
+            "desktop.start" => {
+                let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                let part = self
+                    .desk
+                    .desktop_parts
+                    .iter()
+                    .find(|p| p.id == id)
+                    .ok_or_else(|| Error::other(format!("there is no desktop part `{id}`")))?;
+                let (label, by) = (part.label, part.by.clone());
+                let commands = match (on, desktop::offered(&self.desk.desktop_parts, id)) {
+                    (false, _) => Vec::new(),
+                    (true, Some(c)) => c,
+                    (true, None) => {
+                        return Err(Error::other(format!("{label} has nothing to add a start for")))
+                    }
+                };
+                let path = self.settings.resolved_config_path();
+                let text =
+                    if path.exists() { paths::read_to_string(&path)? } else { String::new() };
+                let next = desktop::set_started(&text, id, &commands)?;
+                self.write_config_text(&path, &text, &next)?;
+                let what = if by.is_empty() { label.to_string() } else { by };
+                Ok(Some(if on {
+                    format!(
+                        "{what} starts at your next login, from a block at the end of {}",
+                        paths::contract(&path)
+                    )
+                } else {
+                    format!("The start of {what} is out of {}", paths::contract(&path))
+                }))
+            }
+            other => Err(Error::other(format!("unknown command `{other}`"))),
+        }
+    }
+
+    /// Look at the machine again, if the page ever did.
+    pub fn rescan_desktop(&mut self) {
+        if self.desk.desktop_scan.is_some() {
+            self.desk.desktop_scan = Some(desktop::Scan::read());
+        }
+    }
+
+    /// Work the parts out again, from what the rest of the desk found.
+    pub(super) fn refresh_desktop(&mut self, tree: &Tree) {
+        let lines = tree.gather(desktop::lines, |l, f| l.file = f.to_string());
+        let settings = &self.settings.bar;
+        let machine = self.desk.bar_scan.as_ref().map(|s| s.machine.clone()).unwrap_or_default();
+        let is = |b: &&bar_keys::Bind| b.kind == bar_keys::Kind::Launcher;
+        let known = desktop::Known {
+            bar_installed: self.desk.bar_installed,
+            bar_running: self.desk.bar_running,
+            bar_at_login: self.desk.bar_login_block.is_some(),
+            bar_notifies: settings.notifications,
+            launcher_key: self.desk.bar_keys_moved.iter().any(|b| is(&b)),
+            launcher_button: settings.modules.iter().any(|m| m == "launcher"),
+            lock: bar::power_commands(settings, &machine)["lock"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+            launcher_binds: self
+                .desk
+                .bar_keys
+                .iter()
+                .filter(is)
+                .map(|b| (b.number, b.text.clone()))
+                .collect(),
+        };
+        let main = tree.parts.first().map(|p| p.text.as_str()).unwrap_or("");
+        self.desk.desktop_parts =
+            desktop::parts(self.desk.desktop_scan.as_ref(), &lines, &known, main);
+    }
+
+    /// The parts, in groups, for the page.
+    pub(super) fn desktop_view(&self) -> Value {
+        json!({
+            "scanned": self.desk.desktop_scan.is_some(),
+            "groups": desktop::GROUPS.iter().map(|(id, label)| json!({
+                "id": id,
+                "label": label,
+                "parts": self.desk.desktop_parts.iter()
+                    .filter(|p| p.group == *id)
+                    .collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+        })
+    }
+}

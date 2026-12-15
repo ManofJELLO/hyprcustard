@@ -30,6 +30,7 @@ use crate::titlebars;
 use crate::{block, colors, emit, hyprctl, hyprpm, import, paths, shader, theme, walls};
 
 mod bar_page;
+mod desktop_page;
 mod fsc_page;
 mod guard;
 mod icons_page;
@@ -147,6 +148,10 @@ struct Desk {
     /// over to the bar's.
     bar_keys: Vec<crate::bar_keys::Bind>,
     bar_keys_moved: Vec<crate::bar_keys::Bind>,
+    /// The Overview page: what it found about the machine, read only when
+    /// it asks, and what fills each part of the desktop.
+    desktop_scan: Option<crate::desktop::Scan>,
+    desktop_parts: Vec<crate::desktop::Part>,
 }
 
 /// Which part of the app noticed a problem.
@@ -337,7 +342,7 @@ impl Session {
             }
         };
 
-        let (themes, theme_problems) = theme::load_all();
+        let (themes, theme_problems) = theme::load_for(&config.theme);
         problems.extend(
             theme_problems.into_iter().map(|text| Problem { source: Source::Themes, text }),
         );
@@ -813,7 +818,7 @@ impl Session {
 
     /// Re-read the theme list and resolve the configured one.
     fn refresh_theme(&mut self) {
-        let (themes, problems) = theme::load_all();
+        let (themes, problems) = theme::load_for(&self.config.theme);
         self.forget(Source::Themes);
         self.problems
             .extend(problems.into_iter().map(|text| Problem { source: Source::Themes, text }));
@@ -1243,6 +1248,7 @@ impl Session {
         state["guard"] = self.guard_view();
         state["input"] = self.input_view();
         state["opacity"] = self.opacity_view();
+        state["desktop"] = self.desktop_view();
         state["setup"] =
             crate::setup::view(&self.settings.resolved_config_path(), self.live.version);
         // The files hyprland.lua loads, and what the app could not follow.
@@ -1416,6 +1422,7 @@ impl Session {
             toolkit_scan: self.desk.toolkit_scan.take(),
             toolkits_found: toolkits_page::installed(),
             bar_scan: self.desk.bar_scan.take(),
+            desktop_scan: self.desk.desktop_scan.take(),
             bar_installed: crate::bar::installed(&paths::apps_config_home()),
             bar_version: crate::bar::installed_version(&paths::apps_config_home()),
             bar_running: !cfg!(test)
@@ -1437,6 +1444,7 @@ impl Session {
             ..Default::default()
         };
         self.refresh_fsc(&tree);
+        self.refresh_desktop(&tree);
         // Only the two variables are needed, not all of Desktop::read.
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let uses_ct = matches!(env("QT_QPA_PLATFORMTHEME").as_deref(), Some("qt5ct" | "qt6ct"));
@@ -1972,6 +1980,7 @@ impl Session {
             c if c.starts_with("icons.") => self.icons_command(c, payload),
             c if c.starts_with("toolkits.") => self.toolkits_command(c, payload),
             c if c.starts_with("bar.") => self.bar_command(c, payload),
+            c if c.starts_with("desktop.") => self.desktop_command(c, payload),
             "opacity.set" => self.opacity_command(payload),
             c if c.starts_with("bars.") => self.titlebars_command(c, payload),
             c if c.starts_with("input.") => self.input_command(c, payload),
@@ -3214,7 +3223,7 @@ impl Session {
 
         let plugin_so = hyprpm::plugin_so(&self.settings.plugin_name).ok_or_else(|| {
             Error::other(format!(
-                "could not find {}.so — install the plugin from the Plugin page first",
+                "could not find {}.so — install the plugin from the Plugins page first",
                 self.settings.plugin_name
             ))
         })?;
@@ -3828,6 +3837,7 @@ mod tests {
     use super::*;
 
     fn session() -> Session {
+        paths::own_config_dir();
         let mut s = Session {
             settings: Settings::default(),
             config: Config::default(),
@@ -4351,6 +4361,54 @@ mod tests {
         s.config_values = read_config_values(&cfg_path);
         s.config_buttons = read_config_buttons(&cfg_path);
         (dir, cfg_path, s)
+    }
+
+    #[test]
+    fn the_overview_adds_a_start_and_takes_it_out() {
+        let mine = "hl.exec_cmd(\"waybar\")\n";
+        let (_dir, cfg, mut s) = rule_session(mine);
+        s.refresh_desk();
+        let part = |s: &Session, id: &str| {
+            s.state()["desktop"]["groups"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|g| g["parts"].as_array().unwrap().clone())
+                .find(|p| p["id"] == id)
+                .unwrap()
+        };
+        // Not looked at yet: nothing offered, so nothing to add.
+        assert_eq!(part(&s, "idle")["tone"], "off");
+        assert!(s.command("desktop.start", &json!({ "id": "idle" })).is_err());
+
+        s.desk.desktop_scan = Some(crate::desktop::Scan {
+            installed: ["hypridle".to_string()].into(),
+            idle_config: true,
+            ..Default::default()
+        });
+        s.refresh_desk();
+        assert_eq!(part(&s, "idle")["offer"]["addable"], true);
+        assert_eq!(part(&s, "bar")["by"], "waybar");
+        let msg = s.command("desktop.start", &json!({ "id": "idle" })).unwrap().unwrap();
+        assert!(msg.contains("hypridle starts at your next login"), "{msg}");
+        let text = std::fs::read_to_string(&cfg).unwrap();
+        assert!(
+            text.starts_with(mine) && text.contains("hl.exec_cmd(\"hypridle\") -- idle"),
+            "{text}"
+        );
+        assert_eq!(part(&s, "idle")["added"], true);
+
+        // Taking the app out takes it out too, and so does its own button.
+        let out = crate::uninstall::hyprland_file(&text, "").unwrap();
+        assert_eq!(out.text, mine);
+        assert!(out.what.iter().any(|w| w.contains("Overview page")), "{:?}", out.what);
+        s.command("desktop.start", &json!({ "id": "idle", "on": false })).unwrap();
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), mine);
+        assert_eq!(part(&s, "idle")["added"], false);
+
+        for bad in ["bar", "nonsense", ""] {
+            assert!(s.command("desktop.start", &json!({ "id": bad })).is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -5313,6 +5371,7 @@ mod tests {
     /// the config byte for byte.
     #[test]
     fn an_apps_own_colors_are_handed_over_and_given_back() {
+        paths::own_config_dir();
         let rofi = paths::apps_config_home().join("rofi");
         std::fs::create_dir_all(&rofi).unwrap();
         let config = rofi.join("config.rasi");

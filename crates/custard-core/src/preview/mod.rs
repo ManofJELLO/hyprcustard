@@ -184,7 +184,7 @@ impl Preview {
         }
         if !request.plugin_so.exists() {
             return Err(Error::other(format!(
-                "{} is not there — install the plugin from the Plugin page first",
+                "{} is not there — install the plugin from the Plugins page first",
                 paths::contract(&request.plugin_so)
             )));
         }

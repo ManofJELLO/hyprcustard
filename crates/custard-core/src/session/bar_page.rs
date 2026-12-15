@@ -439,7 +439,7 @@ impl Session {
             else {
                 return Err(Error::other(
                     "Your own rule in hyprland.lua blurs the bar: add blur_popups = true to it for \
-                     its menus, or move it to the Look rules page and come back here",
+                     its menus, or move it to the Window rules page and come back here",
                 ));
             };
             let mut rule = self.look.rules[at].clone();
@@ -460,7 +460,7 @@ impl Session {
         }
         if waiting {
             return Ok(Some(
-                "Blur added on the Look rules page. Save to keep it, along with your other changes"
+                "Blur added on the Window rules page. Save to keep it, along with your other changes"
                     .into(),
             ));
         }
@@ -516,7 +516,7 @@ impl Session {
         }
         if waiting {
             return Ok(Some(
-                "The rule is changed on the Look rules page. Save to keep it, along with your \
+                "The rule is changed on the Window rules page. Save to keep it, along with your \
                  other changes"
                     .into(),
             ));

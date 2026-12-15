@@ -3,6 +3,29 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **An Overview of your desktop.** The app opens on a new page that lists
+  each part of a desktop and what fills it: the bar, notifications,
+  launcher, wallpaper, assistant, lock screen, idle, password prompts,
+  screenshots, clipboard and screen sharing. It knows hyprcustard's own
+  pieces and the usual programs, names packages for a part nothing fills,
+  and can start an installed program at login, from a block it can take out
+  again. It says when hyprlock or hypridle has no config, as both quit
+  without one.
+- **The sidebar is grouped by what pages are for**: Appearance, Desktop and
+  System, rather than by the program behind each.
+  - Rules, Layers and Preview are one page, **Effects**.
+  - Look rules is now **Window rules**, and Keybinds is **Keys**.
+  - **Notifications** has a page of its own, off the Bar page.
+  - The two Plugin pages are one, **Plugins**, with hyprpm's output in
+    sight of its buttons.
+- **Gruvbox Dark and Light are off the list of app colors.** Color scheme
+  wears Gruvbox, or any other, with the rest of your desktop. If the app
+  wears one now, it stays until you choose another.
+- **Gray labels stay gray in neubrutalism.** "Not running" and the like were
+  drawn in bright blue.
+
 ## 0.27.1
 
 Two title bar fixes are in CustardBars itself: run `hyprpm update` for them.

@@ -50,34 +50,56 @@ ApplicationWindow {
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.onAccent
 
-    // `section` groups the sidebar: Hyprland's own settings, the rest of the
-    // desktop, the HyprWindowShade plugin's, CustardBars', other apps
-    // hyprcustard sets up, then the app's. A heading is drawn wherever the section changes, so the
-    // order here is the order on screen.
+    // `section` groups the sidebar by what a page is for: how the desktop
+    // looks, the parts it is made of, then how it behaves and the app itself.
+    // A heading is drawn wherever the section changes, so the order here is
+    // the order on screen, and the pages in the StackLayout below follow it.
+    // `key` is what App.openPage takes.
     readonly property var pages: [
-        { label: "Look",      hint: "Borders, blur, gaps", section: "Hyprland", saves: "save" },
-        { label: "Behavior",  hint: "Layouts, focus, keys", section: "Hyprland", saves: "save" },
-        { label: "Input",     hint: "Keyboard, mouse, touchpad", section: "Hyprland", saves: "save" },
-        { label: "Look rules", hint: "Per app and workspace", section: "Hyprland", saves: "save" },
-        { label: "Animation", hint: "Curves and speeds",   section: "Hyprland", saves: "save" },
-        { label: "Themes",    hint: "Save and switch looks", section: "Hyprland", saves: "mixed" },
-        { label: "Wallpaper", hint: "Pick and put up",     section: "Desktop", saves: "now" },
-        { label: "Colors",    hint: "One scheme, every app", section: "Desktop", saves: "now" },
-        { label: "Icons",     hint: "Icon and cursor themes", section: "Desktop", saves: "now" },
+        { key: "overview", label: "Overview", hint: "Your desktop", section: "", saves: "" },
+        { key: "themes", label: "Themes", hint: "Save and switch looks", section: "Appearance", saves: "mixed" },
+        { key: "wallpaper", label: "Wallpaper", hint: "Pick and put up", section: "Appearance", saves: "now" },
+        { key: "colors", label: "Colors", hint: "One scheme, every app", section: "Appearance", saves: "now" },
+        { key: "look", label: "Look", hint: "Borders, blur, gaps", section: "Appearance", saves: "save" },
+        { key: "animation", label: "Animation", hint: "Curves and speeds", section: "Appearance", saves: "save" },
+        { key: "rules", label: "Window rules", hint: "Per app and workspace", section: "Appearance", saves: "save" },
+        { key: "titlebars", label: "Title bars", hint: "Bars and buttons", section: "Appearance", saves: "save" },
+        { key: "effects", label: "Effects", hint: "Shaders on windows", section: "Appearance", saves: "save" },
+        { key: "shaders", label: "Shaders", hint: "Files and settings", section: "Appearance", saves: "own" },
+        { key: "icons", label: "Icons", hint: "Icons and cursors", section: "Appearance", saves: "now" },
         // Shown only where GTK 3 or Kvantum is installed.
-        { label: "GTK and Qt", hint: "App themes",          section: "Desktop", saves: "now", needs: "toolkitsFound" },
-        { label: "Bar",       hint: "A Quickshell bar",    section: "Desktop", saves: "now" },
-        { label: "Rules",     hint: "Shaders on windows",  section: "HyprWindowShade", saves: "save" },
-        { label: "Shaders",   hint: "Files",               section: "HyprWindowShade", saves: "own" },
-        { label: "Layers",    hint: "Bars, launchers",     section: "HyprWindowShade", saves: "save" },
-        { label: "Keybinds",  hint: "And startup",         section: "HyprWindowShade", saves: "save" },
-        { label: "Preview",   hint: "And import",          section: "HyprWindowShade", saves: "save" },
-        { label: "Plugin",    hint: "Install, update",     section: "HyprWindowShade", saves: "" },
-        { label: "Title bars", hint: "Bars and buttons",   section: "CustardBars", saves: "save" },
-        { label: "Plugin",    hint: "Install, enable",     section: "CustardBars", saves: "" },
-        { label: "Fishsticks", hint: "Voice assistant",     section: "Apps", saves: "mixed" },
-        { label: "Settings",  hint: "",                    section: "", saves: "now" }
+        { key: "toolkits", label: "GTK and Qt", hint: "App themes and fonts", section: "Appearance", saves: "now", needs: "toolkitsFound" },
+        { key: "bar", label: "Bar", hint: "A Quickshell bar", section: "Desktop", saves: "now" },
+        { key: "notifications", label: "Notifications", hint: "Popups and their list", section: "Desktop", saves: "now" },
+        { key: "keys", label: "Keys", hint: "Shader keys, startup", section: "Desktop", saves: "save" },
+        { key: "fishsticks", label: "Fishsticks", hint: "Voice assistant", section: "Desktop", saves: "mixed" },
+        { key: "behavior", label: "Behavior", hint: "Layouts, focus, keys", section: "System", saves: "save" },
+        { key: "input", label: "Input", hint: "Keyboard and mouse", section: "System", saves: "save" },
+        { key: "plugins", label: "Plugins", hint: "Install, update", section: "System", saves: "" },
+        { key: "settings", label: "Settings", hint: "This app", section: "System", saves: "now" }
     ]
+
+    // Asked for by a button on another page, so the sidebar, which the
+    // pointer is not on, brings the page's entry into view.
+    function showPage(key) {
+        for (let i = 0; i < window.pages.length; ++i) {
+            if (window.pages[i].key !== key)
+                continue
+            window.currentPage = i
+            const item = navItems.itemAt(i)
+            if (item && item.y < navScroll.contentY)
+                navScroll.contentY = item.y
+            else if (item && item.y + item.height > navScroll.contentY + navScroll.height)
+                navScroll.contentY = item.y + item.height - navScroll.height
+        }
+    }
+
+    Connections {
+        target: App
+        function onPageAsked(key) {
+            window.showPage(key)
+        }
+    }
 
     // How the page showing keeps its changes, for the line by the header's
     // Save: pages differ, and nothing else on screen says which is which.
@@ -482,6 +504,7 @@ ApplicationWindow {
                         spacing: 2
 
                         Repeater {
+                            id: navItems
                             model: window.pages
 
                             Rectangle {
@@ -498,11 +521,9 @@ ApplicationWindow {
                                          || (App.state[navItem.modelData.needs] || {}).any === true
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 40
-                                // Room for the section's heading, or just a gap
-                                // before a page that belongs to no section.
-                                Layout.topMargin: !navItem.startsSection ? 0
-                                                  : (navItem.section === "" ? Theme.pad
-                                                                            : (navItem.index === 0 ? 18 : 30))
+                                // Room for the section's heading. The first page
+                                // belongs to no section and has none.
+                                Layout.topMargin: navItem.startsSection && navItem.index > 0 ? 30 : 0
 
                                 Text {
                                     visible: navItem.startsSection && navItem.section !== ""
@@ -681,32 +702,7 @@ ApplicationWindow {
                 currentIndex: window.currentPage
 
                 Item {
-                    LookPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    LookPage {
-                        section: "behavior"
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    InputPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    LookRulesPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    AnimationPage {
+                    OverviewPage {
                         anchors.fill: parent
                         anchors.margins: Theme.pageMargin
                     }
@@ -730,6 +726,42 @@ ApplicationWindow {
                     }
                 }
                 Item {
+                    LookPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    AnimationPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    LookRulesPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    TitleBarsPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    EffectsPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    ShadersPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
                     IconsPage {
                         anchors.fill: parent
                         anchors.margins: Theme.pageMargin
@@ -748,19 +780,7 @@ ApplicationWindow {
                     }
                 }
                 Item {
-                    RulesPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    ShadersPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    LayersPage {
+                    NotificationsPage {
                         anchors.fill: parent
                         anchors.margins: Theme.pageMargin
                     }
@@ -772,48 +792,26 @@ ApplicationWindow {
                     }
                 }
                 Item {
-                    PreviewPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    PluginPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    TitleBarsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
-                    PluginPage {
-                        pluginName: App.titlebars.pluginName || "CustardBars"
-                        repoUrl: App.titlebars.repoUrl || ""
-                        repoName: App.titlebars.repoName || "HyprWindowShade"
-                        editableSource: false
-                        canRemove: false
-                        loadedNow: App.barsLoaded
-                        about: "CustardBars is the app's own title bar plugin. It comes in the "
-                               + "HyprWindowShade repository, beside the shader plugin. hyprpm "
-                               + "builds them against the Hyprland you are running, so Update them "
-                               + "whenever Hyprland is; it asks for your password partway."
-                        note: "Install adds the repository; then Enable marks CustardBars to be "
-                              + "loaded, and Reload loads it now. hyprpm and its output are shared "
-                              + "with the HyprWindowShade plugin's page."
-                        removeNote: "hyprpm removes a whole repository, which would take the shader "
-                                    + "plugin with it, so this page only enables and disables "
-                                    + "CustardBars. To remove both: hyprpm remove "
-                                    + (App.titlebars.repoName || "HyprWindowShade") + " in a terminal."
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
-                }
-                Item {
                     FscPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    LookPage {
+                        section: "behavior"
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    InputPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    PluginsPage {
                         anchors.fill: parent
                         anchors.margins: Theme.pageMargin
                     }

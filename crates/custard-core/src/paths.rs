@@ -56,11 +56,38 @@ pub fn app_config_dir() -> PathBuf {
         // A unit test must never reach the real directory. They used to: a
         // save with `backups_to_keep = 0` pruned every real backup of
         // hyprland.lua, and the first anyone knew was that they were gone.
-        _ if cfg!(test) => {
-            std::env::temp_dir().join(format!("hyprcustard-test-{}", std::process::id()))
-        }
+        _ if cfg!(test) => test_config_dir(),
         _ => config_home().join("hyprcustard"),
     }
+}
+
+#[cfg(not(test))]
+fn test_config_dir() -> PathBuf {
+    unreachable!("only in unit tests")
+}
+
+/// The folder unit tests share, or the calling test's own once it has asked
+/// for one with [`own_config_dir`].
+#[cfg(test)]
+fn test_config_dir() -> PathBuf {
+    let shared = std::env::temp_dir().join(format!("hyprcustard-test-{}", std::process::id()));
+    if OWN_DIR.get() {
+        return shared.join(format!("{:?}", std::thread::current().id()));
+    }
+    shared
+}
+
+#[cfg(test)]
+thread_local! {
+    static OWN_DIR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Give this test a config folder of its own. Tests run side by side, and
+/// two sessions writing the same files failed each other now and then. Not
+/// for a test whose threads need the folder too: they see the shared one.
+#[cfg(test)]
+pub(crate) fn own_config_dir() {
+    OWN_DIR.set(true);
 }
 
 /// `~/.config/hyprwindowshade-gui`, where this app's predecessor kept its

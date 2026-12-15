@@ -3487,7 +3487,7 @@ pub static OPTIONS: &[Opt] = &[
         Kind::Color,
         NONE,
         r##""#ff2b2b2b""##,
-        "Look rules can give an app a bar of its own color, or no bar at all.",
+        "Window rules can give an app a bar of its own color, or no bar at all.",
     ),
     opt(
         "plugin.custardbars.bar_blur",

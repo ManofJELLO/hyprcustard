@@ -1,0 +1,1097 @@
+//! The Overview page: each part of a desktop, and what fills it.
+//!
+//! Hyprland brings windows and workspaces; a bar, a launcher, a lock screen
+//! and the rest are programs of the user's choosing. This module says which
+//! one fills each part: hyprcustard's own piece, a program of the user's, or
+//! none. None is a fine answer, so an empty part is never a warning; only
+//! something that is meant to run and does not is.
+//!
+//! Nothing is installed from here. A missing program is named, and for one
+//! that is installed and not started, its start line is offered: to copy, or
+//! to add in a managed block ([`MARKERS`]) that can be taken out again.
+
+use std::collections::BTreeSet;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::block::{self, Markers};
+use crate::error::Result;
+use crate::model::lua_quote;
+use crate::notify::Serving;
+use crate::walls::startup::{has_word, lines_outside_blocks, lua_string, quote};
+use crate::{bar, bar_keys, paths};
+
+/// The block's markers.
+pub const MARKERS: Markers = Markers {
+    begin: "-- >>> HyprCustard desktop (managed by hyprcustard) >>>",
+    end: "-- <<< HyprCustard desktop (managed by hyprcustard) <<<",
+    name: "HyprCustard desktop",
+};
+
+/// The page's groups, in order.
+pub const GROUPS: &[(&str, &str)] =
+    &[("screen", "On screen"), ("security", "Security and power"), ("tools", "Tools")];
+
+/// Wallpaper programs, by the process that draws.
+const WALLPAPERS: &[(&str, &str)] = &[
+    ("awww-daemon", "awww"),
+    ("swww-daemon", "swww"),
+    ("hyprpaper", "hyprpaper"),
+    ("swaybg", "swaybg"),
+    ("mpvpaper", "mpvpaper"),
+    ("wpaperd", "wpaperd"),
+    ("wbg", "wbg"),
+    ("linux-wallpaperengine", "linux-wallpaperengine"),
+];
+
+/// Launchers a key binding can name, with the menus that can be one.
+const LAUNCHERS: &[&str] = &["rofi", "wofi", "bemenu", "dmenu", "tofi"];
+
+/// Screen lockers, best known first.
+const LOCKERS: &[&str] = &["hyprlock", "swaylock", "gtklock", "waylock"];
+
+/// Programs that act when the machine is left alone.
+const IDLERS: &[&str] = &["hypridle", "swayidle"];
+
+/// Programs that ask for a password when an app needs one, as their
+/// processes are named, with the package and the systemd user unit, if any.
+const AGENTS: &[(&str, &str, Option<&str>)] = &[
+    ("hyprpolkitagent", "hyprpolkitagent", Some("hyprpolkitagent.service")),
+    ("polkit-gnome-authentication-agent-1", "polkit-gnome", None),
+    ("polkit-kde-authentication-agent-1", "polkit-kde-agent", Some("plasma-polkit-agent.service")),
+    ("polkit-mate-authentication-agent-1", "mate-polkit", None),
+    ("lxqt-policykit-agent", "lxqt-policykit", None),
+    ("lxpolkit", "lxpolkit", None),
+    ("xfce-polkit", "xfce-polkit", None),
+    ("cosmic-osd", "cosmic-osd", None),
+    ("soteria", "soteria", None),
+];
+
+/// Screenshot tools, with a command that takes a picture of an area.
+const SHOOTERS: &[(&str, &str)] = &[
+    ("hyprshot", "hyprshot -m region"),
+    ("grimblast", "grimblast copysave area"),
+    ("flameshot", "flameshot gui"),
+    ("wayshot", ""),
+    ("satty", ""),
+    ("grim", ""),
+];
+
+/// Programs that keep a clipboard history. Some run as `wl-paste --watch
+/// <program>`, so their name is an argument there.
+const HISTORIES: &[&str] = &["cliphist", "clipse", "copyq", "clipman", "clipvault"];
+
+/// Where programs live that are not meant to be typed.
+const LIBEXEC: &[&str] = &["/usr/lib", "/usr/libexec", "/usr/local/lib", "/usr/local/libexec"];
+
+/// What was found about the machine: processes and files, read when the
+/// page asks.
+#[derive(Debug, Clone, Default)]
+pub struct Scan {
+    /// Programs running in this session, by name, without their folders.
+    pub running: BTreeSet<String>,
+    /// Programs that `wl-paste --watch` hands each copy to.
+    pub watching: BTreeSet<String>,
+    /// Programs on `PATH`, of the ones this module knows.
+    pub installed: BTreeSet<String>,
+    /// Who serves notifications.
+    pub serving: Serving,
+    /// A notification daemon the session bus starts when one is needed.
+    pub on_demand: Option<String>,
+    /// Enabled systemd user units.
+    pub units: BTreeSet<String>,
+    /// Whether hyprlock and hypridle have a config; both quit without one.
+    pub lock_config: bool,
+    /// See `lock_config`.
+    pub idle_config: bool,
+    /// A password prompt that is installed: its package, and the command
+    /// that starts it.
+    pub agent: Option<(String, String)>,
+    /// Hyprland's screen sharing portal is installed.
+    pub portal: bool,
+}
+
+impl Scan {
+    /// Look at the machine: a pass over `/proc`, a question to the session
+    /// bus and a few files.
+    pub fn read() -> Scan {
+        if cfg!(test) {
+            return Scan::default();
+        }
+        let (running, watching) = processes();
+        let data = data_dirs();
+        Scan {
+            running,
+            watching,
+            installed: LOCKERS
+                .iter()
+                .chain(IDLERS)
+                .chain(HISTORIES)
+                .copied()
+                .chain(SHOOTERS.iter().map(|(p, _)| *p))
+                .chain(["wl-paste", "fsc", "wl-clip-persist"])
+                .filter(|p| paths::which(p).is_some())
+                .map(str::to_string)
+                .collect(),
+            serving: crate::notify::serving(),
+            on_demand: on_demand(&data),
+            units: units(),
+            lock_config: has_config("hyprlock.conf"),
+            idle_config: has_config("hypridle.conf"),
+            agent: installed_agent(Path::new("/"), &data),
+            portal: data
+                .iter()
+                .any(|d| d.join("xdg-desktop-portal/portals/hyprland.portal").is_file()),
+        }
+    }
+
+    fn runs(&self, name: &str) -> bool {
+        self.running.contains(name)
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.installed.contains(name)
+    }
+}
+
+/// This user's programs on this display: their names, and what
+/// `wl-paste --watch` runs.
+fn processes() -> (BTreeSet<String>, BTreeSet<String>) {
+    let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).ok();
+    let mut names = BTreeSet::new();
+    let mut watching = BTreeSet::new();
+    for (pid, argv) in crate::colors::wallpaper::session_processes(false) {
+        if std::fs::metadata(format!("/proc/{pid}")).map(|m| m.uid()).ok() != uid {
+            continue;
+        }
+        read_argv(&argv, &mut names, &mut watching);
+    }
+    (names, watching)
+}
+
+/// The programs one command line runs: its own name, a script's when an
+/// interpreter runs it, and what `wl-paste --watch` hands copies to.
+fn read_argv(argv: &[String], names: &mut BTreeSet<String>, watching: &mut BTreeSet<String>) {
+    let base = |a: &String| a.rsplit('/').next().unwrap_or(a).to_string();
+    let Some(first) = argv.first().map(base) else { return };
+    let interpreter = ["gjs", "gjs-console", "node", "bun", "bash", "sh"].contains(&first.as_str())
+        || first.starts_with("python");
+    if interpreter {
+        // `bash -c "... waybar ..."` is not waybar: only a script's path.
+        if let Some(script) = argv[1..].iter().find(|a| !a.starts_with('-')) {
+            if script.starts_with('/') && !script.contains(' ') {
+                names.insert(base(script));
+            }
+        }
+    }
+    if first == "wl-paste" {
+        if let Some(i) = argv.iter().position(|a| a == "--watch" || a == "-w") {
+            if let Some(program) = argv.get(i + 1) {
+                watching.insert(base(program));
+            }
+        }
+    }
+    names.insert(first);
+}
+
+/// `XDG_DATA_HOME` and the `XDG_DATA_DIRS`.
+fn data_dirs() -> Vec<PathBuf> {
+    let dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty());
+    let dirs = dirs.unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    std::iter::once(paths::data_home()).chain(dirs.split(':').map(PathBuf::from)).collect()
+}
+
+/// Whether Hyprland's own programs would find `name`, looking where they
+/// look.
+fn has_config(name: &str) -> bool {
+    let dirs = std::env::var("XDG_CONFIG_DIRS").ok().filter(|v| !v.is_empty());
+    std::iter::once(paths::apps_config_home())
+        .chain(std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .chain(dirs.iter().flat_map(|d| d.split(':').map(PathBuf::from)))
+        .chain([PathBuf::from("/etc/xdg")])
+        .any(|d| d.join("hypr").join(name).is_file())
+}
+
+/// The notification daemon D-Bus starts by itself when an app sends
+/// something and none is serving. With several, the bus picks, so none is
+/// named.
+fn on_demand(data: &[PathBuf]) -> Option<String> {
+    let mut found = BTreeSet::new();
+    for dir in data {
+        let Ok(rd) = std::fs::read_dir(dir.join("dbus-1/services")) else { continue };
+        for entry in rd.filter_map(|e| e.ok()) {
+            let Ok(text) = std::fs::read_to_string(entry.path()) else { continue };
+            if !text.lines().any(|l| l.trim() == "Name=org.freedesktop.Notifications") {
+                continue;
+            }
+            let exec = text.lines().find_map(|l| l.trim().strip_prefix("Exec="));
+            let program = exec.and_then(|e| e.split_whitespace().next()).unwrap_or("");
+            let name = program.rsplit('/').next().unwrap_or("");
+            if !name.is_empty() {
+                found.insert(name.to_string());
+            }
+        }
+    }
+    (found.len() == 1).then(|| found.pop_first()).flatten()
+}
+
+/// Enabled systemd user units, from the links that enable them, so nothing
+/// is run to find out.
+fn units() -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for root in [paths::apps_config_home().join("systemd/user"), "/etc/systemd/user".into()] {
+        let Ok(rd) = std::fs::read_dir(root) else { continue };
+        for dir in rd.filter_map(|e| e.ok()) {
+            let name = dir.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".wants") && !name.ends_with(".requires") {
+                continue;
+            }
+            let Ok(rd) = std::fs::read_dir(dir.path()) else { continue };
+            out.extend(
+                rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()),
+            );
+        }
+    }
+    out
+}
+
+/// The first password prompt installed under `root`, and what starts it:
+/// its systemd unit when it ships one, else the program itself.
+fn installed_agent(root: &Path, data: &[PathBuf]) -> Option<(String, String)> {
+    let under = |p: &str| root.join(p.trim_start_matches('/'));
+    AGENTS.iter().find_map(|(program, package, unit)| {
+        let unit = unit.filter(|u| {
+            under("/usr/lib/systemd/user").join(u).is_file()
+                || data.iter().any(|d| d.join("systemd/user").join(u).is_file())
+        });
+        if let Some(unit) = unit {
+            let unit = unit.trim_end_matches(".service");
+            return Some((package.to_string(), format!("systemctl --user start {unit}")));
+        }
+        let file = LIBEXEC
+            .iter()
+            .flat_map(|d| [under(d).join(program), under(d).join(package).join(program)])
+            .chain([under("/usr/bin").join(program)])
+            .find(|p| p.is_file())?;
+        Some((package.to_string(), quote(&file.to_string_lossy())))
+    })
+}
+
+/// A line of the user's config that runs something.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Line {
+    /// 1-based.
+    pub number: usize,
+    /// The line, trimmed.
+    pub text: String,
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself.
+    pub file: String,
+    /// The command it runs, with a name like `menu` looked up.
+    #[serde(skip)]
+    command: String,
+    /// Whether a key runs it, rather than the start of the session.
+    #[serde(skip)]
+    key: bool,
+}
+
+/// Every line of `text` that runs a command, at login or on a key, outside
+/// comments and managed blocks.
+pub fn lines(text: &str) -> Vec<Line> {
+    lines_outside_blocks(text)
+        .filter_map(|(number, l)| {
+            let t = l.trim();
+            if t.starts_with("--") || t.starts_with('#') || !t.contains("exec") {
+                return None;
+            }
+            let command = bar_keys::exec_arg(t)
+                .and_then(|(a, b)| bar_keys::resolve(text, number, t[a..b].trim()))
+                .unwrap_or_else(|| t.to_string());
+            Some(Line {
+                number,
+                text: t.to_string(),
+                file: String::new(),
+                command,
+                key: t.contains("bind"),
+            })
+        })
+        .collect()
+}
+
+/// How a part is doing, for its color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tone {
+    /// Something fills it, and works.
+    Ok,
+    /// Nothing fills it, or what would is not in use. Not a problem.
+    Off,
+    /// Something is meant to fill it and does not.
+    Warn,
+}
+
+/// Config lines a part offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Offer {
+    /// The lines, as they go in `hyprland.lua`.
+    pub text: String,
+    /// The commands behind them, for the managed block; empty for a key
+    /// binding, which is only there to copy.
+    #[serde(skip)]
+    commands: Vec<String>,
+    /// Whether the app can add them itself.
+    pub addable: bool,
+}
+
+/// One part of the desktop.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Part {
+    /// Its name in commands.
+    pub id: &'static str,
+    /// Which of [`GROUPS`] it is in.
+    pub group: &'static str,
+    /// What the page calls it.
+    pub label: &'static str,
+    /// What fills it; empty for none.
+    pub by: String,
+    /// How that is doing, in a few words.
+    pub status: String,
+    /// See [`Tone`].
+    pub tone: Tone,
+    /// The page that sets it up; empty when there is none yet.
+    pub page: &'static str,
+    /// What the part does.
+    pub about: &'static str,
+    /// What was found, in full.
+    pub detail: String,
+    /// Packages that would fill it, named only while nothing is installed.
+    pub packages: &'static str,
+    /// The user's lines that run it.
+    pub lines: Vec<Line>,
+    /// Lines to add.
+    pub offer: Option<Offer>,
+    /// Whether the managed block starts it.
+    pub added: bool,
+}
+
+/// What the rest of the app knows already.
+#[derive(Debug, Clone, Default)]
+pub struct Known {
+    /// hyprcustard's bar: set up, running, started at login.
+    pub bar_installed: bool,
+    /// See `bar_installed`.
+    pub bar_running: bool,
+    /// See `bar_installed`.
+    pub bar_at_login: bool,
+    /// The bar is to show notifications.
+    pub bar_notifies: bool,
+    /// A key opens the bar's launcher.
+    pub launcher_key: bool,
+    /// The bar has a launcher button.
+    pub launcher_button: bool,
+    /// What the bar's power menu runs to lock, once the machine was read.
+    pub lock: String,
+    /// The user's lines that bind a launcher, as text.
+    pub launcher_binds: Vec<(usize, String)>,
+}
+
+/// The name shown for the app's bar.
+const OUR_BAR: &str = "hyprcustard's bar";
+
+/// What fills each part, in the page's order. Without a `scan` every part
+/// is still being checked.
+pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -> Vec<Part> {
+    let mut out = vec![
+        part("bar", "screen", "Bar", "bar", "The clock, workspaces, tray and system status."),
+        part(
+            "notifications",
+            "screen",
+            "Notifications",
+            "notifications",
+            "Pops up what apps have to say.",
+        ),
+        part("launcher", "screen", "Launcher", "bar", "Starts apps by typing their name."),
+        part("wallpaper", "screen", "Wallpaper", "wallpaper", "Draws the picture behind it all."),
+        part(
+            "assistant",
+            "screen",
+            "Assistant",
+            "fishsticks",
+            "A voice assistant, for those who want one. Nothing else needs it.",
+        ),
+        part("lock", "security", "Lock screen", "", "Keeps others out while you are away."),
+        part(
+            "idle",
+            "security",
+            "Idle",
+            "",
+            "Dims, locks or turns off the screen when nobody is using it.",
+        ),
+        part(
+            "polkit",
+            "security",
+            "Password prompts",
+            "",
+            "Asks for your password when an app needs administrator rights. Without one, \
+             those apps fail with no word of why.",
+        ),
+        part("screenshots", "tools", "Screenshots", "", "Takes pictures of the screen."),
+        part(
+            "clipboard",
+            "tools",
+            "Clipboard",
+            "",
+            "Copy and paste work without any program. One of these adds a history, or keeps \
+             what was copied after its app closes.",
+        ),
+        part(
+            "portal",
+            "tools",
+            "Screen sharing",
+            "",
+            "Lets browsers and video calls show your screen, and sandboxed apps take \
+             screenshots.",
+        ),
+    ];
+    let Some(scan) = scan else {
+        for p in &mut out {
+            p.status = "checking\u{2026}".into();
+        }
+        return out;
+    };
+    let added = started(config);
+    let find = Finder { scan, lines, known };
+    for p in &mut out {
+        p.added = added.iter().any(|(id, _)| id == p.id);
+        match p.id {
+            "bar" => find.bar(p),
+            "notifications" => find.notifications(p),
+            "launcher" => find.launcher(p),
+            "wallpaper" => find.wallpaper(p),
+            "assistant" => find.assistant(p),
+            "lock" => find.lock(p),
+            "idle" => find.idle(p),
+            "polkit" => find.polkit(p),
+            "screenshots" => find.screenshots(p),
+            "clipboard" => find.clipboard(p),
+            _ => find.portal(p),
+        }
+        // Added, and waiting for the next login: not a problem.
+        if p.added && p.tone != Tone::Ok {
+            p.set(Tone::Off, "starts at login");
+            p.detail = format!("You added {} here, and it starts at your next login.", p.by);
+        }
+    }
+    out
+}
+
+fn part(
+    id: &'static str,
+    group: &'static str,
+    label: &'static str,
+    page: &'static str,
+    about: &'static str,
+) -> Part {
+    Part {
+        id,
+        group,
+        label,
+        by: String::new(),
+        status: "not set up".into(),
+        tone: Tone::Off,
+        page,
+        about,
+        detail: String::new(),
+        packages: "",
+        lines: Vec::new(),
+        offer: None,
+        added: false,
+    }
+}
+
+impl Part {
+    fn set(&mut self, tone: Tone, status: &str) {
+        self.tone = tone;
+        self.status = status.into();
+    }
+
+    fn filled(&mut self, by: &str, tone: Tone, status: &str) {
+        self.by = by.into();
+        self.set(tone, status);
+    }
+
+    fn offer_start(&mut self, commands: &[&str]) {
+        self.offer = Some(Offer {
+            text: commands
+                .iter()
+                .map(|c| format!("hl.exec_cmd({})", lua_quote(c)))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            commands: commands.iter().map(|c| c.to_string()).collect(),
+            addable: true,
+        });
+    }
+
+    fn offer_key(&mut self, key: &str, command: &str) {
+        self.offer = Some(Offer {
+            text: format!("hl.bind({}, hl.dsp.exec_cmd({}))", lua_quote(key), lua_quote(command)),
+            commands: Vec::new(),
+            addable: false,
+        });
+    }
+}
+
+/// What to call a bar's process.
+fn shown(process: &str) -> &str {
+    if process == "qs" || process == "quickshell" {
+        "Quickshell"
+    } else {
+        process
+    }
+}
+
+struct Finder<'a> {
+    scan: &'a Scan,
+    lines: &'a [Line],
+    known: &'a Known,
+}
+
+impl Finder<'_> {
+    /// The user's lines that run `program`, on a key or at login.
+    fn lines_for(&self, program: &str, key: bool) -> Vec<Line> {
+        self.lines
+            .iter()
+            .filter(|l| l.key == key && has_word(&l.command, program))
+            .cloned()
+            .collect()
+    }
+
+    /// The first of `programs` a line runs, and those lines.
+    fn named_in<'p>(&self, programs: &[&'p str], key: bool) -> Option<(&'p str, Vec<Line>)> {
+        programs.iter().find_map(|p| {
+            let lines = self.lines_for(p, key);
+            (!lines.is_empty()).then_some((*p, lines))
+        })
+    }
+
+    fn bar(&self, p: &mut Part) {
+        let k = self.known;
+        if k.bar_running {
+            return p.filled(OUR_BAR, Tone::Ok, "running");
+        }
+        if let Some(name) = bar::BARS.iter().find(|b| self.scan.runs(b)) {
+            p.lines = self.lines_for(name, false);
+            return p.filled(shown(name), Tone::Ok, "running");
+        }
+        if k.bar_installed && k.bar_at_login {
+            return p.filled(OUR_BAR, Tone::Warn, "not running");
+        }
+        if let Some((name, lines)) = self.named_in(bar::BARS, false) {
+            p.lines = lines;
+            return p.filled(shown(name), Tone::Warn, "not running");
+        }
+        if k.bar_installed {
+            p.filled(OUR_BAR, Tone::Off, "not running");
+        }
+    }
+
+    fn notifications(&self, p: &mut Part) {
+        let serving = &self.scan.serving;
+        if serving.bar && self.known.bar_running && self.known.bar_notifies {
+            return p.filled(OUR_BAR, Tone::Ok, "running");
+        }
+        if !serving.by.is_empty() {
+            let name = if serving.bar { "Quickshell" } else { &serving.by };
+            return p.filled(name, Tone::Ok, "running");
+        }
+        if let Some(name) = &self.scan.on_demand {
+            return p.filled(name, Tone::Ok, "starts on demand");
+        }
+        if self.known.bar_installed && self.known.bar_notifies {
+            p.filled(OUR_BAR, Tone::Warn, "bar not running");
+        }
+    }
+
+    fn launcher(&self, p: &mut Part) {
+        let k = self.known;
+        if k.bar_installed && k.launcher_key {
+            return p.filled(OUR_BAR, Tone::Ok, "on a key");
+        }
+        if let Some((number, text)) = k.launcher_binds.first() {
+            let bound = self.lines.iter().find(|l| l.key && l.number == *number && l.text == *text);
+            let command = bound.map(|l| l.command.as_str()).unwrap_or(text);
+            let name = LAUNCHERS
+                .iter()
+                .chain(bar_keys::LAUNCHERS)
+                .find(|n| has_word(&command.to_lowercase(), n))
+                .copied()
+                .unwrap_or("your own");
+            return p.filled(name, Tone::Ok, "on a key");
+        }
+        if k.bar_running && k.launcher_button {
+            p.filled(OUR_BAR, Tone::Ok, "on the bar");
+        }
+    }
+
+    fn wallpaper(&self, p: &mut Part) {
+        if let Some((_, name)) = WALLPAPERS.iter().find(|(process, _)| self.scan.runs(process)) {
+            return p.filled(name, Tone::Ok, "running");
+        }
+        let names: Vec<&str> = WALLPAPERS.iter().map(|(_, n)| *n).collect();
+        if let Some((name, lines)) = self.named_in(&names, false) {
+            p.lines = lines;
+            p.filled(name, Tone::Warn, "not running");
+        }
+    }
+
+    fn assistant(&self, p: &mut Part) {
+        const FSC: &str = "Fishsticks & Custard";
+        if self.scan.runs("fscd") {
+            p.filled(FSC, Tone::Ok, "running");
+        } else if self.scan.has("fsc") {
+            p.filled(FSC, Tone::Off, "not running");
+        }
+    }
+
+    fn lock(&self, p: &mut Part) {
+        let on_key = self.named_in(LOCKERS, true);
+        // What the bar's power menu locks with, when there is a bar.
+        let in_menu = LOCKERS
+            .iter()
+            .copied()
+            .find(|l| self.known.bar_installed && has_word(&self.known.lock, l));
+        let installed = LOCKERS.iter().copied().find(|l| self.scan.has(l));
+        let Some(name) = on_key.as_ref().map(|(n, _)| *n).or(in_menu).or(installed) else {
+            p.packages = "hyprlock, swaylock or gtklock";
+            p.detail = "No lock screen is installed.".into();
+            return;
+        };
+        p.lines = on_key.as_ref().map(|(_, l)| l.clone()).unwrap_or_default();
+        if name == "hyprlock" && !self.scan.lock_config {
+            p.filled(name, Tone::Off, "not set up");
+            p.detail = "hyprlock is installed, but has no ~/.config/hypr/hyprlock.conf. It quits \
+                        straight away without one, so nothing locks the screen yet."
+                .into();
+            if in_menu == Some(name) {
+                p.detail.push_str(" Until then, Lock in the bar's power menu does nothing.");
+            }
+            return;
+        }
+        if on_key.is_some() {
+            p.filled(name, Tone::Ok, "on a key");
+            p.detail = format!("A key in your config runs {name}.");
+        } else if in_menu.is_some() {
+            p.filled(name, Tone::Ok, "in power menu");
+            p.detail = format!("Lock in the bar's power menu runs {name}. No key does.");
+        } else {
+            p.filled(name, Tone::Off, "not in use");
+            p.detail = format!("{name} is installed, but no key in your config runs it.");
+        }
+        if on_key.is_none() {
+            p.offer_key("SUPER + L", name);
+        }
+    }
+
+    fn idle(&self, p: &mut Part) {
+        if let Some(name) = IDLERS.iter().find(|n| self.scan.runs(n)) {
+            p.filled(name, Tone::Ok, "running");
+            p.lines = self.lines_for(name, false);
+            p.detail = format!("{name} is running.");
+            return;
+        }
+        let Some(name) = IDLERS.iter().copied().find(|n| self.scan.has(n)) else {
+            p.packages = "hypridle or swayidle";
+            p.detail = "Nothing watches for that, so the screen stays on.".into();
+            return;
+        };
+        p.by = name.into();
+        if name == "hypridle" && !self.scan.idle_config {
+            p.detail = "hypridle is installed, but has no ~/.config/hypr/hypridle.conf to say \
+                        what to do and when. It quits straight away without one."
+                .into();
+            return;
+        }
+        p.lines = self.lines_for(name, false);
+        if !p.lines.is_empty() || self.scan.units.contains(&format!("{name}.service")) {
+            p.set(Tone::Warn, "not running");
+            p.detail = format!("{name} is set to start at login, but is not running.");
+            return;
+        }
+        p.set(Tone::Off, "not running");
+        p.detail = format!("{name} is installed, but nothing starts it at login.");
+        // swayidle does nothing without its timeouts as arguments.
+        if name == "hypridle" {
+            p.offer_start(&[name]);
+        }
+    }
+
+    fn polkit(&self, p: &mut Part) {
+        if let Some((program, package, _)) = AGENTS.iter().find(|(a, ..)| self.scan.runs(a)) {
+            p.filled(package, Tone::Ok, "running");
+            p.lines = self.lines_for(program, false);
+            p.detail = format!("{package} is running.");
+            return;
+        }
+        let Some((package, command)) = &self.scan.agent else {
+            p.packages = "hyprpolkitagent or polkit-gnome";
+            p.detail = "No program for it is installed.".into();
+            return;
+        };
+        p.filled(package, Tone::Off, "not running");
+        p.lines = AGENTS
+            .iter()
+            .filter(|(_, pkg, _)| pkg == package)
+            .flat_map(|(program, ..)| self.lines_for(program, false))
+            .collect();
+        if p.lines.is_empty() {
+            p.detail = format!("{package} is installed, but nothing starts it at login.");
+            p.offer_start(&[command]);
+        } else {
+            p.set(Tone::Warn, "not running");
+            p.detail = format!("{package} is set to start at login, but is not running.");
+        }
+    }
+
+    fn screenshots(&self, p: &mut Part) {
+        let names: Vec<&str> = SHOOTERS.iter().map(|(n, _)| *n).collect();
+        if let Some((name, lines)) = self.named_in(&names, true) {
+            p.filled(name, Tone::Ok, "on a key");
+            p.lines = lines;
+            p.detail = format!("A key in your config runs {name}.");
+            return;
+        }
+        let Some((name, command)) = SHOOTERS.iter().find(|(n, _)| self.scan.has(n)) else {
+            p.packages = "hyprshot or grimblast";
+            p.detail = "No screenshot program is installed.".into();
+            return;
+        };
+        p.filled(name, Tone::Off, "no key");
+        p.detail = format!("{name} is installed, but no key in your config runs it.");
+        if !command.is_empty() {
+            p.offer_key("Print", command);
+        }
+    }
+
+    fn clipboard(&self, p: &mut Part) {
+        let s = self.scan;
+        if let Some(name) = HISTORIES.iter().find(|n| s.runs(n) || s.watching.contains(**n)) {
+            p.filled(name, Tone::Ok, "running");
+            p.lines = self.lines_for(name, false);
+            p.detail = format!("{name} keeps a history of what you copy.");
+            return;
+        }
+        if s.runs("wl-clip-persist") {
+            p.filled("wl-clip-persist", Tone::Ok, "running");
+            p.lines = self.lines_for("wl-clip-persist", false);
+            p.detail = "wl-clip-persist keeps what you copied after its app closes. It has no \
+                        history."
+                .into();
+        } else {
+            p.set(Tone::Off, "no history");
+            p.detail = "Only the last thing you copied is there, until its app closes. There is no history.".into();
+        }
+        let history = HISTORIES.iter().copied().find(|n| s.has(n));
+        match history {
+            Some(name) => {
+                let lines = self.lines_for(name, false);
+                if !lines.is_empty() {
+                    p.filled(name, Tone::Warn, "not running");
+                    p.lines = lines;
+                    p.detail = format!("{name} is set to start at login, but is not running.");
+                } else if name == "cliphist" && s.has("wl-paste") {
+                    p.detail.push_str(
+                        " cliphist is installed; these lines would start it, keeping text and \
+                         pictures.",
+                    );
+                    p.offer_start(&[
+                        "wl-paste --type text --watch cliphist store",
+                        "wl-paste --type image --watch cliphist store",
+                    ]);
+                }
+            }
+            None => {
+                p.packages = "cliphist and wl-clipboard";
+                p.detail.push_str(" cliphist, with wl-clipboard, keeps one.");
+            }
+        }
+    }
+
+    fn portal(&self, p: &mut Part) {
+        const OURS: &str = "Hyprland's portal";
+        if self.scan.runs("xdg-desktop-portal-hyprland") {
+            p.filled(OURS, Tone::Ok, "running");
+            p.detail = "xdg-desktop-portal-hyprland is running.".into();
+        } else if self.scan.portal {
+            p.filled(OURS, Tone::Ok, "starts on demand");
+            p.detail = "xdg-desktop-portal-hyprland starts when an app first asks for it.".into();
+        } else if self.scan.runs("xdg-desktop-portal-wlr") {
+            p.filled("wlroots portal", Tone::Ok, "running");
+            p.detail = "xdg-desktop-portal-wlr is running. Hyprland has a portal of its own, \
+                        which can share single windows too."
+                .into();
+            p.packages = "xdg-desktop-portal-hyprland";
+        } else {
+            p.packages = "xdg-desktop-portal-hyprland";
+            p.detail = "Hyprland's portal is not installed.".into();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The managed block
+// ---------------------------------------------------------------------------
+
+/// What the block starts: each part's id and command, in the file's order.
+fn started(text: &str) -> Vec<(String, String)> {
+    let Ok(Some(split)) = block::split_with(text, &MARKERS) else { return Vec::new() };
+    split
+        .inner
+        .lines()
+        .filter_map(|l| {
+            let (code, id) = l.trim().rsplit_once(" -- ")?;
+            let command = lua_string(code.strip_prefix("hl.exec_cmd(")?)?;
+            Some((id.trim().to_string(), command))
+        })
+        .collect()
+}
+
+/// `text` with the block starting part `id` by its `commands`, or not at
+/// all when there are none. The block goes when nothing is left in it.
+pub fn set_started(text: &str, id: &str, commands: &[String]) -> Result<String> {
+    let mut now = started(text);
+    now.retain(|(i, _)| i != id);
+    now.extend(commands.iter().map(|c| (id.to_string(), c.clone())));
+    if now.is_empty() {
+        return block::remove_with(text, &MARKERS);
+    }
+    let mut body = String::from(
+        "-- Starts what you added on hyprcustard's Overview page; take it out there.\n\
+         hl.on(\"hyprland.start\", function()\n",
+    );
+    for (id, command) in now {
+        body.push_str(&format!("    hl.exec_cmd({}) -- {id}\n", lua_quote(&command)));
+    }
+    body.push_str("end)\n");
+    block::splice_with(text, &body, &MARKERS)
+}
+
+/// The commands part `id` offers to start, if it offers any.
+pub fn offered(parts: &[Part], id: &str) -> Option<Vec<String>> {
+    let offer = parts.iter().find(|p| p.id == id)?.offer.as_ref()?;
+    offer.addable.then(|| offer.commands.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn set(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    fn get(scan: &Scan, config: &str, known: &Known, id: &str) -> Part {
+        parts(Some(scan), &lines(config), known, config).into_iter().find(|p| p.id == id).unwrap()
+    }
+
+    fn brief(p: &Part) -> (&str, &str, Tone) {
+        (p.by.as_str(), p.status.as_str(), p.tone)
+    }
+
+    #[test]
+    fn nothing_on_a_bare_hyprland_is_a_warning() {
+        let all = parts(Some(&Scan::default()), &[], &Known::default(), "");
+        assert_eq!(all.len(), 11);
+        for p in &all {
+            assert_eq!(p.tone, Tone::Off, "{}", p.id);
+            assert!(p.by.is_empty() && p.offer.is_none(), "{p:?}");
+            assert!(GROUPS.iter().any(|(g, _)| *g == p.group));
+            // A part with no page of its own says what would fill it.
+            assert!(!p.page.is_empty() || !p.packages.is_empty(), "{}", p.id);
+        }
+        // And before anything was looked at, nothing is claimed.
+        let unread = parts(None, &[], &Known::default(), "");
+        assert!(unread.iter().all(|p| p.status == "checking\u{2026}" && p.by.is_empty()));
+        // The order does not depend on what was found.
+        let ids = |ps: &[Part]| ps.iter().map(|p| p.id).collect::<Vec<_>>();
+        assert_eq!(ids(&all), ids(&unread));
+    }
+
+    #[test]
+    fn the_apps_own_bar_fills_three_parts() {
+        let scan = Scan {
+            serving: Serving { by: "qs".into(), bar: true },
+            running: set(&["qs"]),
+            ..Default::default()
+        };
+        let known = Known {
+            bar_installed: true,
+            bar_running: true,
+            bar_at_login: true,
+            bar_notifies: true,
+            launcher_key: true,
+            ..Default::default()
+        };
+        assert_eq!(brief(&get(&scan, "", &known, "bar")), (OUR_BAR, "running", Tone::Ok));
+        assert_eq!(brief(&get(&scan, "", &known, "notifications")), (OUR_BAR, "running", Tone::Ok));
+        assert_eq!(brief(&get(&scan, "", &known, "launcher")), (OUR_BAR, "on a key", Tone::Ok));
+
+        // Stopped, though it starts at login: that one is worth a warning.
+        let stopped = Known { bar_running: false, ..known.clone() };
+        let gone = Scan::default();
+        assert_eq!(brief(&get(&gone, "", &stopped, "bar")), (OUR_BAR, "not running", Tone::Warn));
+        // Set up and never asked to start: not.
+        let idle = Known { bar_at_login: false, ..stopped };
+        assert_eq!(brief(&get(&gone, "", &idle, "bar")).2, Tone::Off);
+    }
+
+    #[test]
+    fn programs_of_the_users_own_are_named() {
+        let config = "local menu = \"rofi -show drun\"\n\
+                      hl.exec_cmd(\"waybar\")\n\
+                      hl.bind(\"SUPER + space\", hl.dsp.exec_cmd(menu))\n";
+        let scan = Scan {
+            running: set(&["waybar", "swww-daemon"]),
+            serving: Serving { by: "dunst".into(), bar: false },
+            ..Default::default()
+        };
+        let known = Known {
+            launcher_binds: bar_keys::user_binds(config)
+                .into_iter()
+                .map(|b| (b.number, b.text))
+                .collect(),
+            ..Default::default()
+        };
+        assert_eq!(brief(&get(&scan, config, &known, "bar")), ("waybar", "running", Tone::Ok));
+        assert_eq!(brief(&get(&scan, config, &known, "notifications")).0, "dunst");
+        assert_eq!(brief(&get(&scan, config, &known, "wallpaper")).0, "swww");
+        assert_eq!(brief(&get(&scan, config, &known, "launcher")), ("rofi", "on a key", Tone::Ok));
+        // A Quickshell that is not the app's goes by its whole name.
+        let shell = Scan { running: set(&["qs"]), ..Default::default() };
+        assert_eq!(brief(&get(&shell, "", &known, "bar")).0, "Quickshell");
+        // Gone, with its start line still there.
+        let p = get(&Scan::default(), config, &known, "bar");
+        assert_eq!(brief(&p), ("waybar", "not running", Tone::Warn));
+        assert_eq!(p.lines[0].number, 2);
+    }
+
+    #[test]
+    fn a_locker_without_its_config_is_said_to_do_nothing() {
+        let known = Known { bar_installed: true, lock: "hyprlock".into(), ..Default::default() };
+        let mut scan = Scan { installed: set(&["hyprlock"]), ..Default::default() };
+        let p = get(&scan, "", &known, "lock");
+        assert_eq!(brief(&p), ("hyprlock", "not set up", Tone::Off));
+        assert!(p.detail.contains("power menu does nothing"), "{}", p.detail);
+        assert!(p.offer.is_none(), "a key for it would do nothing either");
+
+        scan.lock_config = true;
+        let p = get(&scan, "", &known, "lock");
+        assert_eq!(brief(&p), ("hyprlock", "in power menu", Tone::Ok));
+        assert!(!p.offer.as_ref().unwrap().addable, "a key is only there to copy");
+        let key = "hl.bind(\"SUPER + L\", hl.dsp.exec_cmd(\"hyprlock\"))";
+        assert_eq!(p.offer.unwrap().text, key);
+        let p = get(&scan, key, &known, "lock");
+        assert_eq!(brief(&p), ("hyprlock", "on a key", Tone::Ok));
+        assert!(p.offer.is_none());
+    }
+
+    #[test]
+    fn a_start_is_offered_added_and_taken_out_again() {
+        let config = "hl.exec_cmd(\"waybar\")\n";
+        let scan = Scan {
+            installed: set(&["hypridle", "cliphist", "wl-paste"]),
+            idle_config: true,
+            ..Default::default()
+        };
+        let known = Known::default();
+        let offers =
+            |text: &str, id: &str| offered(&parts(Some(&scan), &lines(text), &known, text), id);
+        let idle = offers(config, "idle").unwrap();
+        assert_eq!(idle, ["hypridle"]);
+        let with = set_started(config, "idle", &idle).unwrap();
+        let p = get(&scan, &with, &known, "idle");
+        assert!(p.added);
+        assert_eq!(brief(&p), ("hypridle", "starts at login", Tone::Off));
+        assert!(!p.detail.contains("nothing starts it"), "{}", p.detail);
+
+        // Another part beside it, then each out again, to the same text.
+        let clip = offers(&with, "clipboard").unwrap();
+        assert_eq!(clip.len(), 2);
+        let both = set_started(&with, "clipboard", &clip).unwrap();
+        assert_eq!(set_started(&both, "clipboard", &clip).unwrap(), both, "adding twice is once");
+        assert_eq!(started(&both).len(), 3);
+        let one = set_started(&both, "idle", &[]).unwrap();
+        assert!(!one.contains("hypridle") && one.contains("cliphist store"), "{one}");
+        assert_eq!(set_started(&one, "clipboard", &[]).unwrap(), config);
+
+        // Started already, by a line or a unit: not offered twice.
+        assert!(offers("hl.exec_cmd(\"hypridle\")\n", "idle").is_none());
+        let unit = Scan { units: set(&["hypridle.service"]), ..scan.clone() };
+        assert!(get(&unit, "", &known, "idle").offer.is_none());
+        // Nor without the config it needs, nor as a part that has none.
+        let bare = Scan { idle_config: false, ..scan.clone() };
+        assert!(get(&bare, "", &known, "idle").offer.is_none());
+        assert!(offers(config, "bar").is_none() && offers(config, "nonsense").is_none());
+    }
+
+    #[test]
+    fn a_password_prompt_starts_by_its_unit_or_its_path() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(installed_agent(root.path(), &[]).is_none());
+        let lib = root.path().join("usr/lib/polkit-gnome");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("polkit-gnome-authentication-agent-1"), "").unwrap();
+        let (package, command) = installed_agent(root.path(), &[]).unwrap();
+        assert_eq!(package, "polkit-gnome");
+        assert!(command.ends_with("/polkit-gnome/polkit-gnome-authentication-agent-1"));
+
+        let units = root.path().join("usr/lib/systemd/user");
+        std::fs::create_dir_all(&units).unwrap();
+        std::fs::write(units.join("hyprpolkitagent.service"), "").unwrap();
+        let agent = installed_agent(root.path(), &[]);
+        let scan = Scan { agent: agent.clone(), ..Default::default() };
+        assert_eq!(agent.unwrap().1, "systemctl --user start hyprpolkitagent");
+        let p = get(&scan, "", &Known::default(), "polkit");
+        assert_eq!(brief(&p), ("hyprpolkitagent", "not running", Tone::Off));
+        assert!(p.offer.unwrap().addable);
+        // The line that starts the unit counts as starting it.
+        let line = "hl.exec_cmd(\"systemctl --user start hyprpolkitagent\")\n";
+        assert!(get(&scan, line, &Known::default(), "polkit").offer.is_none());
+    }
+
+    #[test]
+    fn command_lines_are_read_for_what_they_run() {
+        let argv = |s: &str| s.split(' ').map(str::to_string).collect::<Vec<_>>();
+        let (mut names, mut watching) = (BTreeSet::new(), BTreeSet::new());
+        for line in [
+            "/usr/lib/xdg-desktop-portal-hyprland",
+            "wl-paste --type text --watch cliphist store",
+            "/usr/bin/gjs -m /usr/bin/ags run",
+            "bash -c waybar",
+        ] {
+            read_argv(&argv(line), &mut names, &mut watching);
+        }
+        assert!(names.contains("xdg-desktop-portal-hyprland") && names.contains("ags"));
+        assert!(!names.contains("waybar"), "{names:?}");
+        assert_eq!(watching, set(&["cliphist"]));
+        let scan = Scan { running: names, watching, ..Default::default() };
+        let known = Known::default();
+        assert_eq!(brief(&get(&scan, "", &known, "clipboard")), ("cliphist", "running", Tone::Ok));
+        assert_eq!(brief(&get(&scan, "", &known, "portal")).1, "running");
+    }
+
+    #[test]
+    fn a_daemon_the_bus_starts_is_read_from_its_file() {
+        let data = tempfile::tempdir().unwrap();
+        let dir = data.path().join("dbus-1/services");
+        std::fs::create_dir_all(&dir).unwrap();
+        let dirs = [data.path().to_path_buf()];
+        assert_eq!(on_demand(&dirs), None);
+        let file = "[D-BUS Service]\nName=org.freedesktop.Notifications\nExec=/usr/bin/dunst\n";
+        std::fs::write(dir.join("a.service"), file).unwrap();
+        assert_eq!(on_demand(&dirs).as_deref(), Some("dunst"));
+        std::fs::write(dir.join("b.service"), file.replace("dunst", "mako")).unwrap();
+        assert_eq!(on_demand(&dirs), None, "the bus picks, so neither is named");
+    }
+}

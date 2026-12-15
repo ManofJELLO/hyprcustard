@@ -3,8 +3,8 @@
 //! By default the app wears Slate: a soft blue-gray that its raised and
 //! pressed-in shapes read well against, with one quiet accent. It can instead
 //! wear whatever Qt
-//! is wearing, the color scheme applied from the Colors page, or Gruvbox dark
-//! or light. Anything else is a TOML
+//! is wearing, or the color scheme applied from the Colors page. Anything else
+//! is a TOML
 //! file in `~/.config/hyprcustard/themes/`, which may override as few
 //! or as many of the colors as it likes and set the window's opacity.
 //!
@@ -222,7 +222,24 @@ pub fn from_scheme(s: &crate::colors::Scheme) -> Theme {
 
 /// The themes that ship with the app, the default one first.
 pub fn builtin() -> Vec<Theme> {
-    vec![slate(), system(), color_scheme(), gruvbox_dark(), gruvbox_light()]
+    vec![slate(), system(), color_scheme()]
+}
+
+/// Themes that used to be on the list, and are for nobody new: Color scheme
+/// wears Gruvbox, or any other scheme, with the rest of the desktop. A config
+/// that names one keeps it, and theme files can still be based on one.
+pub fn retired(id: &str) -> Option<Theme> {
+    [gruvbox_dark(), gruvbox_light()].into_iter().find(|t| t.id == id)
+}
+
+/// Every theme to choose from while `current` is in use: [`load_all`], and
+/// `current` itself when it is a [`retired`] one.
+pub fn load_for(current: &str) -> (Vec<Theme>, Vec<String>) {
+    let (mut themes, problems) = load_all();
+    if !themes.iter().any(|t| t.id == current) {
+        themes.extend(retired(current));
+    }
+    (themes, problems)
 }
 
 // ---------------------------------------------------------------------------
@@ -377,7 +394,7 @@ pub fn load_all() -> (Vec<Theme>, Vec<String>) {
 
 /// Find a theme by id, falling back to Slate.
 pub fn resolve(id: &str) -> Theme {
-    let (themes, _) = load_all();
+    let (themes, _) = load_for(id);
     themes.into_iter().find(|t| t.id == id).unwrap_or_else(slate)
 }
 
@@ -454,12 +471,18 @@ mod tests {
     fn builtins_are_distinct_and_named() {
         let b = builtin();
         let ids: Vec<&str> = b.iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, vec!["slate", "system", "scheme", "gruvbox-dark", "gruvbox-light"]);
+        assert_eq!(ids, vec!["slate", "system", "scheme"]);
         assert!(b.iter().all(|t| !t.name.is_empty()));
-        // The two Gruvboxes are a dark/light pair and must not look alike.
-        assert!(b[3].dark);
-        assert!(!b[4].dark);
-        assert_ne!(b[3].colors.bg, b[4].colors.bg);
+    }
+
+    #[test]
+    fn a_retired_theme_stays_with_whoever_wears_it() {
+        let has = |current: &str, id: &str| load_for(current).0.iter().any(|t| t.id == id);
+        assert!(has("gruvbox-dark", "gruvbox-dark"));
+        assert!(!has("gruvbox-dark", "gruvbox-light"), "only the one in use");
+        assert!(!has("slate", "gruvbox-dark"));
+        assert_eq!(resolve("gruvbox-light").colors.bg, gruvbox_light().colors.bg);
+        assert_ne!(gruvbox_dark().colors.bg, gruvbox_light().colors.bg);
     }
 
     #[test]

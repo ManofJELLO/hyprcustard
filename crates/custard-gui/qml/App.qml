@@ -26,6 +26,12 @@ QtObject {
         }
     }
 
+    // Show another page of the app, by its `key` in Main.qml.
+    signal pageAsked(string key)
+    function openPage(key) {
+        app.pageAsked(key)
+    }
+
     readonly property bool ready: app.backend ? app.backend.ready : false
 
     // Two separate kinds of unsaved work, because they are written to different

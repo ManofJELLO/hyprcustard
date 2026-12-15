@@ -275,7 +275,7 @@ impl Session {
     ) -> Result<preview::Request> {
         let plugin_so = hyprpm::plugin_so(titlebars::PLUGIN).ok_or_else(|| {
             Error::other(
-                "could not find CustardBars.so — install CustardBars from its Plugin page first",
+                "could not find CustardBars.so — install CustardBars from the Plugins page first",
             )
         })?;
         Ok(preview::Request {

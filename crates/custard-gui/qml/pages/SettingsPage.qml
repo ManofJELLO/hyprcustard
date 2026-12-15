@@ -267,8 +267,7 @@ Item {
                 Layout.fillWidth: true
                 title: "This app's look"
                 subtitle: "How hyprcustard itself looks — for your Hyprland look, see the "
-                          + "Look and Themes pages. Slate, Gruvbox dark and Gruvbox light are built in. Anything "
-                          + "else is a TOML file in " +
+                          + "Look and Themes pages. Colors of your own go in a TOML file in " +
                           App.state.themeDir + ", which can override as few colors as you like."
 
                 FieldRow {
