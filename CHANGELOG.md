@@ -9,6 +9,10 @@ workflow puts each version's section on its GitHub release.
   Wallpaper page, for mpvpaper. In our tests it took a third to an eighth of
   the processor time. On when hyprcustard chooses mpvpaper's options; yours
   are left as they are until you switch it on.
+- **Title bars keep the wallpaper's colors after login.** When the wallpaper
+  changed between sessions, hyprcustard could put the last session's colors
+  back on the title bars and on hyprtoolkit apps as it started, or when its
+  window was opened.
 
 ## 0.29.0
 

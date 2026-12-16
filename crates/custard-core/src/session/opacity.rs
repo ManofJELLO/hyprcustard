@@ -177,8 +177,7 @@ impl Session {
         if app_moved {
             // The app's frosted window is what title bars and hyprtoolkit
             // apps are frosted to.
-            self.restyle_hyprtoolkit();
-            self.restyle_titlebars();
+            self.restyle();
         }
         Ok(())
     }

@@ -293,7 +293,7 @@ impl Session {
     /// font installed and the style file written for it. Their next login
     /// draws the marks. For the window to call once it starts.
     pub fn update_titlebar_style(&mut self) {
-        self.restyle_titlebars();
+        self.restyle();
     }
 
     /// Give a bar set up by an older version this version's QML; a running
@@ -592,14 +592,37 @@ impl Session {
             }
         }
         self.live = live;
-        // The watcher may have changed the colors since; the app's window
-        // follows when it wears the scheme. Read here rather than in the
-        // probe, which may have started before an Apply that just happened.
-        let current = colors::current();
-        if current != self.colors_applied {
-            self.colors_applied = current;
-            if self.config.theme == "scheme" {
-                self.refresh_theme();
+        // Read here rather than in the probe, which may have started before
+        // an Apply that just happened.
+        self.follow_applied();
+    }
+
+    /// Take up the scheme on the desktop when the watcher has applied another
+    /// since it was last read here; the app's window follows when it wears
+    /// the scheme. Whether there was one.
+    fn follow_applied(&mut self) -> bool {
+        let Some(current) = colors::current() else { return false };
+        if self.colors_applied.as_ref() == Some(&current) {
+            return false;
+        }
+        self.colors_applied = Some(current);
+        if self.config.theme == "scheme" {
+            self.refresh_theme();
+        }
+        true
+    }
+
+    /// Write hyprtoolkit's palette and the title bars' style again, in the
+    /// colors on the desktop now. The watcher writes both too, and at login
+    /// it does so just as the app starts: the colors are read again first,
+    /// and once more after, for a scheme applied while these were written.
+    fn restyle(&mut self) {
+        self.follow_applied();
+        loop {
+            self.restyle_hyprtoolkit();
+            self.restyle_titlebars();
+            if !self.follow_applied() {
+                break;
             }
         }
     }
@@ -730,6 +753,7 @@ impl Session {
         if self.look.bars_style_file.is_some() {
             self.look.bars_style_file = Some(bars_file.to_string_lossy().into_owned());
             guard_test_write(&bars_file);
+            self.follow_applied();
             let marks = titlebars::Marks::install();
             paths::write_atomic(
                 &bars_file,
@@ -1142,6 +1166,9 @@ impl Session {
     /// Returns a message for the status bar, or `None` when the change speaks
     /// for itself.
     pub fn command(&mut self, name: &str, payload: &Value) -> Result<Option<String>> {
+        // Several commands write the applied scheme out again: the one on
+        // the desktop now, not the one before the watcher's last change.
+        self.follow_applied();
         let result = match name {
             "look.guardKeep" => {
                 self.guard_keep();
@@ -1185,9 +1212,8 @@ impl Session {
                 "settings.update" | "style.set" | "config.update" | "colors.apply" | "bar.set"
             ) || ["theme.", "icons.", "toolkits.", "preset."].iter().any(|p| name.starts_with(p));
         if result.is_ok() && restyles {
-            self.restyle_hyprtoolkit();
-            // And title bars in the app's style.
-            self.restyle_titlebars();
+            // So do title bars in the app's style.
+            self.restyle();
         }
         // Whatever it did may have changed what the desktop pages show.
         self.refresh_desk();
@@ -4873,6 +4899,43 @@ mod tests {
         assert_eq!((qt["recolored"].as_bool(), qt["base"].as_str()), (Some(true), Some("Mine")));
     }
 
+    /// At login the app and the watcher start together: the app loads last
+    /// session's colors, the watcher applies the new wallpaper's, and then a
+    /// page opening restyles. It put the old colors back on the title bars.
+    #[test]
+    fn a_restyle_keeps_the_colors_the_watcher_applied_meanwhile() {
+        let (_dir, cfg, mut s) = rule_session("-- mine\n");
+        let scheme =
+            |id: &str| colors::named::builtins().iter().find(|n| n.id == id).unwrap().scheme();
+        let (old, new) = (scheme("gruvbox-dark"), scheme("nord"));
+        s.config.theme = "scheme".into();
+        colors::apply(&old, &s.settings.colors, &[]).unwrap();
+        let bars = cfg.with_file_name(titlebars::STYLE_FILE);
+        s.look.bars_style_file = Some(bars.to_string_lossy().into_owned());
+        s.save().unwrap();
+        let color = |s: &colors::Scheme| {
+            let bg = theme::from_scheme(s).colors.bg;
+            format!("bar_color = \"rgba({}ff)\"", bg.trim_start_matches('#'))
+        };
+        let text = std::fs::read_to_string(&bars).unwrap();
+        assert!(text.contains(&color(&old)), "{text}");
+
+        // The watcher, another process: only the disk changes.
+        colors::apply(&new, &s.settings.colors, &[]).unwrap();
+        assert_eq!(s.colors_applied.as_ref(), Some(&old));
+        s.command("toolkits.refresh", &json!({})).unwrap();
+        let text = std::fs::read_to_string(&bars).unwrap();
+        assert!(text.contains(&color(&new)), "{text}");
+
+        // Starting up and saving write it too.
+        colors::apply(&old, &s.settings.colors, &[]).unwrap();
+        s.update_titlebar_style();
+        assert!(std::fs::read_to_string(&bars).unwrap().contains(&color(&old)));
+        colors::apply(&new, &s.settings.colors, &[]).unwrap();
+        s.save().unwrap();
+        assert!(std::fs::read_to_string(&bars).unwrap().contains(&color(&new)));
+    }
+
     #[test]
     fn a_closed_notice_stays_closed() {
         let (_dir, cfg, mut s) = rule_session("local omarchy = 1\n-- omarchy\n");
@@ -5790,13 +5853,14 @@ hl.config({
         assert!(s.take_theme_wallpaper().is_none());
 
         // Look only leaves both alone.
-        s.colors_applied = None;
+        let nord = s.palettes.iter().find(|n| n.id == "nord").unwrap().scheme();
+        colors::apply(&nord, &s.settings.colors, &[]).unwrap();
         s.command(
             "preset.apply",
             &json!({ "name": entry.preset.name, "file": file, "parts": ["look"] }),
         )
         .unwrap();
-        assert!(s.colors_applied.is_none());
+        assert_eq!(s.colors_applied.as_ref(), Some(&nord));
         assert!(s.take_theme_wallpaper().is_none());
 
         // A wallpaper gone from this machine is left out, and said so.
