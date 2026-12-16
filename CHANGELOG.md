@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.32.1
 
 - **A narrower bar.** The volume and notification marks no longer have a number
   beside them (hover for it), and the line before the system stats is gone. The
