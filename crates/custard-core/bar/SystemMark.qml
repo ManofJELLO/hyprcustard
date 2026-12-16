@@ -5,9 +5,9 @@ import QtQuick.Shapes
 // heartbeat in it, beating twice (the Doctor has two hearts). Drawn on a
 // 24 × 20 grid and scaled to `size`.
 //  - hot: the beat turns red, when what the bar shows is running high.
-// The beat's green and red are the drawing's own, not the scheme's, like
-// the Bluetooth star's blue: a scheme's "green" can be any color. It is
-// still, and the same size whatever it shows, so nothing beside it shifts.
+// The beat's red is the drawing's own, not the scheme's, like the Bluetooth
+// star's blue: a scheme's "red" can be any color. It is still, and the same
+// size whatever it shows, so nothing beside it shifts.
 Item {
     id: mark
 
@@ -17,7 +17,7 @@ Item {
 
     readonly property real k: mark.size / 20
     readonly property color line: Theme.foreground
-    readonly property color beat: mark.hot ? "#f0444c" : "#2fbf71"
+    readonly property color beat: mark.hot ? "#f0444c" : mark.line
 
     implicitWidth: Math.ceil(24 * mark.k)
     implicitHeight: mark.size

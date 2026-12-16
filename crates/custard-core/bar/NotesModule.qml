@@ -1,7 +1,7 @@
 import QtQuick
 
-// The notification mark (AlertMark) and how many notifications are in the
-// list: hollow with none, red with some. Click opens the list; right-click
+// The notification mark (AlertMark): hollow with nothing in the list, red
+// with something; hovering says how many. Click opens the list; right-click
 // turns do not disturb on or off, which the mark shows struck through.
 // While something prints, the mark's lines are green.
 // Hidden while the bar does not show notifications.
@@ -14,10 +14,9 @@ Module {
     readonly property bool dnd: center ? center.dnd : false
 
     visible: shown && Config.notifications
-    text: Config.glyphs
-          ? (count > 0 ? String(Math.min(count, 99)) : "")
+    text: Config.glyphs ? ""
           : (dnd ? "Quiet" : Printing.printing ? "Print" : "Notes") + (count > 0 ? " " + Math.min(count, 99) : "")
-    minText: Config.glyphs ? "99" : "Quiet 99"
+    minText: Config.glyphs ? "" : "Quiet 99"
     icon: Config.glyphs ? markIcon : null
 
     Component {

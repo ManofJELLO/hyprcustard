@@ -1,8 +1,8 @@
 import QtQuick
 import Quickshell
 
-// Closes a window that casts a shadow: the shadow fades first, and then the
-// window goes. Bind the window's `visible` to `shown`, and its shapes'
+// Closes a window that casts a shadow: the shadow goes first, and then the
+// window. Bind the window's `visible` to `shown`, and its shapes'
 // `cast` to `cast`.
 //
 // Hyprland fades a closed window from a picture of it, and (0.57) blurs
@@ -26,31 +26,24 @@ Scope {
 
     function apply() {
         if (root.open) {
-            fade.stop();
             end.stop();
             root.cast = 1;
             root.shown = true;
         } else if (root.shown) {
-            fade.restart();
+            root.cast = 0;
             end.restart();
         }
     }
     onOpenChanged: root.apply()
     Component.onCompleted: root.apply()
 
-    NumberAnimation {
-        id: fade
-        target: root
-        property: "cast"
-        to: 0
-        duration: 60
-    }
-    // Long enough after the fade that a frame without the shadow is the
-    // last one drawn. A timer, so that the window goes whether or not its
-    // screen is drawing.
+    // Two frames at 60 Hz, so that one without the shadow is the last one
+    // drawn, and no longer: the window's own closing, at the speed and curve
+    // set in Hyprland, only starts after it. A timer, so that the window
+    // goes whether or not its screen is drawing.
     Timer {
         id: end
-        interval: 100
+        interval: 40
         onTriggered: {
             root.shown = false;
             root.gone();

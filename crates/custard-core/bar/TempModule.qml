@@ -17,7 +17,8 @@ Module {
     visible: shown && reader.there
     text: Config.glyphs ? reader.reading + " " + String.fromCodePoint(glyph) : name + " " + reader.reading
     textAlign: "right"
-    minText: Config.glyphs ? "100°C " + String.fromCodePoint(glyph) : name + " 100°C"
+    minText: Config.glyphs ? "99°C " + String.fromCodePoint(glyph) : name + " 99°C"
+    spill: true
     tooltip: name + " temperature" + (reader.sensor !== "" ? " (" + reader.sensor + ")" : "")
              + (reader.asleep ? "\nThe GPU is asleep, and is left so." : "")
 }

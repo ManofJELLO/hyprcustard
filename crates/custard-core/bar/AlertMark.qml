@@ -12,7 +12,7 @@ import QtQuick.Shapes
 //    from corner to corner.
 // While something prints, the fine lines are green, like the lines a printer
 // lays down. Red covers them: that is for something to see to. The green is
-// the drawing's own, as the system mark's is.
+// the drawing's own, not the scheme's.
 // Every state takes the same width, so the bar never shifts when it
 // changes.
 Item {

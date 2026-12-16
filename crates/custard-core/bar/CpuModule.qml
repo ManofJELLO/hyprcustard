@@ -8,5 +8,6 @@ Module {
 
     text: Config.glyphs ? Math.round(Stats.cpu) + "% " : "CPU " + Math.round(Stats.cpu) + "%"
     textAlign: "right"
-    minText: Config.glyphs ? "100% " : "CPU 100%"
+    minText: Config.glyphs ? "99% " : "CPU 99%"
+    spill: true
 }

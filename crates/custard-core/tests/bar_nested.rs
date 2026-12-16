@@ -316,32 +316,15 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
         std::thread::sleep(Duration::from_millis(1500));
         shot(&nested.socket, "bar-text");
 
-        // The green edge opens the CPU, memory and temperature group, so it
-        // stays when CPU, the module that usually carries it, is turned off.
+        // No line before the readings: the bar is kept narrow.
         let edge_row = (bottom.1 + bottom.3 / 2) as usize;
         let green = scheme.base(0xB).to_string();
-        let greens = |socket: &str| -> Vec<usize> {
-            row(socket, edge_row)
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| **p == green)
-                .map(|(x, _)| x)
-                .collect()
-        };
-        let with_cpu = greens(&nested.socket);
-        assert_eq!(with_cpu.len(), 3, "one 3px green edge, before CPU's: {with_cpu:?}");
+        let greens = row(&nested.socket, edge_row).iter().filter(|p| **p == green).count();
+        assert_eq!(greens, 0, "a green edge before CPU");
         settings.modules = vec!["clock".into(), "memory".into()];
         bar::write_settings(&home, &settings, &Machine { nerd_font: false, ..machine.clone() })
             .unwrap();
-        // Memory now starts where CPU did, so the edge moves right.
-        wait_for(5, || {
-            let now = greens(&nested.socket);
-            (now.len() == 3 && now[0] > with_cpu[0]).then_some(())
-        })
-        .unwrap_or_else(|| {
-            shot(&nested.socket, "bar-no-cpu");
-            panic!("no green edge before memory with CPU off: {:?}", greens(&nested.socket))
-        });
+        std::thread::sleep(Duration::from_millis(1500));
         shot(&nested.socket, "bar-no-cpu");
 
         // A new scheme shows at once, the bar's own surface kept: the middle

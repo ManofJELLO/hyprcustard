@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Services.Pipewire
 
 // The default output's volume, by the shouting tiger (TigerMark): its speed
-// lines show the level, and go when muted. Click mutes, scroll changes it
+// lines show the level, and go when muted; hovering gives the number. Click mutes, scroll changes it
 // by 1%, right-click opens the bar's sound panel under it, or the mixer the
 // Bar page names when it has the panel off.
 Module {
@@ -22,13 +22,11 @@ Module {
     readonly property bool muted: ready && sink.audio.muted
 
     // With no output it shows as muted rather than hiding, so the modules
-    // beside it never shift. The number's width is kept while it is hidden.
-    text: Config.glyphs
-          ? (muted || !ready ? "" : String(percent))
+    // beside it never shift.
+    text: Config.glyphs ? ""
           : (!ready ? "No audio" : muted ? "Muted" : "Vol " + percent + "%")
-    minText: Config.glyphs ? "100" : "Vol 100%"
+    minText: Config.glyphs ? "" : "Vol 100%"
     icon: Config.glyphs ? tigerIcon : null
-    iconGap: 4
 
     Component {
         id: tigerIcon

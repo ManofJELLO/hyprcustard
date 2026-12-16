@@ -36,6 +36,10 @@ Item {
     // glyph at the end of the text ("53°C" and its thermometer) in place,
     // "left" one at the start. Against the icon when there is one.
     property string textAlign: icon ? "right" : "center"
+    // Never wider than minText: what is longer runs on to the left, into the
+    // room beside the module. For a reading that is seldom three digits, so
+    // it needs no blank room kept for the third, and shifts nothing with it.
+    property bool spill: false
     property bool rich: false
     // A warning (a low battery) colors the text.
     property color textColor: Theme.foreground
@@ -108,7 +112,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: m.padTop / 2
         width: {
-            const w = Math.max(label.implicitWidth, m.minText === "" ? 0 : Math.ceil(reserve.advanceWidth));
+            const least = m.minText === "" ? 0 : Math.ceil(reserve.advanceWidth);
+            const w = m.spill ? least : Math.max(label.implicitWidth, least);
             return m.maxTextWidth > 0 ? Math.min(w, m.maxTextWidth) : w;
         }
         height: label.implicitHeight
@@ -117,7 +122,7 @@ Item {
             x: m.textAlign === "right" ? parent.width - width
              : m.textAlign === "left" ? 0 : (parent.width - width) / 2
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, parent.width)
+            width: m.spill ? implicitWidth : Math.min(implicitWidth, parent.width)
             text: m.text
             elide: Text.ElideRight
             textFormat: m.rich ? Text.RichText : Text.PlainText

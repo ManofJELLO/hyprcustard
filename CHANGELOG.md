@@ -3,6 +3,16 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **A narrower bar.** The volume and notification marks no longer have a number
+  beside them (hover for it), and the line before the system stats is gone. The
+  system mark's heartbeat is the color of the text, and still turns red when
+  its reading runs high.
+- **Menus and panels close sooner.** They waited a tenth of a second for their
+  shadow before closing at the speed set in Hyprland. The wait is now too short
+  to notice.
+
 ## 0.32.0
 
 - **Print jobs in the notification list.** While something prints, the lines in

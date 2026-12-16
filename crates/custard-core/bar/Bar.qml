@@ -165,39 +165,16 @@ PanelWindow {
             }
             BluetoothModule { shown: Config.has("bluetooth") }
             NetworkModule { shown: Config.has("network") }
-            // The green edge opens the system group, so it goes on whichever
-            // of these five shows first, not on the first alone.
             SystemModule {
-                id: sysMod
                 shown: Config.has("system")
                 panel: bar.system
                 barLeft: bar.margins.left
                 barScreen: bar.screen
-                edgeLeft: 3; padLeft: Theme.groupPad; edgeColor: Theme.green
             }
-            CpuModule {
-                id: cpuMod
-                readonly property bool leads: !sysMod.visible
-                shown: Config.has("cpu")
-                edgeLeft: leads ? 3 : 0; padLeft: leads ? Theme.groupPad : Theme.modulePad; edgeColor: Theme.green
-            }
-            MemoryModule {
-                id: memMod
-                readonly property bool leads: !sysMod.visible && !cpuMod.visible
-                shown: Config.has("memory")
-                edgeLeft: leads ? 3 : 0; padLeft: leads ? Theme.groupPad : Theme.modulePad; edgeColor: Theme.green
-            }
-            TempModule {
-                id: cpuTempMod
-                readonly property bool leads: !sysMod.visible && !cpuMod.visible && !memMod.visible
-                kind: "cpu"; glyph: 0xf050f; shown: Config.has("cpu_temp")
-                edgeLeft: leads ? 3 : 0; padLeft: leads ? Theme.groupPad : Theme.modulePad; edgeColor: Theme.green
-            }
-            TempModule {
-                readonly property bool leads: !sysMod.visible && !cpuMod.visible && !memMod.visible && !cpuTempMod.visible
-                kind: "gpu"; glyph: 0xf08ae; shown: Config.has("gpu_temp")
-                edgeLeft: leads ? 3 : 0; padLeft: leads ? Theme.groupPad : Theme.modulePad; edgeColor: Theme.green
-            }
+            CpuModule { shown: Config.has("cpu") }
+            MemoryModule { shown: Config.has("memory") }
+            TempModule { kind: "cpu"; glyph: 0xf050f; shown: Config.has("cpu_temp") }
+            TempModule { kind: "gpu"; glyph: 0xf08ae; shown: Config.has("gpu_temp") }
             ProfileModule { shown: Config.has("power_profile") }
             BatteryModule { shown: Config.has("battery") }
             NotesModule { shown: Config.has("notifications"); center: bar.notes }

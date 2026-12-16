@@ -15,13 +15,15 @@ Module {
     readonly property string stat: Config.systemStat
     readonly property bool bare: stat === "none"
     readonly property string short: ({ cpu: "CPU", memory: "RAM", cpu_temp: "CPU", gpu_temp: "GPU" })[stat] ?? ""
-    readonly property string widest: stat === "cpu" || stat === "memory" ? "100%" : "100°C"
+    // Two digits: a third runs on into the room on the left.
+    readonly property string usual: stat === "cpu" || stat === "memory" ? "99%" : "99°C"
     property Need need: Need { stat: sys.stat; on: sys.shown }
 
     text: bare ? (Config.glyphs ? "" : "System")
         : Config.glyphs ? Stats.reading(stat) : short + " " + Stats.reading(stat)
     textAlign: "right"
-    minText: bare ? "" : Config.glyphs ? widest : short + " " + widest
+    minText: bare ? "" : Config.glyphs ? usual : short + " " + usual
+    spill: !bare
     icon: Config.glyphs ? chip : null
     iconGap: 5
 

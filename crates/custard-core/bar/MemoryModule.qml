@@ -8,6 +8,7 @@ Module {
 
     text: Config.glyphs ? Stats.memory + "% " + String.fromCodePoint(0xf035b) : "RAM " + Stats.memory + "%"
     textAlign: "right"
-    minText: Config.glyphs ? "100% " + String.fromCodePoint(0xf035b) : "RAM 100%"
+    minText: Config.glyphs ? "99% " + String.fromCodePoint(0xf035b) : "RAM 99%"
+    spill: true
     tooltip: Stats.memoryUsed.toFixed(1) + " GiB used"
 }
