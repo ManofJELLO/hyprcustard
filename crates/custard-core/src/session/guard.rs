@@ -179,17 +179,26 @@ fn revert_lua(before: &BTreeMap<String, LookValue>) -> Option<String> {
 /// Start the process that puts `before` back after a while: on its own
 /// process group, so it outlives the app, talking to the same Hyprland.
 fn spawn_watchdog(before: &BTreeMap<String, LookValue>) -> Option<Child> {
+    match revert_lua(before) {
+        Some(lua) => spawn(r#"sleep "$1" && exec hyprctl eval "$2""#, &lua),
+        None => spawn_reload_watchdog(),
+    }
+}
+
+/// The same, having Hyprland read its config again: everything that is only
+/// on the desktop goes.
+pub(super) fn spawn_reload_watchdog() -> Option<Child> {
+    spawn(r#"sleep "$1" && exec hyprctl reload config-only"#, "")
+}
+
+fn spawn(script: &str, arg: &str) -> Option<Child> {
     use std::os::unix::process::CommandExt;
     // Never against a desktop from a test.
     if cfg!(test) || !crate::hyprctl::is_running() {
         return None;
     }
-    let (script, arg) = match revert_lua(before) {
-        Some(lua) => (r#"sleep "$1" && exec hyprctl eval "$2""#, lua),
-        None => (r#"sleep "$1" && exec hyprctl reload config-only"#, String::new()),
-    };
     Command::new("sh")
-        .args(["-c", script, "hyprcustard-keep", &WATCHDOG_SECONDS.to_string(), &arg])
+        .args(["-c", script, "hyprcustard-keep", &WATCHDOG_SECONDS.to_string(), arg])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

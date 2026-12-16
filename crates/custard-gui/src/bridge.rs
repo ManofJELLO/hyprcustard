@@ -492,6 +492,7 @@ impl qobject::Backend {
             "importPreview" => {
                 session.import_preview().map(|v| v.to_string()).map_err(|e| e.to_string())
             }
+            "displayLanding" => Ok(session.display_landing(&payload).to_string()),
             "wallpaperLibrary" => Ok(session.wall_library().to_string()),
             // The system's keyboard layouts: large and fixed, so asked for
             // once by the Input page rather than sent with every state.

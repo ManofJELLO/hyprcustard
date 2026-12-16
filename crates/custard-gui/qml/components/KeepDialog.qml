@@ -34,6 +34,9 @@ Item {
         // for the button.
         if (App.guard.keyboard === true)
             tryField.forceActiveFocus()
+        else if (App.guard.screens === true)
+            // On a dark screen, a hopeful Enter must not keep it.
+            backButton.forceActiveFocus()
         else
             keepButton.forceActiveFocus()
     }
@@ -129,7 +132,10 @@ Item {
                 }
 
                 PillButton {
+                    id: backButton
                     text: "Put back now"
+                    Keys.onReturnPressed: backButton.clicked()
+                    Keys.onEnterPressed: backButton.clicked()
                     onClicked: {
                         tick.stop()
                         App.run("look.guardRevert", { id: root.guardId })

@@ -28,6 +28,8 @@ What you can do with it:
 * **Input**: keyboard layouts and key repeat, mouse speed and acceleration, and touchpad,
   touchscreen and drawing tablet settings when you have one. A change that could lock you out
   goes back by itself unless you keep it.
+* **Displays**: a picture of your screens to drag into place, with each one's resolution, refresh
+  rate, scale and rotation. A screen that goes dark comes back by itself.
 * **Window rules**: change the look for some windows, layers or workspaces only, such as a
   see-through terminal, blur behind the bar, or no gaps when a workspace has one window.
 * **Animations**: every Hyprland animation, its speed, style and curve, with a curve editor and
@@ -68,7 +70,7 @@ The app itself comes in three styles, and so do its bar and its Qt style:
 - [Install](#install) · [What you need](#what-you-need)
 - [First steps](#first-steps) · [How saving works](#how-saving-works) · [What it changes in your files](#what-it-changes-in-your-files)
 - [Overview](#overview)
-- Hyprland: [Look](#look) · [Behavior](#behavior) · [Window rules](#window-rules) · [Animation](#animation) · [Themes](#themes)
+- Hyprland: [Look](#look) · [Behavior](#behavior) · [Displays](#displays) · [Window rules](#window-rules) · [Animation](#animation) · [Themes](#themes)
 - Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications)
 - Shaders and plugins: [Effects](#effects) · [Shaders](#shaders) · [Keys](#keys) · [Plugins](#plugins)
 - [Fishsticks & Custard](#fishsticks--custard) · [Settings](#settings) · [Command line](#command-line)
@@ -185,7 +187,7 @@ how the page you're on saves its changes.
 
 ## How saving works
 
-There are three kinds of page, and each says which it is at the top:
+There are four kinds of page, and each says which it is at the top:
 
 * **Waits for Save**: Look, Behavior, Input, Window rules, Animation, Title bars, Effects and Keys.
   All but Effects and Keys show a change on your desktop straight away, but only the **Save**
@@ -193,6 +195,8 @@ There are three kinds of page, and each says which it is at the top:
   the window with something unsaved asks first.
 * **Has its own Save**: Shaders (**Save shader** writes the one file you are looking at), and
   the settings on the Fishsticks page.
+* **Waits for Apply**: Displays. **Apply** shows your changes on the screens and asks whether to
+  keep them; only then are they written.
 * **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar, Notifications, Settings, and
   what you add from the Overview. On Colors, **Apply** is the moment
   your apps change.
@@ -214,7 +218,7 @@ between two marker comments of its own, like this:
 
 There is one block for each feature you use: **look** (Look, Behavior, Window rules and Animation),
 **HyprWindowShade** (shader rules), **wallpaper**, **colors**, **cursor**, **bar**, **keys** (the
-bar's launcher and power menu), **desktop** (what you add from the Overview), **autostart** and
+bar's launcher and power menu), **desktop** (what you add from the Overview), **displays**, **autostart** and
 **Fishsticks & Custard**. Everything above and below them stays exactly as you wrote it.
 **What gets written** on the Effects page shows the HyprWindowShade block before it is written.
 
@@ -310,6 +314,22 @@ A change that could leave you unable to undo it (a layout you cannot type in, sw
 buttons, a cursor you cannot see) asks **Keep these settings?** and puts itself back after 15
 seconds if you do not answer. A separate process does the same a few seconds later, so the
 change still goes back if hyprcustard has hung or closed.
+
+## Displays
+
+Where your screens stand and how each one runs. Drag them in the picture: an outline shows where a
+screen will land, always touching another, so the pointer can cross. Click one for its settings:
+
+* **Use it for** a desktop of its own, the same picture as another screen, or nothing (off).
+* **Resolution and refresh rate**, from what the screen offers. A modeline you wrote yourself is
+  listed as your own timing, and kept unless you choose another rate.
+* **Scale**, only the sizes Hyprland can show sharply, and **rotation**.
+* **Adaptive sync**, **10-bit color**, and an exact position in numbers.
+
+Nothing happens until you press **Apply**. That changes the screens and asks **Keep these
+settings?**; without an answer they go back after 15 seconds, even if hyprcustard has closed. Once
+kept, they are written to a block of their own after your `hl.monitor` lines, which stay as they
+are. **Go back to my own lines** takes the block out again.
 
 ## Window rules
 

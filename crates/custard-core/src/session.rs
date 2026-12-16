@@ -31,6 +31,7 @@ use crate::{block, colors, emit, hyprctl, hyprpm, import, paths, shader, theme, 
 
 mod bar_page;
 mod desktop_page;
+mod displays_page;
 mod fsc_page;
 mod guard;
 mod icons_page;
@@ -68,6 +69,8 @@ pub struct Live {
     pub motion: motion::LiveMotion,
     /// The kinds of input device connected, for the Input page's cards.
     pub devices: crate::devices::Present,
+    /// The screens connected, for the Displays page.
+    pub displays: Vec<crate::displays::Display>,
     /// The running Hyprland's `major.minor`, when it says.
     pub version: Option<(u32, u32)>,
     /// Whether custard-watch is running.
@@ -123,6 +126,8 @@ struct Desk {
     /// The Icons page: the themes it found, read only when it asks, and the
     /// lines in the Hyprland config that set the cursor.
     icon_scan: Option<icons_page::IconScan>,
+    /// What the config says about the screens.
+    displays: displays_page::Config,
     cursor_lines: Vec<crate::icons::Line>,
     cursor_moved: Vec<usize>,
     cursor_managed: bool,
@@ -215,6 +220,10 @@ pub struct Session {
     /// Whether the config runs `hyprpm reload` at all, so a plugin enabled
     /// in hyprpm loads at login.
     hyprpm_at_login: bool,
+    /// Changes to the screens staged on the Displays page, by connector.
+    displays_staged: BTreeMap<String, crate::displays::Setup>,
+    /// The ones on the screens now, waiting to be kept.
+    displays_trial: Option<displays_page::Trial>,
     /// A change waiting for "Keep these settings?"; see `guard`.
     guard: Option<guard::Guard>,
     /// The last guard's id, so each new one counts on from it.
@@ -375,6 +384,8 @@ impl Session {
             config_values,
             config_buttons,
             hyprpm_at_login,
+            displays_staged: BTreeMap::new(),
+            displays_trial: None,
             guard: None,
             guard_ids: 0,
             hand_rules,
@@ -590,6 +601,14 @@ impl Session {
             for (k, v) in self.live.look.iter().filter(|(k, _)| look::guarded(k)) {
                 live.look.insert(k.clone(), v.clone());
             }
+        }
+        // The same for the screens, while new settings for them do.
+        if self.displays_trial.is_some() {
+            live.displays = std::mem::take(&mut self.live.displays);
+        } else {
+            let now = std::mem::take(&mut live.displays);
+            self.see_displays(now.clone());
+            live.displays = now;
         }
         self.live = live;
         // Read here rather than in the probe, which may have started before
@@ -1057,7 +1076,8 @@ impl Session {
             "appVersion": env!("CARGO_PKG_VERSION"),
         });
         // Past what one `json!` can nest.
-        state["guard"] = self.guard_view();
+        state["guard"] = self.displays_guard_view().unwrap_or_else(|| self.guard_view());
+        state["displays"] = self.displays_view();
         state["input"] = self.input_view();
         state["opacity"] = self.opacity_view();
         state["style"] = self.style_view();
@@ -1170,9 +1190,13 @@ impl Session {
         // the desktop now, not the one before the watcher's last change.
         self.follow_applied();
         let result = match name {
+            "look.guardKeep" if self.displays_trial.is_some() => self.keep_displays(),
             "look.guardKeep" => {
                 self.guard_keep();
                 Ok(None)
+            }
+            "look.guardRevert" if self.displays_trial.is_some() => {
+                self.revert_displays(payload.get("id").and_then(Value::as_u64))
             }
             "look.guardRevert" => self.guard_revert(payload.get("id").and_then(Value::as_u64)),
             _ => {
@@ -1270,6 +1294,7 @@ impl Session {
             cursor_lines: tree.gather(crate::icons::lines_that_win, |l, f| l.file = tag(f)),
             cursor_moved: tree.gather(crate::icons::moved_lines, |_, _| {}),
             cursor_managed: crate::icons::managed(&text),
+            displays: displays_page::Config::read(&tree, &text),
             icon_pins: colors::pins::find(&colors::qt_style::hypr_sources(&config))
                 .into_iter()
                 .filter(|p| crate::icons::PIN_KEYS.contains(&p.key.as_str()))
@@ -1302,6 +1327,7 @@ impl Session {
 
     fn run_command(&mut self, name: &str, payload: &Value) -> Result<Option<String>> {
         match name {
+            n if n.starts_with("displays.") => self.displays_command(n, payload),
             // --- rules ---
             "rule.add" => {
                 let id = self.config.next_id("rule");
@@ -3353,6 +3379,7 @@ pub fn probe_live() -> Live {
         look: if running { look::read_live().unwrap_or_default() } else { BTreeMap::new() },
         motion: if running { motion::read_live().unwrap_or_default() } else { Default::default() },
         devices: crate::devices::detect(),
+        displays: if running { crate::displays::read().unwrap_or_default() } else { Vec::new() },
         version: if running { crate::setup::running_version() } else { None },
         watch_running: !colors::follow::running_pids().is_empty(),
         watch_status: colors::follow::read_status(),
@@ -3696,6 +3723,8 @@ mod tests {
             config_values: Vec::new(),
             config_buttons: Vec::new(),
             hyprpm_at_login: false,
+            displays_staged: BTreeMap::new(),
+            displays_trial: None,
             guard: None,
             guard_ids: 0,
             hand_rules: Vec::new(),

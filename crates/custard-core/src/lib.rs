@@ -29,6 +29,7 @@ pub mod colors;
 pub mod config_tree;
 pub mod desktop;
 pub mod devices;
+pub mod displays;
 pub mod emit;
 pub mod error;
 pub mod fonts;

@@ -73,6 +73,7 @@ ApplicationWindow {
         { key: "notifications", label: "Notifications", hint: "Popups and their list", section: "Desktop", saves: "now" },
         { key: "keys", label: "Keys", hint: "Shader keys, startup", section: "Desktop", saves: "save" },
         { key: "fishsticks", label: "Fishsticks", hint: "Voice assistant", section: "Desktop", saves: "mixed" },
+        { key: "displays", label: "Displays", hint: "Screens and scale", section: "System", saves: "apply" },
         { key: "behavior", label: "Behavior", hint: "Layouts, focus, keys", section: "System", saves: "save" },
         { key: "input", label: "Input", hint: "Keyboard and mouse", section: "System", saves: "save" },
         { key: "plugins", label: "Plugins", hint: "Install, update", section: "System", saves: "" },
@@ -107,6 +108,7 @@ ApplicationWindow {
         save: "Changes here wait for Save",
         now: "Changes here save at once",
         own: "This page has its own Save",
+        apply: "Changes here wait for Apply",
         mixed: "This page saves two ways — see the note"
     })
 
@@ -305,6 +307,9 @@ ApplicationWindow {
         if (App.dirtyFsc > 0)
             parts.push("Fishsticks has " + App.plural(App.dirtyFsc, "setting")
                        + " not saved to its config.")
+        if (App.dirtyDisplays > 0)
+            parts.push("The Displays page has changes to " + App.plural(App.dirtyDisplays, "screen")
+                       + " that were not applied.")
         return parts.join(" ")
     }
 
@@ -418,6 +423,11 @@ ApplicationWindow {
                 Badge {
                     visible: App.dirtyFsc > 0
                     text: "Fishsticks " + App.plural(App.dirtyFsc, "setting") + " unsaved"
+                    tint: Theme.warn
+                }
+                Badge {
+                    visible: App.dirtyDisplays > 0
+                    text: App.plural(App.dirtyDisplays, "screen") + " not applied"
                     tint: Theme.warn
                 }
             }
@@ -794,6 +804,12 @@ ApplicationWindow {
                 }
                 Item {
                     FscPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    DisplaysPage {
                         anchors.fill: parent
                         anchors.margins: Theme.pageMargin
                     }

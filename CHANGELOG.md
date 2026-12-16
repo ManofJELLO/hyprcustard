@@ -5,6 +5,12 @@ workflow puts each version's section on its GitHub release.
 
 ## Unreleased
 
+- **A Displays page.** Drag your screens into place in a to-scale picture, and
+  set each one's resolution, refresh rate, scale, rotation, adaptive sync and
+  10-bit color, turn it off, or have it repeat another. Apply shows it and
+  asks whether to keep it. Unanswered, the screens go back after 15 seconds,
+  even if hyprcustard has closed. Your own monitor lines are not edited, and a
+  modeline of yours is kept unless you choose another rate.
 - **Video wallpapers can be decoded on the graphics card.** A switch on the
   Wallpaper page, for mpvpaper. In our tests it took a third to an eighth of
   the processor time. On when hyprcustard chooses mpvpaper's options; yours
