@@ -6452,7 +6452,13 @@ hl.config({
         s.command("wallpaper.set", &json!({ "mpv": { "change_every": 90 } })).unwrap();
         s.command("wallpaper.set", &json!({ "mpv": { "shuffle": true } })).unwrap();
         assert_eq!(s.settings.wallpaper.mpv.change_every, Some(90));
-        assert_eq!(s.state()["wallpaper"]["mpv"], json!({ "changeEvery": 90, "shuffle": true }));
+        assert_eq!(
+            s.state()["wallpaper"]["mpv"],
+            json!({ "changeEvery": 90, "shuffle": true, "hwdec": true })
+        );
+        s.command("wallpaper.set", &json!({ "mpv": { "hwdec": false } })).unwrap();
+        assert_eq!(s.settings.wallpaper.mpv.shuffle, Some(true));
+        assert_eq!(s.state()["wallpaper"]["mpv"]["hwdec"], false);
         assert!(s.command("wallpaper.set", &json!({ "mpv": { "change_every": -1 } })).is_err());
 
         let dir = tempfile::tempdir().unwrap();

@@ -537,7 +537,7 @@ impl Session {
         let desk = &self.desk;
         let line = |l: &startup::Line| json!({ "number": l.number, "file": l.file, "text": l.text, "movable": l.movable });
         // What mpvpaper would play a folder with now, for the page's
-        // timer and shuffle switches.
+        // timer and shuffle switches, and where it decodes.
         let mpv_argv = setter::mpvpaper_for_folder(
             scan.map(|s| s.procs.as_slice()).unwrap_or_default(),
             &w.mpvpaper,
@@ -547,6 +547,7 @@ impl Session {
         let mpv = json!({
             "changeEvery": setter::slideshow(&mpv_argv).unwrap_or(0),
             "shuffle": setter::shuffled(&mpv_argv),
+            "hwdec": setter::decodes_on_card(&mpv_argv),
         });
         json!({
             "settings": w,

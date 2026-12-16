@@ -423,6 +423,9 @@ already run, with your own options for it.
   | mpvpaper | yes | yes, with a timer and shuffle |
 
   If the program can't open a file, your current wallpaper stays up and the page says why.
+* **Decode on the graphics card** (mpvpaper): videos take far less of the processor this way. It is
+  on when hyprcustard chooses mpvpaper's options. With options of your own, it is off until you
+  switch it on.
 * **Colors follow the wallpaper**: each pick recolors the desktop to match, using your Colors
   page settings.
 

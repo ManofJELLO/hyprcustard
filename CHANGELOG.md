@@ -3,6 +3,13 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Video wallpapers can be decoded on the graphics card.** A switch on the
+  Wallpaper page, for mpvpaper. In our tests it took a third to an eighth of
+  the processor time. On when hyprcustard chooses mpvpaper's options; yours
+  are left as they are until you switch it on.
+
 ## 0.29.0
 
 - **Neubrutalism's floating windows are square, with one hard shadow.** With

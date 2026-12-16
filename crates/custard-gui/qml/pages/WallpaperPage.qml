@@ -114,7 +114,7 @@ Item {
         App.run("wallpaper.set", changes)
     }
 
-    readonly property var mpv: wall.mpv || ({ changeEvery: 0, shuffle: false })
+    readonly property var mpv: wall.mpv || ({ changeEvery: 0, shuffle: false, hwdec: false })
     // The timer to go back to when it is turned on again, in seconds.
     property int lastTimer: 300
 
@@ -130,6 +130,13 @@ Item {
             page.lastTimer = changes.change_every
         page.set({ mpv: changes })
         if (page.monitors.some(function (m) { return !!m.wallpaper && m.wallpaper.folder }))
+            Qt.callLater(page.reapply)
+    }
+
+    // Where mpvpaper decodes: anything it has up is played again with it.
+    function setDecoding(on) {
+        page.set({ mpv: { hwdec: on } })
+        if ((page.wall.programs || []).some(p => p.id === "mpvpaper" && p.running))
             Qt.callLater(page.reapply)
     }
 
@@ -403,6 +410,23 @@ Item {
                             var fit = ["fill", "fit", "stretch"][index]
                             if (fit !== (page.choice.fit || "fill"))
                                 page.setAndApply({ fit: fit })
+                        }
+                    }
+                }
+
+                FieldRow {
+                    visible: !!page.using && page.using.id === "mpvpaper"
+                    width: parent.width
+                    label: "Videos"
+                    hint: "Far less work for the processor, and less memory. If a video stays black or "
+                          + "flickers with your graphics driver, switch it off."
+                    Toggle {
+                        height: Theme.rowHeight
+                        text: "Decode on the graphics card"
+                        checked: page.mpv.hwdec === true
+                        onToggled: {
+                            page.setDecoding(checked)
+                            checked = Qt.binding(() => page.mpv.hwdec === true)
                         }
                     }
                 }

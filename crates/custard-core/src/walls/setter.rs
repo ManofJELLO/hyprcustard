@@ -425,7 +425,8 @@ pub fn mpvpaper_with(argv: &[String], output: &str, path: &str) -> Vec<String> {
 /// mpvpaper's command for someone who has not run it before: paused while a
 /// window covers it, silent, and filling the screen as asked. A file loops;
 /// a folder plays through and starts again, each image staying five
-/// minutes (mpv's default is one second).
+/// minutes (mpv's default is one second). Videos are decoded on the graphics
+/// card where mpv knows that to be safe, and on the processor elsewhere.
 fn mpvpaper_default(fit: &str, folder: bool) -> Vec<String> {
     let mut opts = String::from(if folder {
         "no-audio loop-playlist image-display-duration=300"
@@ -437,18 +438,25 @@ fn mpvpaper_default(fit: &str, folder: bool) -> Vec<String> {
         "stretch" => opts.push_str(" keepaspect=no"),
         _ => opts.push_str(" panscan=1.0"),
     }
+    opts.push(' ');
+    opts.push_str(HWDEC);
     ["mpvpaper", "-p", "-o", &opts, "ALL", ""].map(String::from).to_vec()
 }
+
+/// mpv's option for decoding on the graphics card, with the methods it
+/// trusts.
+const HWDEC: &str = "hwdec=auto-safe";
 
 /// Whether an mpvpaper command line has the options [`mpvpaper_default`]
 /// gives, for any fit and either kind of pick.
 /// The page's own choices ([`with_choices`]) are left out of the
 /// comparison, so one started with them is still hyprcustard's.
 fn ours(argv: &[String]) -> bool {
-    let argv = with_shuffle(&without_slideshow(argv), false);
+    let plain = |argv: &[String]| with_hwdec(&with_shuffle(argv, false), false);
+    let argv = plain(&without_slideshow(argv));
     ["fill", "fit", "stretch"].iter().any(|fit| {
         [false, true].iter().any(|folder| {
-            let d = mpvpaper_default(fit, *folder);
+            let d = plain(&mpvpaper_default(fit, *folder));
             argv.len() == d.len() && argv[1..4] == d[1..4]
         })
     })
@@ -471,10 +479,14 @@ pub fn mpvpaper_for_folder(
     with_choices(&template, choices, true)
 }
 
-/// The page's choices laid over an mpvpaper command: the slideshow timer
-/// and shuffling, which only mean anything for a folder.
+/// The page's choices laid over an mpvpaper command: where videos are
+/// decoded, and the slideshow timer and shuffling, which only mean anything
+/// for a folder.
 pub fn with_choices(argv: &[String], c: &MpvChoices, folder: bool) -> Vec<String> {
     let mut out = argv.to_vec();
+    if let Some(on) = c.hwdec {
+        out = with_hwdec(&out, on);
+    }
     if !folder {
         return out;
     }
@@ -520,6 +532,13 @@ pub fn shuffled(argv: &[String]) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether mpv is asked to decode on the graphics card.
+pub fn decodes_on_card(argv: &[String]) -> bool {
+    mpv_options_at(argv)
+        .and_then(|i| argv[i].split_whitespace().rfind(|t| is_hwdec(t)))
+        .is_some_and(|t| !t.ends_with("=no"))
+}
+
 /// The command without its slideshow option, every other argument kept.
 fn without_slideshow(argv: &[String]) -> Vec<String> {
     let pos = mpvpaper_positions(argv);
@@ -546,24 +565,40 @@ fn without_slideshow(argv: &[String]) -> Vec<String> {
 
 /// The command with mpv's `shuffle` added to or taken out of its options.
 fn with_shuffle(argv: &[String], on: bool) -> Vec<String> {
+    with_option(argv, is_shuffle, on.then_some("shuffle"))
+}
+
+/// The command decoding on the graphics card, or not. One that does already
+/// keeps the method the user chose.
+fn with_hwdec(argv: &[String], on: bool) -> Vec<String> {
+    if on && decodes_on_card(argv) {
+        return argv.to_vec();
+    }
+    with_option(argv, is_hwdec, on.then_some(HWDEC))
+}
+
+/// The command with the mpv options `which` picks out replaced by `option`,
+/// or only taken out.
+fn with_option(argv: &[String], which: fn(&str) -> bool, option: Option<&str>) -> Vec<String> {
     let mut out = argv.to_vec();
-    match mpv_options_at(&out) {
-        Some(i) => {
-            let mut tokens: Vec<&str> =
-                out[i].split_whitespace().filter(|t| !is_shuffle(t)).collect();
-            if on {
-                tokens.push("shuffle");
-            }
+    match (mpv_options_at(&out), option) {
+        (Some(i), _) => {
+            let tokens: Vec<&str> =
+                out[i].split_whitespace().filter(|t| !which(t)).chain(option).collect();
             out[i] = tokens.join(" ");
         }
-        None if on => {
+        (None, Some(option)) => {
             if let Some(&at) = mpvpaper_positions(&out).first() {
-                out.splice(at..at, ["-o".to_string(), "shuffle".to_string()]);
+                out.splice(at..at, ["-o".to_string(), option.to_string()]);
             }
         }
-        None => {}
+        (None, None) => {}
     }
     out
+}
+
+fn is_hwdec(token: &str) -> bool {
+    token.trim_start_matches('-').starts_with("hwdec=")
 }
 
 fn is_shuffle(token: &str) -> bool {
@@ -877,13 +912,17 @@ mod tests {
         // Nobody's options to keep: sensible ones.
         let steps = plan(&req("mpvpaper", None, &png), &[]).unwrap();
         let Step::Start(a) = &steps[0] else { panic!() };
-        assert_eq!(a.join(" "), format!("mpvpaper -p -o no-audio loop panscan=1.0 ALL {p}"));
+        assert_eq!(
+            a.join(" "),
+            format!("mpvpaper -p -o no-audio loop panscan=1.0 hwdec=auto-safe ALL {p}")
+        );
         assert_eq!(steps.len(), 1);
         // A folder plays through rather than repeating its first file —
         // also after a file hyprcustard started with its own options.
         let steps = plan(&req("mpvpaper", None, dir.path()), &[]).unwrap();
         let Step::Start(a) = &steps[0] else { panic!() };
-        let folder_opts = "no-audio loop-playlist image-display-duration=300 panscan=1.0";
+        let folder_opts =
+            "no-audio loop-playlist image-display-duration=300 panscan=1.0 hwdec=auto-safe";
         assert_eq!(a[3], folder_opts);
         let ours_running = vec![(8, mpvpaper_with(&mpvpaper_default("fill", false), "ALL", &p))];
         let steps = plan(&req("mpvpaper", None, dir.path()), &ours_running).unwrap();
@@ -914,6 +953,39 @@ mod tests {
     }
 
     #[test]
+    fn videos_are_decoded_where_the_page_says() {
+        let v = |opts: &str| {
+            ["mpvpaper", "-p", "-o", opts, "ALL", "/w/a.mp4"].map(String::from).to_vec()
+        };
+        let on = MpvChoices { hwdec: Some(true), ..Default::default() };
+        let off = MpvChoices { hwdec: Some(false), ..Default::default() };
+        let theirs = v("no-audio --loop-file --video-zoom=.45");
+        assert!(!decodes_on_card(&theirs));
+        assert_eq!(with_choices(&theirs, &MpvChoices::default(), false), theirs, "left as it is");
+        // For one file as for a folder, and gone again as if never there.
+        for folder in [false, true] {
+            let got = with_choices(&theirs, &on, folder);
+            assert_eq!(got[3], "no-audio --loop-file --video-zoom=.45 hwdec=auto-safe");
+            assert!(decodes_on_card(&got));
+            assert_eq!(with_choices(&got, &on, folder), got);
+            assert_eq!(with_choices(&got, &off, folder), theirs);
+        }
+        // A method of their own is kept, and one that says no is replaced.
+        assert_eq!(with_choices(&v("--hwdec=vaapi loop"), &on, false), v("--hwdec=vaapi loop"));
+        assert_eq!(with_choices(&v("hwdec=no loop"), &on, false), v("loop hwdec=auto-safe"));
+        // With no options at all, they are added.
+        let bare = ["mpvpaper", "ALL", "/w/a.mp4"].map(String::from);
+        assert_eq!(with_choices(&bare, &on, false)[1..3], ["-o", "hwdec=auto-safe"]);
+
+        // hyprcustard's own does, also when an older version started it
+        // without, and either way it is still hyprcustard's.
+        assert!(decodes_on_card(&mpvpaper_default("fill", false)));
+        assert!(ours(&v("no-audio loop panscan=1.0")));
+        assert!(ours(&v("no-audio loop panscan=1.0 hwdec=auto-safe")));
+        assert!(!ours(&theirs));
+    }
+
+    #[test]
     fn the_timer_and_shuffle_are_laid_over_any_command() {
         let v = |s: &[&str]| s.iter().map(|a| a.to_string()).collect::<Vec<_>>();
         let theirs = v(&[
@@ -931,7 +1003,7 @@ mod tests {
 
         // Five minutes, in order: the timer goes in before the output,
         // shuffle comes out, and the rest is theirs.
-        let c = MpvChoices { change_every: Some(300), shuffle: Some(false) };
+        let c = MpvChoices { change_every: Some(300), shuffle: Some(false), hwdec: None };
         let got = with_choices(&theirs, &c, true);
         assert_eq!(
             got,
@@ -952,7 +1024,8 @@ mod tests {
         assert!(!shuffled(&got));
         assert_eq!(with_choices(&got, &c, true), got, "laid over twice, the same");
         // Off takes the timer out; None leaves the command alone.
-        let off = with_choices(&got, &MpvChoices { change_every: Some(0), shuffle: None }, true);
+        let off =
+            with_choices(&got, &MpvChoices { change_every: Some(0), ..Default::default() }, true);
         assert_eq!(slideshow(&off), None);
         assert_eq!(with_choices(&theirs, &MpvChoices::default(), true), theirs);
         // A single file is not a slideshow.

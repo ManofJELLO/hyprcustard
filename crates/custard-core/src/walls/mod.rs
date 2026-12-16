@@ -50,6 +50,10 @@ pub struct MpvChoices {
     /// Play a folder in a random order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shuffle: Option<bool>,
+    /// Decode videos on the graphics card. hyprcustard's own command does
+    /// unless this is off; the user's does as they wrote it until chosen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hwdec: Option<bool>,
 }
 
 impl Default for WallSettings {
