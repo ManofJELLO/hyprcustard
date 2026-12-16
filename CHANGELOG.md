@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.31.0
 
 - **Desktop keys.** The Keys page sets the keys a desktop is expected to have:
   volume, playback, brightness, screenshots, the lock screen and the bar's

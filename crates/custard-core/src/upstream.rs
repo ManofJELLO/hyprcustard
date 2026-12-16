@@ -87,6 +87,11 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     // FSC 0.12.
     ("history", "prints to a terminal; the popup's PAST list (Ctrl+H) shows them"),
     ("mcp", "hidden: the agent starts it itself as its screen tool"),
+    // FSC 0.19.
+    (
+        "report",
+        "writes a file about the computer's speed, from a terminal; nothing for a key to do",
+    ),
     // FSC 0.14.
     (
         "palette",

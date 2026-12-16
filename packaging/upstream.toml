@@ -1,6 +1,6 @@
 # The upstream versions hyprcustard was last checked against, by
 # `make upstream-check` (scripts/upstream-check). Written by it; commit it
 # with the release.
-hws = "cb8d2ab3dc920b1f04b19a36c0719dcb2e24f33a"
+hws = "2ff287aa205230056e2f909b59d12cd991b54552"
 hws_hyprland = "0.57.2"
-fsc = "v0.18.0"
+fsc = "v0.19.0"
