@@ -52,7 +52,7 @@ What you can do with it:
   choose what it shows, and have it start at login.
 * **Lock screen and idle**: hyprlock in your style, colors, font and wallpaper, and hypridle to
   lock, turn the screen off or suspend after the times you choose. Both are optional.
-* **Hotkeys**: keys for volume, brightness, screenshots, the lock screen and the bar's panels, and
+* **Hotkeys**: keys for volume, brightness, screenshots, your default apps, the lock screen and the bar's panels, and
   a list on the bar of what every hotkey you have does.
 * **Default apps**: which browser, file manager, editor, viewer and terminal things open in, chosen
   in one place. Apps that run in a terminal work too.
@@ -726,8 +726,8 @@ renamed to end in `.yours`, and **Go back to mine** puts it back as it was.
 ## Keys
 
 **Desktop keys** are the ones a desktop is expected to have: volume, mute, playback, brightness,
-screenshots of an area, a window or the screen, the lock screen, and the bar's launcher, power
-menu, notifications and panels. All are off until you turn them on. Each is saved as you change it,
+screenshots of an area, a window or the screen, your default terminal, browser, file manager,
+editor and email app, the lock screen, and the bar's launcher, power menu, notifications and panels. All are off until you turn them on. Each is saved as you change it,
 in a block of its own.
 
 * **Turn on the suggested keys** turns on each one that works on this computer, that no key of
@@ -735,6 +735,8 @@ in a block of its own.
 * A key you already have for something is named beside it, and so is whatever else a key does.
   Your own keys are never changed.
 * One that needs a program you don't have says which.
+* A key for a default app starts the one chosen on [Default apps](#default-apps) when you press it,
+  so it never needs changing here. Terminal apps open in your terminal.
 * Screenshots are saved in a folder you choose, and copied, ready to paste.
 
 **Shader keys** toggle a shader on the focused window, and **At session start** holds calls to run

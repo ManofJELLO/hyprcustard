@@ -3,6 +3,15 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Keys for your default apps.** The Keys page can put your terminal, browser,
+  file manager, text editor and email app on a key. Each starts the one chosen
+  on the Default apps page when you press it, so changing your mind there is
+  enough. Keys of your own that start one already are named.
+- **Tray icons the size of the bar's own.** They were a fixed 16 pixels; now
+  they match the marks beside them and grow with the bar's font.
+
 ## 0.33.0
 
 - **Default apps.** A new page chooses the browser, email app, file manager,

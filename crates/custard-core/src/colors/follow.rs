@@ -246,13 +246,13 @@ pub const WIFI_JOIN: &str = "--wifi-join";
 pub const PRINT_JOBS: &str = "--print-jobs";
 
 /// Ids of running watchers, other than this process. One that is on an
-/// errand for the bar (a Wi-Fi network to join, the hotkeys, print jobs) is not watching
+/// errand for the bar (a Wi-Fi network to join, the hotkeys, print jobs) or a key is not watching
 /// anything.
 pub fn running_pids() -> Vec<u32> {
     let errand = |pid: &u32| {
         std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| {
             let first = c.split(|b| *b == 0).nth(1);
-            [WIFI_JOIN, PRINT_JOBS, crate::hotkeys::FLAG]
+            [WIFI_JOIN, PRINT_JOBS, crate::hotkeys::FLAG, crate::default_apps::OPEN]
                 .iter()
                 .any(|f| first == Some(f.as_bytes()))
         })

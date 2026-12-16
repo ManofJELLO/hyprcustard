@@ -4,13 +4,16 @@ import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 
-// The system tray. Right-click an icon for its menu.
+// The system tray. Right-click an icon for its menu. The icons are as big as
+// the bar's own marks, the system one (SystemModule) in particular.
 RowLayout {
     id: tray
     required property var bar
     property bool shown: true
 
-    spacing: 10
+    readonly property int iconSize: Math.min(Math.round(Theme.fontSize * 1.5), Config.height - 8)
+
+    spacing: Theme.groupPad
     // The bar's right-hand group is anchored on the right, so new icons go on
     // the left: the ones already there stay where they are.
     layoutDirection: Qt.RightToLeft
@@ -27,8 +30,8 @@ RowLayout {
         delegate: Item {
             id: slot
             required property SystemTrayItem modelData
-            implicitWidth: 16
-            implicitHeight: 16
+            implicitWidth: tray.iconSize
+            implicitHeight: tray.iconSize
 
             IconImage {
                 anchors.fill: parent

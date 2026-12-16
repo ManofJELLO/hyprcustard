@@ -1,8 +1,8 @@
 import QtQuick
 import dev.hyprcustard.gui
 
-// The keys a desktop has: volume, brightness, screenshots, the lock screen
-// and the bar's panels. All are off until turned on, and each is written to
+// The keys a desktop has: volume, brightness, screenshots, the default apps,
+// the lock screen and the bar's panels. All are off until turned on, and each is written to
 // the config as it is changed.
 //
 // Every row has the same height and the same columns whatever there is to
@@ -14,8 +14,8 @@ Card {
     readonly property var groups: card.view.groups || []
 
     title: "Desktop keys"
-    subtitle: "Volume, brightness, screenshots, the lock screen and the bar's panels. Turn on "
-              + "the ones you want; keys you have already are left alone, and named here."
+    subtitle: "Volume, brightness, screenshots, your default apps, the lock screen and the bar's "
+              + "panels. Turn on the ones you want; keys you have already are left alone, and named here."
 
     function look() {
         if (card.visible && App.ready)
@@ -39,7 +39,13 @@ Card {
             return (k.enabled ? "You also have this on " : "You have this on ") + k.yours.join(", ")
         if (k.clash && k.clash.length > 0)
             return "You use this key for: " + k.clash.join(", ")
-        return ""
+        return k.app ? "Opens " + k.app : ""
+    }
+    // Whether that is something to look at: two things on one key, or two
+    // keys for one thing.
+    function warns(k) {
+        return !!k && !k.needs && k.enabled === true
+               && ((k.clash || []).length > 0 || (k.yours || []).length > 0)
     }
 
     ButtonRow {
@@ -142,7 +148,7 @@ Card {
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
-                        color: !row.it.needs && row.it.enabled && text !== "" ? Theme.warn : Theme.muted
+                        color: card.warns(row.it) ? Theme.warn : Theme.muted
                         font.pixelSize: Theme.fontSizeSmall
                         FontMetrics { id: metrics; font: said.font }
                     }

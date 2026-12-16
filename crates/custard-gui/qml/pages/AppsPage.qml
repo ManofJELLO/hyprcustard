@@ -93,7 +93,7 @@ Item {
                 Layout.fillWidth: true
                 title: "Links and files"
                 subtitle: "What opens when you click a link or a file. Where nothing is chosen, the first "
-                          + "installed app that says it can does."
+                          + "installed app that says it can does. The Keys page has a key for the main ones."
 
                 Repeater {
                     // A count rather than the list: a new state changes what

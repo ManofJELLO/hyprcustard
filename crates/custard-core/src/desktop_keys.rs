@@ -8,7 +8,7 @@
 //! touched. It is not an editor for every key binding: those stay in the
 //! config.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 
 use crate::bar_keys::{self, Kind};
 use crate::block::{self, Markers};
+use crate::default_apps::{self, Opener};
 use crate::error::{Error, Result};
 use crate::hotkeys::{self, Live};
 use crate::model::lua_quote;
@@ -35,6 +36,7 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("sound", "Sound and playback"),
     ("screen", "Screen brightness"),
     ("shots", "Screenshots"),
+    ("apps", "Your default apps"),
     ("desktop", "Desktop"),
 ];
 
@@ -55,6 +57,11 @@ pub enum Action {
     ShotArea,
     ShotScreen,
     ShotWindow,
+    OpenTerminal,
+    OpenBrowser,
+    OpenFiles,
+    OpenEditor,
+    OpenMail,
     Lock,
     Launcher,
     PowerMenu,
@@ -67,7 +74,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the page's order.
-    pub const ALL: [Action; 20] = [
+    pub const ALL: [Action; 25] = [
         Action::VolumeUp,
         Action::VolumeDown,
         Action::Mute,
@@ -80,6 +87,11 @@ impl Action {
         Action::ShotArea,
         Action::ShotScreen,
         Action::ShotWindow,
+        Action::OpenTerminal,
+        Action::OpenBrowser,
+        Action::OpenFiles,
+        Action::OpenEditor,
+        Action::OpenMail,
         Action::Lock,
         Action::Launcher,
         Action::PowerMenu,
@@ -105,6 +117,11 @@ impl Action {
             Action::ShotArea => "Screenshot of an area",
             Action::ShotScreen => "Screenshot of the screen",
             Action::ShotWindow => "Screenshot of the window",
+            Action::OpenTerminal => "Terminal",
+            Action::OpenBrowser => "Web browser",
+            Action::OpenFiles => "File manager",
+            Action::OpenEditor => "Text editor",
+            Action::OpenMail => "Email",
             Action::Lock => "Lock the screen",
             Action::Launcher => "Launcher",
             Action::PowerMenu => "Power menu",
@@ -128,7 +145,20 @@ impl Action {
             | Action::PreviousTrack => "sound",
             Action::BrightnessUp | Action::BrightnessDown => "screen",
             Action::ShotArea | Action::ShotScreen | Action::ShotWindow => "shots",
+            a if a.opens().is_some() => "apps",
             _ => "desktop",
+        }
+    }
+
+    /// The default app it starts, as [`default_apps`] calls it.
+    pub fn opens(self) -> Option<&'static str> {
+        match self {
+            Action::OpenTerminal => Some(default_apps::TERMINAL),
+            Action::OpenBrowser => Some("browser"),
+            Action::OpenFiles => Some("files"),
+            Action::OpenEditor => Some("editor"),
+            Action::OpenMail => Some("mail"),
+            _ => None,
         }
     }
 
@@ -148,6 +178,11 @@ impl Action {
             Action::ShotArea => "Print",
             Action::ShotScreen => "SHIFT + Print",
             Action::ShotWindow => "ALT + Print",
+            Action::OpenTerminal => "SUPER + Return",
+            Action::OpenBrowser => "SUPER + B",
+            Action::OpenFiles => "SUPER + E",
+            Action::OpenEditor => "SUPER + T",
+            Action::OpenMail => "XF86Mail",
             Action::Lock => "SUPER + L",
             Action::Launcher => "SUPER + Space",
             Action::PowerMenu => "SUPER + BackSpace",
@@ -251,6 +286,10 @@ pub struct Tools {
     pub backlight: bool,
     /// What the bar's power menu and the page lock with; empty for nothing.
     pub lock: String,
+    /// What starts the default apps: `custard-watch`, with its folder.
+    pub watcher: Option<String>,
+    /// The apps it would start now, for those there are.
+    pub apps: HashMap<Action, Opener>,
 }
 
 /// The programs [`Tools`] looks for.
@@ -269,6 +308,7 @@ const PROGRAMS: &[&str] = &[
 impl Tools {
     /// Look.
     pub fn read(settings: &bar::BarSettings, machine: &bar::Machine, config_home: &Path) -> Tools {
+        let found = default_apps::Scan::read(&default_apps::Places::session());
         let lock =
             bar::power_commands(settings, machine)["lock"].as_str().unwrap_or("").to_string();
         // With no locker found the power menu asks logind, which does
@@ -291,6 +331,11 @@ impl Tools {
             },
             backlight: machine.laptop.backlight,
             lock,
+            watcher: crate::colors::follow::binary().map(|p| quote(&p.to_string_lossy())),
+            apps: Action::ALL
+                .iter()
+                .filter_map(|a| Some((*a, found.opener(a.opens()?)?)))
+                .collect(),
         }
     }
 
@@ -337,6 +382,17 @@ pub fn command(
             Err("Needs wpctl (wireplumber) or pactl (libpulse)")
         }
     };
+    if let Some(id) = action.opens() {
+        let Some(watcher) = &tools.watcher else {
+            return Err("Needs custard-watch, which comes with hyprcustard");
+        };
+        return match tools.apps.contains_key(&action) {
+            true => Ok(format!("{watcher} {} {id}", default_apps::OPEN)),
+            false if action == Action::OpenTerminal => Err("Needs a terminal, such as kitty"),
+            false if action == Action::OpenMail => Err("No email app is installed"),
+            false => Err("No installed app can be this one"),
+        };
+    }
     const PLAYER: &str = "Needs hyprcustard's bar or playerctl";
     const LIGHT: &str = "Needs hyprcustard's bar or brightnessctl";
     match action {
@@ -392,6 +448,8 @@ pub fn command(
         Action::SystemPanel => bar("system", "toggle").ok_or(BAR),
         Action::SoundPanel => bar("sound", "toggle").ok_or(BAR),
         Action::WirelessPanel => bar("wireless", "toggle").ok_or(BAR),
+        // Those that start an app were all answered above.
+        _ => Err("Nothing does this"),
     }
 }
 
@@ -599,6 +657,11 @@ pub fn recognize(command: &str) -> Option<Action> {
             _ => return None,
         });
     }
+    if let Some((_, id)) = lower.split_once(default_apps::OPEN) {
+        if word(crate::colors::follow::PROGRAM) {
+            return Action::ALL.into_iter().find(|a| a.opens() == Some(id.trim()));
+        }
+    }
     // Up or down, by a step with a sign on either side of it: 5%+, +5%.
     let step = || {
         lower.split_whitespace().skip(1).find_map(|w| {
@@ -707,6 +770,8 @@ pub struct Note {
     pub yours: Vec<String>,
     /// What else the key does, for a key of the user's own that is the same.
     pub clash: Vec<String>,
+    /// The app it starts now, for one that starts an app.
+    pub app: String,
 }
 
 /// The user's own of the keys Hyprland has now: all but the ones this app's
@@ -738,16 +803,20 @@ pub fn yours(live: Vec<Live>, written: &str) -> Vec<Live> {
 
 /// The notes, one per key. `theirs` are the user's own keys ([`yours`]).
 pub fn notes(s: &KeySettings, tools: &Tools, theirs: &[Live]) -> Vec<Note> {
+    let openers: Vec<(Action, &Opener)> =
+        Action::ALL.iter().filter_map(|a| Some((*a, tools.apps.get(a)?))).collect();
+    let opens = |c: &str| default_apps::recognize(c, &openers, Action::OpenTerminal);
     s.keys
         .iter()
         .map(|k| {
-            let does = |l: &Live| l.command().and_then(recognize);
+            let does = |l: &Live| l.command().and_then(|c| recognize(c).or_else(|| opens(c)));
             let same = |l: &Live| {
                 hotkeys::split_key(&k.key)
                     .is_some_and(|(m, name)| m == l.mods && name.eq_ignore_ascii_case(&l.key))
             };
             let mut note = Note {
                 needs: command(k.action, tools, &s.shots).err().unwrap_or("").to_string(),
+                app: tools.apps.get(&k.action).map(|o| o.name.clone()).unwrap_or_default(),
                 ..Default::default()
             };
             for l in theirs {
@@ -807,6 +876,7 @@ pub fn view(s: &KeySettings, notes: &[Note]) -> Value {
                     "needs": n.needs,
                     "yours": n.yours,
                     "clash": n.clash,
+                    "app": n.app,
                 }))
                 .collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
@@ -824,6 +894,21 @@ mod tests {
             programs: programs.iter().copied().collect(),
             backlight: true,
             lock: "hyprlock".into(),
+            watcher: Some("/usr/bin/custard-watch".into()),
+            apps: Action::ALL
+                .iter()
+                .filter_map(|a| {
+                    let (name, program) = match a.opens()? {
+                        "terminal" => ("kitty", "kitty"),
+                        "browser" => ("Firefox", "firefox"),
+                        "files" => ("Yazi", "yazi"),
+                        "editor" => ("Neovim", "nvim"),
+                        _ => ("Thunderbird", "thunderbird"),
+                    };
+                    let programs = [program.to_string()].into();
+                    Some((*a, Opener { name: name.into(), programs }))
+                })
+                .collect(),
         }
     }
 
@@ -977,6 +1062,14 @@ mod tests {
         let n = notes(&s, &t, &yours(more.clone(), &written));
         assert_eq!(at(&n, Action::Mute).yours.len(), 1);
         assert_eq!(at(&n, Action::Lock).clash, ["Open kitty"]);
+        // Known by the program, whatever app is chosen; one that runs in the
+        // terminal is not the terminal.
+        assert_eq!(at(&n, Action::OpenTerminal).yours, ["Super + L"]);
+        assert_eq!(at(&n, Action::OpenTerminal).app, "kitty");
+        more.push(live(64, "E", "kitty yazi"));
+        let n2 = notes(&s, &t, &yours(more.clone(), &written));
+        assert_eq!(at(&n2, Action::OpenFiles).yours, ["Super + E"]);
+        assert_eq!(at(&n2, Action::OpenTerminal).yours, ["Super + L"]);
         assert_eq!(at(&n, Action::ShotScreen).yours, ["Super + Home"]);
     }
 

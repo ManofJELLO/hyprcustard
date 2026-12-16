@@ -1090,6 +1090,118 @@ pub fn set_terminal(places: &Places, scan: &Scan, app: &str, keep: usize) -> Res
 }
 
 // ---------------------------------------------------------------------------
+// Starting one
+// ---------------------------------------------------------------------------
+
+/// What has the watcher's program start a default app instead, for a hotkey:
+/// the app is looked up when the key is pressed, so the key follows what is
+/// chosen here or anywhere else.
+pub const OPEN: &str = "--open";
+
+/// The terminal's name beside the [`KINDS`]' in [`OPEN`].
+pub const TERMINAL: &str = "terminal";
+
+/// An app a key can start, and how to know the user's own keys for it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Opener {
+    /// What would start now.
+    pub name: String,
+    /// The programs of every app that could be chosen, without their
+    /// folders.
+    pub programs: BTreeSet<String>,
+}
+
+impl Scan {
+    /// The app a key for `id` starts: the chosen one, or the first one there
+    /// is. Not another app's helper, which has nothing to show by itself.
+    fn starts(&self, id: &str) -> Option<&App> {
+        if id == TERMINAL {
+            return self.terminal().0;
+        }
+        let kind = kind(id)?;
+        let now = self.opens(kind.types[0].0).file.and_then(|f| self.shown(&f.id));
+        now.filter(|a| !a.hidden).or_else(|| self.choices(kind, None).first().copied())
+    }
+
+    /// See [`Opener`]; `None` when there is nothing to start.
+    pub fn opener(&self, id: &str) -> Option<Opener> {
+        let app = self.starts(id)?;
+        let all = match kind(id) {
+            Some(k) => self.choices(k, Some(app)),
+            None => self.emulators(),
+        };
+        Some(Opener {
+            name: app.name.clone(),
+            programs: all.iter().map(|a| base(&a.program).to_string()).collect(),
+        })
+    }
+
+    /// The command that starts the app for `id`, with nothing to open.
+    pub fn start(&self, id: &str) -> Result<Vec<String>> {
+        if id != TERMINAL && kind(id).is_none() {
+            return Err(Error::other(format!("there is no default app called {id}")));
+        }
+        let app = self.starts(id).ok_or_else(|| {
+            Error::other(match kind(id) {
+                Some(k) => format!("no installed app says it opens {}", k.opens),
+                None => "no terminal was found".into(),
+            })
+        })?;
+        let mut command = bare(&app.exec);
+        if app.terminal {
+            let terminal = self.terminal().0.ok_or_else(|| {
+                Error::other(format!("{} runs in a terminal, and none was found", app.name))
+            })?;
+            command.splice(0..0, terminal.run_in());
+        }
+        Ok(command)
+    }
+}
+
+/// An `Exec` line's words without the places for files and links.
+fn bare(exec: &str) -> Vec<String> {
+    let code = |w: &String| {
+        w.len() == 2 && w.starts_with('%') && w.ends_with(|c: char| c.is_ascii_alphabetic())
+    };
+    words(exec).into_iter().filter(|w| !code(w)).map(|w| w.replace("%%", "%")).collect()
+}
+
+/// Which of `openers` a command of the user's starts, by its program: past
+/// what only wraps it, and for a terminal given something to run, by that.
+pub fn recognize<T: Copy + PartialEq>(
+    command: &str,
+    openers: &[(T, &Opener)],
+    terminal: T,
+) -> Option<T> {
+    let words = words(command);
+    let mut rest = words.as_slice();
+    if let [uwsm, app, more @ ..] = rest {
+        if base(uwsm) == "uwsm" && app == "app" {
+            rest = more;
+        }
+    }
+    let skip = |w: &[String]| {
+        w.iter().take_while(|w| w.starts_with('-') || *w == "exec" || *w == "start").count()
+    };
+    rest = &rest[skip(rest)..];
+    let of = |program: &str| -> Vec<T> {
+        let named = openers.iter().filter(|(_, o)| o.programs.contains(base(program)));
+        named.map(|(t, _)| *t).collect()
+    };
+    let (program, args) = rest.split_first()?;
+    if of(program).contains(&terminal) {
+        let args = &args[skip(args)..];
+        let Some(inner) = args.first() else { return Some(terminal) };
+        return of(inner).into_iter().find(|t| *t != terminal);
+    }
+    // A link or a file of its own is something else.
+    if args.iter().any(|a| !a.starts_with('-') || a.starts_with("--app") || a.contains("://")) {
+        return None;
+    }
+    of(program).first().copied()
+}
+
+// ---------------------------------------------------------------------------
 // TERMINAL
 // ---------------------------------------------------------------------------
 
@@ -1323,6 +1435,50 @@ mod tests {
         assert!(set_terminal(&places, &scan, "view.desktop", 3).is_err());
         set_terminal(&places, &scan, "", 3).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "# mine\n");
+    }
+
+    #[test]
+    fn a_key_starts_what_is_chosen() {
+        let (_dir, places) = machine();
+        let start = |id: &str| Scan::read(&places).start(id);
+        // Nothing chosen: what would open a link, without a link.
+        assert_eq!(start("browser").unwrap(), ["env", "A=1", "sh"]);
+        assert_eq!(start("editor").unwrap(), ["sh", "-e", "sh"]);
+        assert_eq!(start(TERMINAL).unwrap(), ["sh"]);
+        assert!(start("mail").is_err() && start("nope").is_err());
+        choose(&places, "editor", "gedit.desktop").unwrap();
+        assert_eq!(start("editor").unwrap(), ["true"]);
+        // A terminal app, through the file that opens it in one.
+        choose(&places, "editor", "edit.desktop").unwrap();
+        assert_eq!(start("editor").unwrap(), ["sh", "-e", "sh"]);
+        assert_eq!(Scan::read(&places).opener("editor").unwrap().name, "Edit");
+        assert_eq!(bare("app --title 50%% -- %U"), ["app", "--title", "50%", "--"]);
+    }
+
+    #[test]
+    fn a_key_of_their_own_is_known_by_its_program() {
+        let of = |programs: &[&str]| Opener {
+            name: String::new(),
+            programs: programs.iter().map(|p| p.to_string()).collect(),
+        };
+        let (t, f, b) = (of(&["kitty", "foot"]), of(&["yazi", "thunar"]), of(&["firefox"]));
+        let all = [('t', &t), ('f', &f), ('b', &b)];
+        for (command, what) in [
+            ("kitty", Some('t')),
+            ("/usr/bin/kitty --single-instance", Some('t')),
+            ("uwsm app -- foot", Some('t')),
+            ("kitty yazi", Some('f')),
+            ("kitty -e yazi ~/Downloads", Some('f')),
+            ("kitty btop", None),
+            ("thunar", Some('f')),
+            ("thunar ~/Downloads", None),
+            ("firefox --new-window", Some('b')),
+            ("firefox https://example.org", None),
+            ("rofi -show drun", None),
+            ("", None),
+        ] {
+            assert_eq!(recognize(command, &all, 't'), what, "{command}");
+        }
     }
 
     #[test]

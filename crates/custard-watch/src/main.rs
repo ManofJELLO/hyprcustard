@@ -18,7 +18,8 @@
 //! it waits until nothing is, or the last change was too recent, in which
 //! case it waits out the minimum gap.
 //!
-//! It also has three errands of the bar's, which have nothing to do with
+//! It also starts the default app a hotkey asks for, and has three errands
+//! of the bar's, which have nothing to do with
 //! wallpapers but need a program that is installed and small: joining a
 //! Wi-Fi network ([`wifi`]), telling what every key does ([`hotkeys`]), and
 //! following the user's print jobs ([`print`]).
@@ -37,7 +38,7 @@ mod wifi;
 use custard_core::colors::follow::{self, Follower, Next, Status};
 use custard_core::colors::{self, named, targets, wallpaper, ColorSettings};
 use custard_core::settings::Settings;
-use custard_core::{hotkeys, hyprctl, paths};
+use custard_core::{default_apps, hotkeys, hyprctl, paths};
 use inotify::{Inotify, WatchDescriptor, WatchMask};
 
 /// What wakes the main loop.
@@ -68,6 +69,9 @@ Options:
                      by its D-Bus path, with the password on standard input
   --hotkeys          instead, print what each key of the running Hyprland
                      does, as JSON
+  --open <app>       instead, start the default app: terminal, browser,
+                     files, editor, mail, images, video, music, pdf or
+                     archives
   --print-jobs       instead, follow your print jobs in CUPS: a line of JSON
                      for each change, until standard input closes. A line
                      of cancel and a job's number there cancels it
@@ -118,6 +122,10 @@ fn main() {
                     std::process::exit(1);
                 }
             },
+            default_apps::OPEN => {
+                let Some(app) = args.next() else { fail("--open takes an app; see --help") };
+                open(&app)
+            }
             follow::PRINT_JOBS => printing = true,
             "--print-done" => print_done = true,
             other => fail(&format!("unknown option {other}; see --help")),
@@ -458,6 +466,23 @@ fn span(d: Duration) -> String {
     } else {
         format!("{s} seconds")
     }
+}
+
+/// Become the default app called `id`, for a hotkey. A key that does nothing
+/// says nothing, so what went wrong is shown as a notification too.
+fn open(id: &str) -> ! {
+    use std::os::unix::process::CommandExt;
+    let why = match default_apps::Scan::read(&default_apps::Places::session()).start(id) {
+        Ok(command) => {
+            let e = std::process::Command::new(&command[0]).args(&command[1..]).exec();
+            format!("{} did not start: {e}", command[0])
+        }
+        Err(e) => e.to_string(),
+    };
+    let _ = std::process::Command::new("notify-send")
+        .args(["-a", "hyprcustard", "Nothing opened", &why])
+        .status();
+    fail(&why)
 }
 
 fn fail(msg: &str) -> ! {
