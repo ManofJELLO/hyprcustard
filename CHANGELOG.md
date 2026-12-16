@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.32.0
 
 - **Print jobs in the notification list.** While something prints, the lines in
   the bar's notification mark are green, and its list shows each of your jobs,
