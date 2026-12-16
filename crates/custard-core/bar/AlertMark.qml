@@ -13,6 +13,7 @@ import QtQuick.Shapes
 // While something prints, the fine lines are green, like the lines a printer
 // lays down. Red covers them: that is for something to see to. The green is
 // the drawing's own, not the scheme's.
+// Do not disturb shows neither: nothing on it says something waits.
 // Every state takes the same width, so the bar never shifts when it
 // changes.
 Item {
@@ -106,8 +107,8 @@ Item {
                 y: index * 2
                 width: rules.width
                 height: 1
-                color: mark.printing ? "#2fbf71" : mark.lineColor
-                opacity: mark.printing ? 1 : 0.45
+                color: mark.printing && !mark.quiet ? "#2fbf71" : mark.lineColor
+                opacity: mark.printing && !mark.quiet ? 1 : 0.45
             }
         }
     }

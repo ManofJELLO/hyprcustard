@@ -4,6 +4,7 @@ import QtQuick
 // with something; hovering says how many. Click opens the list; right-click
 // turns do not disturb on or off, which the mark shows struck through.
 // While something prints, the mark's lines are green.
+// Do not disturb looks the same whatever waits: only hovering says.
 // Hidden while the bar does not show notifications.
 Module {
     id: bell
@@ -15,8 +16,9 @@ Module {
 
     visible: shown && Config.notifications
     text: Config.glyphs ? ""
-          : (dnd ? "Quiet" : Printing.printing ? "Print" : "Notes") + (count > 0 ? " " + Math.min(count, 99) : "")
-    minText: Config.glyphs ? "" : "Quiet 99"
+          : dnd ? "Quiet"
+          : (Printing.printing ? "Print" : "Notes") + (count > 0 ? " " + Math.min(count, 99) : "")
+    minText: Config.glyphs ? "" : "Notes 99"
     icon: Config.glyphs ? markIcon : null
 
     Component {

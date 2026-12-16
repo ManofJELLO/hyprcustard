@@ -27,6 +27,7 @@ pub mod bar_keys;
 pub mod block;
 pub mod colors;
 pub mod config_tree;
+pub mod default_apps;
 pub mod desktop;
 pub mod desktop_keys;
 pub mod devices;

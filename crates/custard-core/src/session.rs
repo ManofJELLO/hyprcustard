@@ -29,6 +29,7 @@ use crate::theme::Theme;
 use crate::titlebars;
 use crate::{block, colors, emit, hyprctl, hyprpm, import, paths, shader, theme, walls};
 
+mod apps_page;
 mod away_page;
 mod bar_page;
 mod desktop_page;
@@ -165,6 +166,10 @@ struct Desk {
     /// and the managed block.
     key_scan: Option<keys_page::KeyScan>,
     key_block: Option<(usize, String)>,
+    /// The Default apps page: what it found, read only when it asks, and
+    /// whether the block that sets `TERMINAL` is there.
+    apps_scan: Option<crate::default_apps::Scan>,
+    apps_env: apps_page::Env,
     /// The Lock and idle page: whose configs hyprlock and hypridle are on,
     /// and what the machine can do.
     away: away_page::Away,
@@ -1101,6 +1106,7 @@ impl Session {
         state["desktop"] = self.desktop_view();
         state["away"] = self.away_view();
         state["keys"] = self.keys_view();
+        state["apps"] = self.apps_view();
         state["setup"] =
             crate::setup::view(&self.settings.resolved_config_path(), self.live.version);
         // The files hyprland.lua loads, and what the app could not follow.
@@ -1299,6 +1305,8 @@ impl Session {
             bar_scan: self.desk.bar_scan.take(),
             desktop_scan: self.desk.desktop_scan.take(),
             key_scan: self.desk.key_scan.take(),
+            apps_scan: self.desk.apps_scan.take(),
+            apps_env: apps_page::Env::read(&text, &tree),
             key_block: crate::desktop_keys::block_text(&text),
             away: away_page::Away::read(&self.settings.bar),
             bar_installed: crate::bar::installed(&paths::apps_config_home()),
@@ -1871,6 +1879,7 @@ impl Session {
             c if c.starts_with("toolkits.") => self.toolkits_command(c, payload),
             c if c.starts_with("bar.") => self.bar_command(c, payload),
             c if c.starts_with("desktop.") => self.desktop_command(c, payload),
+            c if c.starts_with("apps.") => self.apps_command(c, payload),
             c if c.starts_with("keys.") => self.keys_command(c, payload),
             c if c.starts_with("lock.") || c.starts_with("idle.") => self.away_command(c, payload),
             "opacity.set" => self.opacity_command(payload),

@@ -765,16 +765,15 @@ pub fn open_in_terminal(op: &Op) -> Result<()> {
 
 /// The terminal emulator to use, and the arguments that mean "run this".
 pub(crate) fn terminal() -> Option<(PathBuf, Vec<String>)> {
-    const KNOWN: &[(&str, &[&str])] = &[
-        ("kitty", &["-e"]),
-        ("foot", &["-e"]),
-        ("alacritty", &["-e"]),
-        ("ghostty", &["-e"]),
-        ("wezterm", &["start", "--"]),
-        ("konsole", &["-e"]),
-        ("gnome-terminal", &["--"]),
-        ("xterm", &["-e"]),
-    ];
+    use crate::default_apps::{self, terminal_args, TERMINALS};
+
+    // The one chosen on the Default apps page goes first.
+    let chosen = default_apps::Scan::read(&default_apps::Places::session()).chosen_terminal();
+    if let Some((program, args)) = chosen.as_deref().and_then(|c| c.split_first()) {
+        if let Some(path) = which(program) {
+            return Some((path, args.to_vec()));
+        }
+    }
 
     if let Some(configured) = std::env::var_os("TERMINAL") {
         let configured = PathBuf::from(configured);
@@ -785,14 +784,12 @@ pub(crate) fn terminal() -> Option<(PathBuf, Vec<String>)> {
             which(&configured.to_string_lossy())
         };
         if let Some(path) = found {
-            let args = name
-                .and_then(|n| KNOWN.iter().find(|(k, _)| *k == n).map(|(_, a)| *a))
-                .unwrap_or(&["-e"]);
+            let args = terminal_args(name.as_deref().unwrap_or_default());
             return Some((path, args.iter().map(|s| s.to_string()).collect()));
         }
     }
 
-    KNOWN.iter().find_map(|(name, args)| {
+    TERMINALS.iter().find_map(|(name, args)| {
         which(name).map(|path| (path, args.iter().map(|s| s.to_string()).collect()))
     })
 }

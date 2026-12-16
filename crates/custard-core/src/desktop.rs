@@ -395,6 +395,9 @@ pub struct Known {
     pub launcher_button: bool,
     /// What the bar's power menu runs to lock, once the machine was read.
     pub lock: String,
+    /// What opens links, folders and text, and the terminal: each app's
+    /// name, and whether it was chosen. Empty until the apps were read.
+    pub apps: Vec<(String, bool)>,
     /// The user's lines that bind a launcher, as text.
     pub launcher_binds: Vec<(usize, String)>,
 }
@@ -439,6 +442,13 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
             "Asks for your password when an app needs administrator rights. Without one, \
              those apps fail with no word of why.",
         ),
+        part(
+            "apps",
+            "tools",
+            "Default apps",
+            "apps",
+            "The browser, file manager, editor and other apps that links and files open in.",
+        ),
         part("screenshots", "tools", "Screenshots", "keys", "Takes pictures of the screen."),
         part(
             "clipboard",
@@ -476,6 +486,7 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
             "lock" => find.lock(p),
             "idle" => find.idle(p),
             "polkit" => find.polkit(p),
+            "apps" => find.apps(p),
             "screenshots" => find.screenshots(p),
             "clipboard" => find.clipboard(p),
             _ => find.portal(p),
@@ -761,6 +772,27 @@ impl Finder<'_> {
         }
     }
 
+    fn apps(&self, p: &mut Part) {
+        let apps = &self.known.apps;
+        let mut names: Vec<&str> = Vec::new();
+        for (name, _) in apps {
+            if !names.contains(&name.as_str()) {
+                names.push(name);
+            }
+        }
+        if names.is_empty() {
+            return;
+        }
+        // One nobody chose still opens, with whatever app comes first.
+        let chosen = apps.iter().filter(|(_, c)| *c).count();
+        let (tone, status) = match chosen {
+            0 => (Tone::Off, "not chosen"),
+            n if n == apps.len() => (Tone::Ok, "chosen"),
+            _ => (Tone::Ok, "partly chosen"),
+        };
+        p.filled(&names.join(", "), tone, status);
+    }
+
     fn screenshots(&self, p: &mut Part) {
         let names: Vec<&str> = SHOOTERS.iter().map(|(n, _)| *n).collect();
         if let Some((name, lines)) = self.named_in(&names, true) {
@@ -921,7 +953,7 @@ mod tests {
     #[test]
     fn nothing_on_a_bare_hyprland_is_a_warning() {
         let all = parts(Some(&Scan::default()), &[], &Known::default(), "");
-        assert_eq!(all.len(), 11);
+        assert_eq!(all.len(), 12);
         for p in &all {
             assert_eq!(p.tone, Tone::Off, "{}", p.id);
             assert!(p.by.is_empty() && p.offer.is_none(), "{p:?}");

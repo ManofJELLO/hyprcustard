@@ -7,7 +7,7 @@ use super::Session;
 use crate::config_tree::Tree;
 use crate::desktop_keys::Action;
 use crate::error::{Error, Result};
-use crate::{bar, bar_keys, desktop, paths};
+use crate::{bar, bar_keys, default_apps, desktop, paths};
 
 impl Session {
     pub(super) fn desktop_command(
@@ -18,6 +18,7 @@ impl Session {
         match name {
             "desktop.refresh" => {
                 self.desk.desktop_scan = Some(desktop::Scan::read());
+                self.apps_command("apps.refresh", &json!({}))?;
                 // The power menu's Lock depends on the machine too.
                 if self.desk.bar_scan.is_none() {
                     self.bar_command("bar.refresh", &json!({}))?;
@@ -90,6 +91,7 @@ impl Session {
             launcher_key: self.desk.bar_keys_moved.iter().any(|b| is(&b))
                 || keys.contains("launcher"),
             keys,
+            apps: self.desk.apps_scan.as_ref().map(default_apps::summary).unwrap_or_default(),
             launcher_button: settings.modules.iter().any(|m| m == "launcher"),
             lock: bar::power_commands(settings, &machine)["lock"]
                 .as_str()

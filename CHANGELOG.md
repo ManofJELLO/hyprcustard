@@ -3,6 +3,17 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Default apps.** A new page chooses the browser, email app, file manager,
+  text editor, image, video, music, PDF and archive apps, and the terminal.
+  It shows what opens each now, and points out an app you chose and have since
+  removed. Apps that run in a terminal, such as yazi, open in yours wherever
+  they are opened from.
+- **Do not disturb is silent.** While it is on, the notification mark looks the
+  same whatever waits: no green lines for a print job, and no number where the
+  mark is a word.
+
 ## 0.32.1
 
 - **A narrower bar.** The volume and notification marks no longer have a number

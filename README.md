@@ -54,6 +54,8 @@ What you can do with it:
   lock, turn the screen off or suspend after the times you choose. Both are optional.
 * **Hotkeys**: keys for volume, brightness, screenshots, the lock screen and the bar's panels, and
   a list on the bar of what every hotkey you have does.
+* **Default apps**: which browser, file manager, editor, viewer and terminal things open in, chosen
+  in one place. Apps that run in a terminal work too.
 * **Window shaders**: if you use the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade)
   plugin, set up its shaders on windows, bars and launchers, tune them with sliders, and preview
   them on a real window before you save.
@@ -75,7 +77,7 @@ The app itself comes in three styles, and so do its bar and its Qt style:
 - [First steps](#first-steps) · [How saving works](#how-saving-works) · [What it changes in your files](#what-it-changes-in-your-files)
 - [Overview](#overview)
 - Hyprland: [Look](#look) · [Behavior](#behavior) · [Displays](#displays) · [Window rules](#window-rules) · [Animation](#animation) · [Themes](#themes)
-- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys)
+- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys) · [Default apps](#default-apps)
 - Shaders and plugins: [Effects](#effects) · [Shaders](#shaders) · [Plugins](#plugins)
 - [Fishsticks & Custard](#fishsticks--custard) · [Settings](#settings) · [Command line](#command-line)
 - [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
@@ -204,7 +206,7 @@ There are four kinds of page, and each says which it is at the top:
 * **Waits for Apply**: Displays. **Apply** shows your changes on the screens and asks whether to
   keep them; only then are they written.
 * **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar, Notifications, Lock and idle,
-  Settings, the desktop keys on Keys, and what you add from the Overview. On Colors, **Apply** is the moment
+  Default apps, Settings, the desktop keys on Keys, and what you add from the Overview. On Colors, **Apply** is the moment
   your apps change.
 
 Themes mix the two: what reaches other apps is written at once, and what is in your Hyprland
@@ -224,7 +226,7 @@ between two marker comments of its own, like this:
 
 There is one block for each feature you use: **look** (Look, Behavior, Window rules and Animation),
 **HyprWindowShade** (shader rules), **wallpaper**, **colors**, **cursor**, **bar**, **keys** (the
-bar's launcher and power menu), **hotkeys** (the desktop keys on the Keys page), **desktop** (what you add from the Overview), **displays**, **autostart** and
+bar's launcher and power menu), **hotkeys** (the desktop keys on the Keys page), **desktop** (what you add from the Overview), **terminal** (`TERMINAL`, from Default apps), **displays**, **autostart** and
 **Fishsticks & Custard**. Everything above and below them stays exactly as you wrote it.
 **What gets written** on the Effects page shows the HyprWindowShade block before it is written.
 
@@ -256,8 +258,8 @@ Settings lists the files the app reads and any it couldn't follow.
 
 Hyprland gives you windows and workspaces; the rest of a desktop is programs you choose. This
 page, the first one, lists each part and what fills it now: the bar, notifications, launcher,
-wallpaper, voice assistant, lock screen, idle, password prompts, screenshots, clipboard and
-screen sharing. Every part is optional.
+wallpaper, voice assistant, lock screen, idle, password prompts, default apps, screenshots,
+clipboard and screen sharing. Every part is optional.
 
 * **Open** goes to the page that sets a part up. **Show** opens what was found for a part without
   a page: the program, the line of your config that runs it, or what is missing.
@@ -739,6 +741,23 @@ in a block of its own.
 when your session starts, such as a shader for every window of one app. **Try it** runs one
 without pressing the key.
 
+## Default apps
+
+What opens when you click a link or a file: your web browser, email, file manager, text editor, and
+the apps for images, video, music, PDFs and archives. Each list holds the installed apps that say
+they can, and a choice is written at once to `~/.config/mimeapps.list`, the file every app looks in.
+Only the types you chose for change; the rest of the file stays as it is.
+
+* **Not chosen** names the app that opens them anyway, the first one found. Pick it again to take a
+  choice back out.
+* An app you chose and later removed is pointed out, and so are types that another app opens.
+* **Apps that run in a terminal**, such as yazi or neovim, often don't open from other apps: many
+  start them with no terminal, or in one you don't use. Choosing one here writes a small `.desktop`
+  file to `~/.local/share/applications` that opens it in your terminal, wherever it is opened from.
+* **Terminal** is the one those apps, hyprcustard and its bar use. It goes in
+  `~/.config/xdg-terminals.list`, which `xdg-terminal-exec` reads too. **Set TERMINAL too** tells
+  launchers such as rofi and fuzzel, and many scripts, through a block in `hyprland.lua`.
+
 ---
 
 ## Effects
@@ -871,6 +890,7 @@ the window opens after a minute anyway.
 | The bar taking over notifications | **Give it back** on the Notifications page |
 | The lock screen or idle | **Take it out**, **Turn it off** or **Go back to mine** on the Lock and idle page |
 | The desktop keys | Turn them off on the Keys page |
+| A default app | Choose **Not chosen** on the Default apps page |
 | A program started from the Overview | **Take it out** on the Overview page |
 | The desktop's default fonts in `fonts.conf` | Turn the setting off on the Themes page |
 | A theme used on the GTK and Qt page | Use your old one again on the same page; Kvantum's and qt6ct's settings are backed up first |
@@ -887,7 +907,7 @@ written:
 * It takes its lock screen and idle configs out, and puts yours back if you had any.
 
 Each file is backed up first. Reload Hyprland afterwards. What it leaves is listed too:
-themes, icons, cursors and fonts you picked, which are ordinary settings; the bar's files;
+themes, icons, cursors, fonts and default apps you picked, which are ordinary settings; the bar's files;
 and `~/.config/hyprcustard/`, which holds your saved themes and the backups. Then uninstall
 the package, and delete that folder if you don't want the themes.
 

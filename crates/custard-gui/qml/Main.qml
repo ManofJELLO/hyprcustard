@@ -73,6 +73,7 @@ ApplicationWindow {
         { key: "notifications", label: "Notifications", hint: "Popups and their list", section: "Desktop", saves: "now" },
         { key: "lock", label: "Lock and idle", hint: "While you are away", section: "Desktop", saves: "now" },
         { key: "keys", label: "Keys", hint: "Hotkeys, startup", section: "Desktop", saves: "mixed" },
+        { key: "apps", label: "Default apps", hint: "What opens what", section: "Desktop", saves: "now" },
         { key: "fishsticks", label: "Fishsticks", hint: "Voice assistant", section: "Desktop", saves: "mixed" },
         { key: "displays", label: "Displays", hint: "Screens and scale", section: "System", saves: "apply" },
         { key: "behavior", label: "Behavior", hint: "Layouts, focus, keys", section: "System", saves: "save" },
@@ -805,6 +806,12 @@ ApplicationWindow {
                 }
                 Item {
                     BindsPage {
+                        anchors.fill: parent
+                        anchors.margins: Theme.pageMargin
+                    }
+                }
+                Item {
+                    AppsPage {
                         anchors.fill: parent
                         anchors.margins: Theme.pageMargin
                     }

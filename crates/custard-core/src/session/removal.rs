@@ -190,7 +190,7 @@ impl Session {
         }
 
         kept.push(
-            "Themes, icons, cursors and fonts picked on its pages: they are settings like any \
+            "Themes, icons, cursors, fonts and default apps picked on its pages: they are settings like any \
              other, so change them there or in your apps"
                 .into(),
         );
