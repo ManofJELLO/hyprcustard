@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.30.0
 
 - **A Displays page.** Drag your screens into place in a to-scale picture, and
   set each one's resolution, refresh rate, scale, rotation, adaptive sync and
@@ -25,6 +25,8 @@ workflow puts each version's section on its GitHub release.
   changed between sessions, hyprcustard could put the last session's colors
   back on the title bars and on hyprtoolkit apps as it started, or when its
   window was opened.
+- **Fishsticks & Custard 0.18's model for slow processors** can be chosen on
+  its page.
 
 ## 0.29.0
 
