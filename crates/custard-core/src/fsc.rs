@@ -787,6 +787,8 @@ pub fn needed_models_in(config: &Map<String, Value>, locale: &str) -> Vec<String
     ];
     // The wake phrase's own model and the one for the CPU, as FSC's
     // `wake_path` and `cpu_path`: only when smaller than the main one.
+    // `slow_cpu_model` is not among them: FSC fetches it itself on the few
+    // computers that use it, so it is never missing.
     for key in ["wake_model", "cpu_model"] {
         let name = get("voice", key);
         let file = format!("ggml-{}.bin", name.trim());
@@ -1152,7 +1154,8 @@ pub const FIELDS: &[Field] = &[
     f("voice", "wake_word", "Wake phrase", "Listen for it whenever the mic is free", Kind::Bool, "true"),
     f("voice", "wake_phrase", "The phrase", "", Kind::Text, "\"fishsticks and custard\""),
     f("voice", "wake_model", "Wake phrase model", "A small whisper.cpp model that listens for the phrase, so it is noticed sooner; what you ask is heard by the speech recognition model. Empty uses that one for both. Download models fetches it", Kind::Text, "\"small-q8_0\""),
-    f("voice", "cpu_model", "Model without a GPU", "Used instead of the speech recognition model when there is no GPU, Recognize on the GPU is off, or the GPU fails: a big model takes many seconds on the CPU. Only a smaller one counts; empty keeps the speech recognition model. Download models fetches it", Kind::Text, "\"small-q8_0\""),
+    f("voice", "cpu_model", "Model without a GPU", "Used instead of the speech recognition model when there is no GPU or a slow one, Recognize on the GPU is off, or the GPU fails: a big model takes many seconds on the CPU. Only a smaller one counts; empty keeps the speech recognition model. Download models fetches it", Kind::Text, "\"small-q8_0\""),
+    f("voice", "slow_cpu_model", "Model for a slow CPU", "Used instead of the model without a GPU when the processor is slow with that one too, which FSC times as it starts. It mishears more. Only a smaller one counts; empty never uses it. FSC downloads it by itself if this computer needs it", Kind::Text, "\"base-q8_0\""),
     f("context", "window", "Send the window you were in", "The app and title of the window you were in, and any text you had selected, go with each question", Kind::Bool, "false"),
     f("context", "screen_tool", "Looking at your screen", "When the agent asks to see your screen. ask: you are asked each time. always: it looks without asking. off: it cannot look", Kind::Choice(&["ask", "always", "off"]), "\"ask\""),
     f("history", "save", "Save conversations", "Each one as a Markdown file; PAST in the popup (Ctrl+H) lists them. Restart the assistant after changing it", Kind::Bool, "false"),
