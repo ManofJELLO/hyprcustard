@@ -363,7 +363,7 @@ PanelWindow {
         opacity: net.gone ? 0.45 : 1
 
         Item {
-            anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
+            anchors { fill: parent; topMargin: 1; bottomMargin: 1 }
 
             Rectangle {
                 visible: !Config.shaped && !net.asking && (net.kept.connected || rowHover.hovered) && !net.gone
@@ -488,6 +488,7 @@ PanelWindow {
                     font.pixelSize: Theme.fontSize - 1
                 }
                 Button {
+                    inRow: true
                     panel: net.panel
                     slot: net.panel?.slotWidth ?? 0
                     present: net.asking || (!net.gone && net.kept.connected)
@@ -502,6 +503,7 @@ PanelWindow {
                     }
                 }
                 Button {
+                    inRow: true
                     panel: net.panel
                     present: !net.asking && !net.gone && net.kept.known
                     label: "Forget"
@@ -577,6 +579,7 @@ PanelWindow {
                 font.pixelSize: Theme.fontSize - 1
             }
             Button {
+                inRow: true
                 panel: dev.panel
                 slot: dev.panel?.slotWidth ?? 0
                 // The same word in the same place: connected or not, one
@@ -597,6 +600,7 @@ PanelWindow {
                 }
             }
             Button {
+                inRow: true
                 panel: dev.panel
                 present: dev.gone || dev.d.paired
                 label: "Forget"

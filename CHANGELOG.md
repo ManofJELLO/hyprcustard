@@ -15,6 +15,10 @@ workflow puts each version's section on its GitHub release.
   notification list, and Open, Show and Look for devices in the sound and
   wireless panels, are buttons in the bar's style now, rather than words that
   happened to be clickable.
+- **Wi-Fi row.** The connected network's Disconnect and Forget buttons fit
+  inside its highlighted bar, rather than over its edges.
+- **Title bars.** An update of CustardBars (`hyprpm update`) gives a see-through
+  window's bar the same blur as the window, so no step shows where they meet.
 
 ## 0.31.0
 

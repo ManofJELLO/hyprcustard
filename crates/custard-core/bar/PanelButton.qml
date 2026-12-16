@@ -12,10 +12,13 @@ Item {
     // Blank but still taking its room, so nothing beside it moves.
     property bool present: true
     property int slot: 0
+    // In a list's row, shorter: it fits inside the row's own shape, with
+    // room for its edge and shadow.
+    property bool inRow: false
     signal pressed()
 
     width: Math.max(btnText.implicitWidth + 24, btn.slot)
-    height: Math.round((btn.panel?.rowHeight ?? 30) * 0.76)
+    height: Math.round((btn.panel?.rowHeight ?? 30) * (btn.inRow ? 0.6 : 0.76))
     opacity: !btn.present ? 0 : btn.active ? 1 : 0.45
 
     Rectangle {

@@ -508,3 +508,109 @@ fn no_desktop_shows_between_a_bar_and_its_windows_round_corners() {
     preview.stop();
     assert!(seams.is_empty(), "the desktop shows through: {seams:?}");
 }
+
+/// Hyprland blurs less behind a see-through window the more see-through it
+/// is, so a bar that always blurred in full had its own, softer picture of
+/// the desktop, with a step where it met the window.
+#[test]
+#[ignore = "starts a nested Hyprland; needs a session, CustardBars and grim"]
+fn a_bars_blur_carries_on_into_its_windows() {
+    let plugin_so = std::env::var_os("CUSTARDBARS_SO")
+        .map(PathBuf::from)
+        .or_else(|| custard_core::hyprpm::plugin_so(titlebars::PLUGIN))
+        .expect("CustardBars built, by hyprpm or at $CUSTARDBARS_SO");
+    let mut preview = Preview::new();
+    let request = Request {
+        original: PathBuf::from("titlebars.lua"),
+        source: bars_lua("#20ff0000"),
+        is_animation: false,
+        is_motion_driven: false,
+        plugin_so,
+        size: (1000, 640),
+        hold_secs: 0.0,
+        background: 0xffffff,
+        desktop_backdrop: false,
+        bars: true,
+    };
+    preview.start(&request).expect("the preview should start");
+    std::thread::sleep(Duration::from_secs(3));
+    let sig = preview.signature().expect("running").to_string();
+    let clients = || -> Vec<serde_json::Value> {
+        serde_json::from_str(&on(&sig, &["-j", "clients"])).unwrap()
+    };
+    // One window floats over the other's left edge, so that a hard line of
+    // the desktop's white against it runs down behind the bar and the body.
+    let floating = clients()[0]["address"].as_str().unwrap().to_string();
+    let under = clients()[1]["address"].as_str().unwrap().to_string();
+    let place = |address: &str, (x, y, w, h): (i32, i32, i32, i32)| {
+        let win = format!("window = \"address:{address}\"");
+        for call in [
+            format!("hl.dsp.window.float({{ action = \"on\", {win} }})"),
+            format!("hl.dsp.window.resize({{ x = {w}, y = {h}, {win} }})"),
+            format!("hl.dsp.window.move({{ x = {x}, y = {y}, {win} }})"),
+        ] {
+            let out = on(&sig, &["eval", &format!("hl.dispatch({call})")]);
+            assert!(!out.starts_with("error"), "{call}: {out}");
+        }
+    };
+    place(&under, (500, 60, 460, 540));
+    place(&floating, (300, 240, 400, 300));
+    let front =
+        format!("hl.dispatch(hl.dsp.window.bring_to_top({{ window = \"address:{floating}\" }}))");
+    on(&sig, &["eval", &front]);
+    // A row's green, from the window's left side to its right, as a share of
+    // the way between its darkest and its lightest; and how far apart those are.
+    let along = |frame: &[u8], y: usize| -> (Vec<f64>, f64) {
+        let row: Vec<f64> = (310..690).map(|x| f64::from(pixel(frame, (x, y))[1])).collect();
+        let (lo, hi) = row.iter().fold((255.0_f64, 0.0_f64), |(l, h), v| (l.min(*v), h.max(*v)));
+        let range = (hi - lo).max(1.0);
+        (row.iter().map(|v| (v - lo) / range).collect(), range)
+    };
+    let mut steps = Vec::new();
+    for (opacity, ignore) in [(1.0, true), (0.9, true), (0.6, true), (0.3, true), (0.6, false)] {
+        let out = on(
+            &sig,
+            &[
+                "eval",
+                &format!(
+                    "hl.config({{ general = {{ border_size = 0 }}, plugin = {{ custardbars = {{ bar_blur = true }} }}, decoration = {{ \
+                     rounding = 6, dim_inactive = false, active_opacity = {opacity}, inactive_opacity = {opacity}, \
+                     shadow = {{ enabled = false }}, blur = {{ enabled = true, size = 6, passes = 3, noise = 0, \
+                     contrast = 1, brightness = 1, vibrancy = 0, ignore_opacity = {ignore} }} }} }})"
+                ),
+            ],
+        );
+        assert!(!out.starts_with("error"), "{out}");
+        std::thread::sleep(Duration::from_millis(1200));
+        let frame = std::fs::read(preview.capture().expect("a frame")).unwrap();
+        let name = format!("titlebars-blur-{opacity}-{ignore}.png");
+        std::fs::write(out_dir().join(name), &frame).unwrap();
+        // The same colors run down behind both, so from left to right the
+        // lowest row of the bar and the top one of the body, which is plain
+        // there, should go from dark to light in the same way.
+        let ((low, low_range), (top, range)) = (along(&frame, 238), along(&frame, 242));
+        let worst = low.iter().zip(&top).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        eprintln!(
+            "opacity {opacity}, ignore_opacity {ignore}: {:.1}% apart at most",
+            worst * 100.0
+        );
+        // The bar goes on a little way under the window, to fill its round
+        // corners, and is not to show through it there.
+        let (above, below) = (pixel(&frame, (302, 250)), pixel(&frame, (302, 270)));
+        let under = above.iter().zip(&below).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert!(under <= 2, "opacity {opacity}: the bar shows through: {above:?}, {below:?}");
+        assert!(low_range > 20.0, "the bar shows the desktop: {low_range}");
+        // How much of the blur the body shows is the terminal's to say as
+        // well: too little, and there is nothing to compare. Otherwise a
+        // level and a half of it is only rounding.
+        if range < 15.0 {
+            assert!(opacity > 0.6, "opacity {opacity}: the body shows no desktop");
+            continue;
+        }
+        if worst > 0.05 + 1.5 / range {
+            steps.push((opacity, ignore, worst));
+        }
+    }
+    preview.stop();
+    assert!(steps.is_empty(), "the bar's blur is not the window's: {steps:?}");
+}
