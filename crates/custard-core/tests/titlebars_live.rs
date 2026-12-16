@@ -410,9 +410,101 @@ fn a_neubrutalist_window_is_square_under_its_bar_with_one_shadow() {
     // right side and bottom, and nothing of the bar in its top corners.
     assert_eq!(pixel(&frame, (442, 300)), [0, 0, 0], "the hard shadow, right");
     assert_eq!(pixel(&frame, (300, 382)), [0, 0, 0], "the hard shadow, below");
-    assert!(pixel(&frame, (448, 300))[0] > 0x30, "and nothing soft past it");
+    // The other window's body is behind it: the same beside it as far off.
+    assert_eq!(pixel(&frame, (448, 300)), pixel(&frame, (560, 300)), "and nothing soft past it");
     let bar = pixel(&frame, (300, 140));
     for corner in [(121, 162), (438, 162)] {
         assert_ne!(pixel(&frame, corner), bar, "the bar shows at {corner:?}");
     }
+}
+
+/// The bar goes on under the window's rounded top corners, and both edges
+/// are smoothed there. The blur behind the window is smoothed too, and drawn
+/// over the bar, so a thin curve of the desktop showed between the two.
+#[test]
+#[ignore = "starts a nested Hyprland; needs a session, CustardBars and grim"]
+fn no_desktop_shows_between_a_bar_and_its_windows_round_corners() {
+    let plugin_so = std::env::var_os("CUSTARDBARS_SO")
+        .map(PathBuf::from)
+        .or_else(|| custard_core::hyprpm::plugin_so(titlebars::PLUGIN))
+        .expect("CustardBars built, by hyprpm or at $CUSTARDBARS_SO");
+    let mut preview = Preview::new();
+    let request = Request {
+        original: PathBuf::from("titlebars.lua"),
+        source: bars_lua("#ff101010"),
+        is_animation: false,
+        is_motion_driven: false,
+        plugin_so,
+        size: (1000, 640),
+        hold_secs: 0.0,
+        background: 0xff00ff,
+        desktop_backdrop: false,
+        bars: true,
+    };
+    preview.start(&request).expect("the preview should start");
+    std::thread::sleep(Duration::from_secs(3));
+    let sig = preview.signature().expect("running").to_string();
+    let clients = || -> Vec<serde_json::Value> {
+        serde_json::from_str(&on(&sig, &["-j", "clients"])).unwrap()
+    };
+    // Tiled, so that the desktop itself is behind the corners.
+    let address = clients()[0]["address"].as_str().unwrap().to_string();
+    let desktop = |[r, g, b]: [u8; 3]| r.min(b).saturating_sub(g);
+    let mut seams = Vec::new();
+    for (rounding, power, optimized, opacity) in [
+        (6, 3.0, true, 1.0),
+        (6, 3.0, false, 1.0),
+        (12, 2.0, true, 1.0),
+        (12, 2.0, false, 1.0),
+        (20, 2.0, false, 1.0),
+        (6, 3.0, false, 0.6),
+        (12, 2.0, false, 0.6),
+        (12, 2.0, false, 0.9),
+    ] {
+        let out = on(
+            &sig,
+            &[
+                "eval",
+                &format!(
+                    "hl.config({{ general = {{ border_size = 0 }}, plugin = {{ custardbars = {{ bar_blur = true }} }}, decoration = {{ \
+                     rounding = {rounding}, rounding_power = {power}, dim_inactive = false, \
+                     active_opacity = {opacity}, inactive_opacity = {opacity}, shadow = {{ enabled = false }}, \
+                     blur = {{ enabled = true, size = 6, passes = 3, noise = 0, ignore_opacity = true, new_optimizations = {optimized} }} }} }})"
+                ),
+            ],
+        );
+        assert!(!out.starts_with("error"), "{out}");
+        std::thread::sleep(Duration::from_millis(1200));
+        let c = clients().into_iter().find(|c| c["address"] == address.as_str()).unwrap();
+        let n = |k: &str, i: usize| c[k][i].as_f64().unwrap().round() as usize;
+        let (x, y, w) = (n("at", 0), n("at", 1), n("size", 0));
+        let frame = std::fs::read(preview.capture().expect("a frame")).unwrap();
+        let name = format!("titlebars-corner-{rounding}-{optimized}-{opacity}.png");
+        std::fs::write(out_dir().join(name), &frame).unwrap();
+        // How much of the magenta desktop is in the worst pixel around each
+        // of the window's two top corners, the bar's own edge left out.
+        let reach = rounding + 4;
+        let worst = [x + 1, x + w - 1 - reach]
+            .into_iter()
+            .flat_map(|left| (0..reach).map(move |dx| left + dx))
+            .flat_map(|px| (0..reach + 6).map(move |dy| (px, y - 6 + dy)))
+            .map(|at| desktop(pixel(&frame, at)))
+            .max()
+            .unwrap();
+        // A see-through window shows some of it everywhere.
+        let plain = desktop(pixel(&frame, (x + w / 2, y - 3)))
+            .max(desktop(pixel(&frame, (x + w / 2, y + 3))));
+        let worst = worst.saturating_sub(plain);
+        eprintln!("rounding {rounding}, power {power}, {optimized}, opacity {opacity}: {worst} of the desktop in a corner pixel");
+        // And outside the curve the corner is the bar's own color.
+        if rounding >= 12 && opacity == 1.0 {
+            let (corner, bar) = (pixel(&frame, (x + 1, y + 1)), pixel(&frame, (x + 1, y - 4)));
+            assert_eq!(corner, bar, "rounding {rounding}");
+        }
+        if worst > 12 {
+            seams.push((rounding, power, opacity, worst));
+        }
+    }
+    preview.stop();
+    assert!(seams.is_empty(), "the desktop shows through: {seams:?}");
 }

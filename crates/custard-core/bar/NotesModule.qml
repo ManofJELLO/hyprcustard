@@ -34,9 +34,11 @@ Module {
     onClicked: mouse => {
         if (!bell.center)
             return;
-        if (mouse.button === Qt.RightButton)
+        if (mouse.button === Qt.RightButton) {
             bell.center.toggleDnd();
-        else
+        } else {
+            bell.dismissTooltip();
             bell.center.togglePanel();
+        }
     }
 }

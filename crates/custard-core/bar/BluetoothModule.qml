@@ -25,5 +25,8 @@ Module {
            : connected.length > 0 ? connected.map(d => d.name).join("\n") : "Bluetooth is on"
 
     buttons: Config.bluetoothApp !== "" ? Qt.LeftButton : Qt.NoButton
-    onClicked: Config.run(Config.bluetoothApp)
+    onClicked: {
+        bt.dismissTooltip();
+        Config.run(Config.bluetoothApp);
+    }
 }

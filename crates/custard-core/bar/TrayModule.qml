@@ -49,6 +49,7 @@ RowLayout {
                         const was = menu.open;
                         if (tray.openMenu && tray.openMenu !== menu) tray.openMenu.open = false;
                         menu.open = !was;
+                        tip.dismiss();
                         return;
                     }
                     // Any other click in the tray closes an open menu.
@@ -73,6 +74,7 @@ RowLayout {
             }
 
             Tooltip {
+                id: tip
                 target: slot
                 hovered: hover.hovered && !menu.visible
                 text: slot.modelData.tooltipTitle || slot.modelData.title || ""

@@ -1034,3 +1034,151 @@ of two lines"
     }
 }
 "#;
+
+/// A click that opens something takes the tooltip off at once. Hyprland draws
+/// a closing popup over every open one for as long as it fades, so a tooltip
+/// closed the usual way came back over the menu that had just opened.
+#[test]
+#[ignore = "starts a nested Hyprland and Quickshell"]
+fn a_dismissed_tooltip_never_shows_over_the_menu() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("config");
+    let config = dir.path().join("nested.lua");
+    // A fade slow enough to look at.
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x700\", position = \"0x0\", scale = 1 })\n\
+         hl.config({ misc = { background_color = \"rgba(808080ff)\", disable_hyprland_logo = true,\n\
+                              disable_splash_rendering = true } })\n\
+         hl.curve(\"line\", { type = \"bezier\", points = { { 0, 0 }, { 1, 1 } } })\n\
+         hl.animation({ leaf = \"fade\", enabled = true, speed = 30, bezier = \"line\" })\n\
+         hl.animation({ leaf = \"fadePopupsIn\", enabled = true, speed = 0.1, bezier = \"line\" })\n",
+    )
+    .unwrap();
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, ..Default::default() };
+    let bus = private_bus();
+    let nested = start_hyprland(&config);
+    let errors = hyprctl::on_instance(&nested.sig, &["configerrors"]).unwrap_or_default();
+    assert!(errors.trim().is_empty(), "{errors}");
+    let mut wrong = Vec::new();
+    for style in ["neumorphic", "acrylic", "neubrutalism", "flat"] {
+        let settings = BarSettings { style: style.into(), ..Default::default() };
+        bar::install(&home, &settings, &machine, &scheme).unwrap();
+        let probe = bar::dir(&home).join("probe.qml");
+        std::fs::write(&probe, DISMISS_PROBE).unwrap();
+        let log_path = dir.path().join(format!("qs-{style}.log"));
+        let log = std::fs::File::create(&log_path).unwrap();
+        let mut qs = Command::new(&program)
+            .arg("-p")
+            .arg(&probe)
+            .env("WAYLAND_DISPLAY", &nested.socket)
+            .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+            .env("QT_QPA_PLATFORM", "wayland")
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .expect("start Quickshell");
+        let said = |what: &str| {
+            wait_for(12, || std::fs::read_to_string(&log_path).ok().filter(|t| t.contains(what)))
+                .unwrap_or_else(|| {
+                    panic!("{style}: no {what}\n{}", std::fs::read_to_string(&log_path).unwrap())
+                })
+        };
+        // Where the tooltip's card is, the menu is plain red.
+        let spoiled = || {
+            (30..60)
+                .step_by(6)
+                .flat_map(|y| row(&nested.socket, y)[112..148].to_vec())
+                .filter(|p| p != "#ff0000")
+                .count()
+        };
+        said("PROBE tip");
+        assert!(spoiled() > 0, "{style}: no tooltip to begin with");
+        said("PROBE menu");
+        std::thread::sleep(Duration::from_millis(500));
+        shot(&nested.socket, &format!("dismiss-{style}"));
+        let left = spoiled();
+        println!("{style}: {left} pixels of the tooltip over the menu");
+        if left > 0 {
+            wrong.push(style);
+        }
+        // Back on the icon straight away, as a menu's grab has the pointer
+        // leave and enter: the tooltip stays off. Once it has been away, on.
+        said("PROBE back");
+        assert_eq!(spoiled(), 0, "{style}: the tooltip came back over the menu");
+        said("PROBE again");
+        shot(&nested.socket, &format!("dismiss-{style}-again"));
+        assert!(spoiled() > 0, "{style}: the tooltip never comes back");
+        let _ = qs.kill();
+        let _ = qs.wait();
+        let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+        let bad: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("ERROR") || (l.contains("WARN") && l.contains(".qml")))
+            .collect();
+        assert!(bad.is_empty(), "QML problems:\n{}", bad.join("\n"));
+        std::thread::sleep(Duration::from_millis(3500));
+    }
+    assert!(wrong.is_empty(), "the tooltip shows over the menu: {wrong:?}");
+}
+
+/// A tooltip, and a red menu opening where it is.
+const DISMISS_PROBE: &str = r##"
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+
+ShellRoot {
+    PanelWindow {
+        id: strip
+        anchors { top: true; left: true }
+        implicitWidth: 300; implicitHeight: 24
+        color: "transparent"
+        WlrLayershell.namespace: "quickshell"
+        Item {
+            id: spot
+            x: 100; y: 0; width: 60; height: 20
+        }
+        Tooltip {
+            id: tip
+            target: spot
+            text: "A tooltip\nof two lines"
+        }
+        PopupWindow {
+            id: menu
+            anchor.item: spot
+            anchor.rect.y: 24
+            anchor.rect.width: 60
+            anchor.edges: Edges.Bottom
+            anchor.gravity: Edges.Bottom
+            implicitWidth: 200; implicitHeight: 90
+            color: "#ff0000"
+        }
+    }
+    SequentialAnimation {
+        running: true
+        PauseAnimation { duration: 600 }
+        ScriptAction { script: tip.hovered = true }
+        PauseAnimation { duration: 1200 }
+        ScriptAction { script: console.log("PROBE tip") }
+        PauseAnimation { duration: 1000 }
+        ScriptAction { script: { tip.dismiss(); menu.visible = true; console.log("PROBE menu"); } }
+        PauseAnimation { duration: 1500 }
+        ScriptAction { script: { tip.hovered = false; tip.hovered = true; } }
+        PauseAnimation { duration: 900 }
+        ScriptAction { script: console.log("PROBE back") }
+        PauseAnimation { duration: 1000 }
+        ScriptAction { script: { tip.hovered = false; menu.visible = false; } }
+        PauseAnimation { duration: 600 }
+        ScriptAction { script: tip.hovered = true }
+        PauseAnimation { duration: 1200 }
+        ScriptAction { script: console.log("PROBE again") }
+    }
+}
+"##;

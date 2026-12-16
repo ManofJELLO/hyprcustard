@@ -13,5 +13,8 @@ Module {
     edgeColor: Theme.red
 
     buttons: Qt.LeftButton
-    onClicked: button.menu.toggle()
+    onClicked: {
+        button.dismissTooltip();
+        button.menu.toggle();
+    }
 }

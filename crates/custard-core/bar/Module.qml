@@ -147,7 +147,13 @@ Item {
         onWheel: wheel => m.scrolled(wheel)
     }
 
+    // For a click that opens something: see Tooltip.
+    function dismissTooltip() {
+        tip.dismiss();
+    }
+
     Tooltip {
+        id: tip
         target: m
         hovered: m.hovered
         text: m.tooltip

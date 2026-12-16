@@ -14,5 +14,8 @@ Module {
     edgeColor: Theme.aqua
 
     buttons: Qt.LeftButton
-    onClicked: button.launcher.toggle()
+    onClicked: {
+        button.dismissTooltip();
+        button.launcher.toggle();
+    }
 }

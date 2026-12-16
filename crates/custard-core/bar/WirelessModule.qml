@@ -60,8 +60,10 @@ Module {
 
     buttons: Qt.LeftButton
     onClicked: {
-        if (wl.panel)
-            wl.panel.toggleAt(wl.barScreen, wl.barLeft + wl.mapToItem(null, wl.width / 2, 0).x);
+        if (!wl.panel)
+            return;
+        wl.dismissTooltip();
+        wl.panel.toggleAt(wl.barScreen, wl.barLeft + wl.mapToItem(null, wl.width / 2, 0).x);
     }
 
     Process {

@@ -3,6 +3,15 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **A tooltip on the bar no longer flashes over the menu you open.** Clicking
+  an icon takes its tooltip off at once, and it stays off until the pointer
+  has left the icon.
+- **No thin line of wallpaper between a title bar and its window's rounded
+  corners.** This one is in the CustardBars plugin: update it with
+  `hyprpm update`.
+
 ## 0.30.0
 
 - **A Displays page.** Drag your screens into place in a to-scale picture, and

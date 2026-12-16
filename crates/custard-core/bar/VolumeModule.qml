@@ -48,6 +48,7 @@ Module {
     buttons: Qt.LeftButton | Qt.RightButton
     onClicked: mouse => {
         if (mouse.button === Qt.RightButton) {
+            vol.dismissTooltip();
             if (Config.soundPanel && vol.sound)
                 vol.sound.toggleAt(vol.barScreen, vol.barLeft + vol.mapToItem(null, vol.width / 2, 0).x);
             else
