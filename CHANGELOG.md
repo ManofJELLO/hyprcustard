@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.34.0
 
 - **Keys for your default apps.** The Keys page can put your terminal, browser,
   file manager, text editor and email app on a key. Each starts the one chosen
