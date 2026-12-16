@@ -134,6 +134,10 @@ Singleton {
     // Whether a notification plays the bar's click, and what plays it
     // (pw-play or paplay, found by hyprcustard; empty when neither is).
     readonly property bool notifySound: get("notify_sound", false)
+    // Print jobs on the notification mark and in its list, and whether a
+    // notification says when one is printed.
+    readonly property bool printStatus: get("print_status", true)
+    readonly property bool printDone: get("print_done", false)
     readonly property string notifyPlayer: get("notify_player", "")
     // The night light's warmth, in kelvin.
     readonly property int nightLightTemperature: get("night_light_temperature", 4000)

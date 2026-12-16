@@ -1203,7 +1203,8 @@ fn the_system_panel_lists_the_hotkeys_and_the_level_popup_goes_by_itself() {
                               disable_splash_rendering = true } })\n",
     )
     .unwrap();
-    // In custard-watch's place: it answers with what is in a file.
+    // In custard-watch's place: it answers with what is in a file, and has
+    // a print job, which is over once it is told to cancel it.
     let keys = dir.path().join("keys.json");
     let group = |rows: usize| {
         let rows: Vec<String> = (1..=rows)
@@ -1213,11 +1214,21 @@ fn the_system_panel_lists_the_hotkeys_and_the_level_popup_goes_by_itself() {
     };
     std::fs::write(&keys, group(3)).unwrap();
     let watcher = dir.path().join("watch");
-    std::fs::write(
-        &watcher,
-        format!("#!/bin/sh\n[ \"$1\" = --hotkeys ] && cat {}\n", keys.display()),
-    )
-    .unwrap();
+    let told = dir.path().join("told");
+    let script = r#"#!/bin/sh
+[ "$1" = --hotkeys ] && cat KEYS
+[ "$1" = --print-jobs ] || exit 0
+job() { echo '{"jobs":[{"id":7,"name":"Doc","printer":"HL","status":"Printing","trouble":false,"printing":true,"over":'$1'}]}'; }
+job false
+read -r what
+echo "$what" > TOLD
+job true
+cat > /dev/null
+"#;
+    let script = script
+        .replace("KEYS", &keys.display().to_string())
+        .replace("TOLD", &told.display().to_string());
+    std::fs::write(&watcher, script).unwrap();
     std::fs::set_permissions(&watcher, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
@@ -1225,7 +1236,8 @@ fn the_system_panel_lists_the_hotkeys_and_the_level_popup_goes_by_itself() {
     let bus = private_bus();
     let nested = start_hyprland(&config);
     for style in ["neumorphic", "acrylic", "neubrutalism", "flat"] {
-        let settings = BarSettings { style: style.into(), ..Default::default() };
+        let settings =
+            BarSettings { style: style.into(), notifications: true, ..Default::default() };
         assert!(settings.modules.iter().any(|m| m == "system"), "a new bar has it");
         std::fs::write(&keys, group(3)).unwrap();
         bar::install(&home, &settings, &machine, &scheme).unwrap();
@@ -1244,7 +1256,8 @@ fn the_system_panel_lists_the_hotkeys_and_the_level_popup_goes_by_itself() {
             let end = t.rfind('}').unwrap();
             format!(
                 "{}    IpcHandler {{ target: \"test\"; function pop(k: string): void \
-                 {{ levelWindow.show(k); }} }}\n}}\n",
+                 {{ levelWindow.show(k); }} \
+                 function cancel(): void {{ Printing.cancel(7); }} }}\n}}\n",
                 &t[..end]
             )
         });
@@ -1303,6 +1316,23 @@ fn the_system_panel_lists_the_hotkeys_and_the_level_popup_goes_by_itself() {
             layers(2);
             shot(&nested.socket, &format!("level-{style}"));
             layers(1);
+            // The print job is in the notification list, and keeps its place
+            // once it has been canceled.
+            let list = || layers_named(&nested.sig, "notifications");
+            call(&["notifications", "toggle"]);
+            let up = wait_for(6, || list().first().copied()).expect("the list opens");
+            std::thread::sleep(Duration::from_millis(500));
+            shot(&nested.socket, &format!("print-{style}"));
+            call(&["test", "cancel"]);
+            let said =
+                wait_for(5, || std::fs::read_to_string(&told).ok().filter(|t| !t.is_empty()));
+            assert_eq!(said.as_deref(), Some("cancel 7\n"), "{style}");
+            std::thread::sleep(Duration::from_millis(500));
+            assert_eq!(list().first().copied(), Some(up), "{style}: the list stays as it is");
+            call(&["notifications", "toggle"]);
+            wait_for(5, || list().is_empty().then_some(())).expect("the list closes");
+            let _ = std::fs::remove_file(&told);
+
             // Nothing to play, and no backlight or one this does not touch.
             call(&["media", "toggle"]);
             call(&["media", "next"]);

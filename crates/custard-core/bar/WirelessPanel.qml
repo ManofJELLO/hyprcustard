@@ -238,24 +238,6 @@ PanelWindow {
         }
     }
 
-    // A word that does something when clicked.
-    component Link: Text {
-        id: link
-        property var panel: null
-        property bool active: true
-        signal activated()
-        color: !link.active ? Theme.wash(Theme.dim, 0.5) : linkHover.hovered ? Theme.foreground : Theme.dim
-        font.family: Theme.font
-        font.pixelSize: Theme.fontSize
-        HoverHandler { id: linkHover; enabled: link.active }
-        MouseArea {
-            anchors.fill: parent
-            enabled: link.active
-            cursorShape: Qt.PointingHandCursor
-            onClicked: link.activated()
-        }
-    }
-
     // On or off: a knob in a track, in the style. The knob moves only when
     // clicked.
     component Toggle: Item {
@@ -322,60 +304,7 @@ PanelWindow {
 
     // A small button in the style: a word, chosen (pressed in, or lit in
     // neubrutalism) while `chosen`.
-    component Button: Item {
-        id: btn
-        property var panel: null
-        property string label: ""
-        property bool chosen: false
-        property bool active: true
-        // Blank but still taking its room, so nothing beside it moves.
-        property bool present: true
-        property int slot: 0
-        signal pressed()
-
-        width: Math.max(btnText.implicitWidth + 24, btn.slot)
-        height: Math.round((btn.panel?.rowHeight ?? 30) * 0.76)
-        opacity: !btn.present ? 0 : btn.active ? 1 : 0.45
-
-        Rectangle {
-            visible: !Config.shaped
-            anchors.fill: parent
-            radius: 2
-            color: btn.chosen ? Theme.glass(Theme.selection)
-                 : btnHover.hovered ? Qt.rgba(Theme.selection.r, Theme.selection.g, Theme.selection.b,
-                                              Config.opacity * 0.6)
-                 : Theme.glass(Theme.hardBackground)
-        }
-        Neu {
-            visible: Config.shaped
-            anchors.fill: parent
-            sunk: (btn.chosen || btnHover.hovered) !== Theme.raiseChosen
-            depth: Theme.depthSmall
-            radius: 6
-            lit: btn.chosen
-        }
-        Text {
-            id: btnText
-            anchors.centerIn: parent
-            text: btn.label
-            color: btn.chosen && Config.brutal ? Theme.ink
-                 : btn.chosen && Config.shaped ? Theme.aqua : Theme.foreground
-            font.family: Theme.font
-            font.pixelSize: Theme.fontSize - 1
-        }
-        HoverHandler {
-            id: btnHover
-            enabled: btn.present && btn.active
-            cursorShape: Qt.PointingHandCursor
-        }
-        TapHandler {
-            enabled: btn.present && btn.active
-            // Takes the click for itself: by default the row under the
-            // button is clicked too, and Forget would join the network.
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: btn.pressed()
-        }
-    }
+    component Button: PanelButton {}
 
     // A section's title, with what it can do on the right.
     component Head: Item {
@@ -738,18 +667,19 @@ PanelWindow {
                     Head {
                         panel: root
                         title: "Wi-Fi"
-                        Link {
+                        Button {
                             panel: root
                             anchors.verticalCenter: parent.verticalCenter
                             visible: Config.wifiApp !== ""
-                            text: "Open " + root.appName(Config.wifiApp)
-                            onActivated: {
+                            label: "Open " + root.appName(Config.wifiApp)
+                            onPressed: {
                                 root.hide();
                                 Config.run(Config.wifiApp);
                             }
                         }
                         Toggle {
                             panel: root
+                            anchors.verticalCenter: parent.verticalCenter
                             visible: root.wifi.kind !== ""
                             on: root.wifi.enabled
                             active: !root.wifi.blocked
@@ -774,18 +704,19 @@ PanelWindow {
                     Head {
                         panel: root
                         title: "Bluetooth"
-                        Link {
+                        Button {
                             panel: root
                             anchors.verticalCenter: parent.verticalCenter
                             visible: Config.bluetoothApp !== ""
-                            text: "Open " + root.appName(Config.bluetoothApp)
-                            onActivated: {
+                            label: "Open " + root.appName(Config.bluetoothApp)
+                            onPressed: {
                                 root.hide();
                                 Config.run(Config.bluetoothApp);
                             }
                         }
                         Toggle {
                             panel: root
+                            anchors.verticalCenter: parent.verticalCenter
                             visible: root.adapter !== null
                             on: root.btOn
                             onFlipped: root.adapter.enabled = !root.adapter.enabled
@@ -810,14 +741,14 @@ PanelWindow {
                         Head {
                             panel: root
                             title: "Nearby"
-                            Link {
+                            Button {
                                 panel: root
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(implicitWidth, lookWord.advanceWidth)
-                                horizontalAlignment: Text.AlignRight
+                                // The same width whichever word it has.
+                                slot: Math.ceil(lookWord.advanceWidth) + 24
                                 active: root.btOn
-                                text: root.adapter && root.adapter.discovering ? "Stop looking" : "Look for devices"
-                                onActivated: {
+                                label: root.adapter && root.adapter.discovering ? "Stop looking" : "Look for devices"
+                                onPressed: {
                                     root.looking = !root.adapter.discovering;
                                     root.adapter.discovering = !root.adapter.discovering;
                                 }
@@ -826,7 +757,7 @@ PanelWindow {
                         TextMetrics {
                             id: lookWord
                             font.family: Theme.font
-                            font.pixelSize: Theme.fontSize
+                            font.pixelSize: Theme.fontSize - 1
                             text: "Look for devices"
                         }
                         ListView {
@@ -862,7 +793,7 @@ PanelWindow {
                 Text {
                     anchors {
                         left: parent.left
-                        right: freshLink.visible ? freshLink.left : parent.right
+                        right: freshText.visible ? freshText.left : parent.right
                         rightMargin: 10
                         verticalCenter: parent.verticalCenter
                     }
@@ -872,13 +803,22 @@ PanelWindow {
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize - 1
                 }
-                Link {
-                    id: freshLink
+                Text {
+                    id: freshText
+                    anchors { right: showNew.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    visible: root.fresh > 0
+                    text: root.fresh + " new"
+                    color: Theme.dim
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSize
+                }
+                Button {
+                    id: showNew
                     panel: root
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     visible: root.fresh > 0
-                    text: (root.fresh === 1 ? "1 new" : root.fresh + " new") + " · Show"
-                    onActivated: root.take()
+                    label: "Show"
+                    onPressed: root.take()
                 }
             }
         }

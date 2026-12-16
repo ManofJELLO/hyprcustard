@@ -276,22 +276,6 @@ PanelWindow {
         }
     }
 
-    // A word that does something when clicked.
-    component Link: Text {
-        id: link
-        property var panel: null
-        signal activated()
-        color: linkHover.hovered ? Theme.foreground : Theme.dim
-        font.family: Theme.font
-        font.pixelSize: Theme.fontSize
-        HoverHandler { id: linkHover }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: link.activated()
-        }
-    }
-
     // Mute: a small button in the style, chosen (pressed in, or lit in
     // neubrutalism) while muted.
     component MuteButton: Item {
@@ -674,11 +658,12 @@ PanelWindow {
                     font.pixelSize: Theme.fontSize + 2
                     font.bold: true
                 }
-                Link {
+                PanelButton {
+                    panel: root
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     visible: Config.mixer !== ""
-                    text: "Open " + Config.mixer.split(" ")[0]
-                    onActivated: {
+                    label: "Open " + Config.mixer.split(" ")[0]
+                    onPressed: {
                         root.hide();
                         Config.run(Config.mixer);
                     }
@@ -837,11 +822,20 @@ PanelWindow {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: root.rowHeight
-                Link {
+                Text {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     visible: root.fresh > 0
-                    text: (root.fresh === 1 ? "Something new" : root.fresh + " new") + " since this opened · Show"
-                    onActivated: root.take()
+                    text: (root.fresh === 1 ? "Something new" : root.fresh + " new") + " since this opened"
+                    color: Theme.dim
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSize
+                }
+                PanelButton {
+                    panel: root
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    visible: root.fresh > 0
+                    label: "Show"
+                    onPressed: root.take()
                 }
             }
         }

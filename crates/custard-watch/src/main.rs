@@ -18,10 +18,10 @@
 //! it waits until nothing is, or the last change was too recent, in which
 //! case it waits out the minimum gap.
 //!
-//! It also has two errands of the bar's, which have nothing to do with
+//! It also has three errands of the bar's, which have nothing to do with
 //! wallpapers but need a program that is installed and small: joining a
-//! Wi-Fi network ([`wifi`]), and telling what every key does
-//! ([`hotkeys`]).
+//! Wi-Fi network ([`wifi`]), telling what every key does ([`hotkeys`]), and
+//! following the user's print jobs ([`print`]).
 
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
@@ -29,6 +29,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
+mod dbus;
+mod ipp;
+mod print;
 mod wifi;
 
 use custard_core::colors::follow::{self, Follower, Next, Status};
@@ -65,12 +68,18 @@ Options:
                      by its D-Bus path, with the password on standard input
   --hotkeys          instead, print what each key of the running Hyprland
                      does, as JSON
+  --print-jobs       instead, follow your print jobs in CUPS: a line of JSON
+                     for each change, until standard input closes. A line
+                     of cancel and a job's number there cancels it
+  --print-done       with that, notify when one is printed
   --version          print the version
   --help             this
 ";
 
 fn main() {
     let mut poll = Duration::from_secs(120);
+    let mut printing = false;
+    let mut print_done = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -109,8 +118,15 @@ fn main() {
                     std::process::exit(1);
                 }
             },
+            follow::PRINT_JOBS => printing = true,
+            "--print-done" => print_done = true,
             other => fail(&format!("unknown option {other}; see --help")),
         }
+    }
+
+    if printing {
+        print::run(print_done);
+        return;
     }
 
     if !follow::running_pids().is_empty() {

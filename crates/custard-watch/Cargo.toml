@@ -13,9 +13,9 @@ path = "src/main.rs"
 [dependencies]
 custard-core = { path = "../custard-core" }
 chrono.workspace = true
+serde_json.workspace = true
 # Only the blocking API: no async runtime in something meant to sit idle.
 inotify = { version = "0.11", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"
-serde_json.workspace = true

@@ -11,7 +11,8 @@ import Quickshell.Wayland
 // which is always there, and shows when that row is clicked. A dismissed
 // one stays in its place, dimmed, until the list opens again, so the one
 // under it does not slide up under the pointer. The list scrolls only by
-// wheel or drag.
+// wheel or drag. Print jobs come first in it, the same way: the ones there
+// were when it opened, each in its place until it opens again.
 PanelWindow {
     id: root
 
@@ -21,6 +22,8 @@ PanelWindow {
     property double clearedAt: 0
     // [{ n, entry }], newest first.
     property var shown: []
+    // The print jobs, as they were then.
+    property var prints: []
     property int fresh: 0
 
     readonly property bool top: !Config.notifyPosition.startsWith("bottom")
@@ -56,6 +59,7 @@ PanelWindow {
 
     function take() {
         root.shown = root.center.history.map(n => ({ n: n, entry: root.entryOf(n) }));
+        root.prints = Printing.going;
         root.fresh = 0;
         list.contentY = 0;
     }
@@ -76,6 +80,14 @@ PanelWindow {
     Connections {
         target: root.center
         function onArrived() {
+            if (root.open)
+                root.fresh++;
+        }
+    }
+
+    Connections {
+        target: Printing
+        function onStarted() {
             if (root.open)
                 root.fresh++;
         }
@@ -133,18 +145,84 @@ PanelWindow {
         }
     }
 
-    // A word that does something when clicked.
-    component Link: Text {
-        id: link
-        signal activated()
-        color: linkHover.hovered ? Theme.foreground : Theme.dim
-        font.family: Theme.font
-        font.pixelSize: Theme.fontSize
-        HoverHandler { id: linkHover }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: link.activated()
+    // A document on its way to a printer, as tall whatever is said of it.
+    component PrintRow: Item {
+        id: sheet
+        // The job as it was when the list opened.
+        required property var job
+        readonly property var now: Printing.job(sheet.job.id) ?? sheet.job
+        readonly property int iconSize: 40
+        property bool canceling: false
+
+        height: Math.round(Theme.fontSize * 1.35) + 2 * Math.round(Theme.fontSize * 1.45) + 4
+
+        Text {
+            y: 2
+            width: sheet.iconSize
+            height: sheet.iconSize
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: Config.glyphs ? String.fromCodePoint(0xf042a) : "P"
+            color: sheet.now.trouble ? Theme.red : Theme.dim
+            opacity: sheet.now.over ? 0.45 : 1
+            font.family: Theme.font
+            font.pixelSize: Math.round(sheet.iconSize * 0.55)
+        }
+        Column {
+            anchors {
+                left: parent.left
+                leftMargin: sheet.iconSize + 12
+                right: cancel.left
+                rightMargin: 12
+            }
+            spacing: 2
+            opacity: sheet.now.over ? 0.45 : 1
+            Text {
+                width: parent.width
+                height: Math.round(Theme.fontSize * 1.35)
+                verticalAlignment: Text.AlignVCenter
+                text: "Printing" + (sheet.now.printer !== "" ? " \u00b7 " + sheet.now.printer : "")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Theme.dim
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize - 1
+            }
+            Text {
+                width: parent.width
+                height: Math.round(Theme.fontSize * 1.45)
+                verticalAlignment: Text.AlignVCenter
+                text: sheet.now.name
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Theme.foreground
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize + 1
+                font.bold: true
+            }
+            Text {
+                width: parent.width
+                height: Math.round(Theme.fontSize * 1.45)
+                verticalAlignment: Text.AlignVCenter
+                text: sheet.canceling && !sheet.now.over ? "Canceling" : sheet.now.status
+                elide: Text.ElideRight
+                color: sheet.now.trouble ? Theme.red : Theme.foreground
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize
+            }
+        }
+        // Its place is kept once there is nothing left to cancel.
+        PanelButton {
+            id: cancel
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            panel: root
+            label: "Cancel"
+            present: !sheet.now.over
+            active: !sheet.canceling
+            onPressed: {
+                sheet.canceling = true;
+                Printing.cancel(sheet.job.id);
+            }
         }
     }
 
@@ -171,15 +249,19 @@ PanelWindow {
                 }
                 Row {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    spacing: 16
-                    Link {
-                        text: (Config.glyphs ? String.fromCodePoint(root.center.dnd ? 0xf009b : 0xf009a) + " " : "")
-                              + "Do not disturb: " + (root.center.dnd ? "on" : "off")
-                        onActivated: root.center.toggleDnd()
+                    spacing: 10
+                    // Lit while it is on; its words stay, so it keeps its size.
+                    PanelButton {
+                        panel: root
+                        label: (Config.glyphs ? String.fromCodePoint(0xf009b) + "  " : "") + "Do not disturb"
+                        chosen: root.center.dnd
+                        onPressed: root.center.toggleDnd()
                     }
-                    Link {
-                        text: "Clear all"
-                        onActivated: {
+                    PanelButton {
+                        panel: root
+                        label: "Clear all"
+                        active: root.shown.length > 0
+                        onPressed: {
                             root.center.clear();
                             root.shown = [];
                             root.fresh = 0;
@@ -194,11 +276,20 @@ PanelWindow {
                 anchors.top: head.bottom
                 width: parent.width
                 height: root.rowHeight
-                Link {
+                Text {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     visible: root.fresh > 0
-                    text: root.fresh + " new since this opened · Show"
-                    onActivated: root.take()
+                    text: root.fresh + " new since this opened"
+                    color: Theme.dim
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSize
+                }
+                PanelButton {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    panel: root
+                    label: "Show"
+                    visible: root.fresh > 0
+                    onPressed: root.take()
                 }
                 Text {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
@@ -226,7 +317,7 @@ PanelWindow {
                 boundsBehavior: Flickable.StopAtBounds
 
                 Text {
-                    visible: root.shown.length === 0
+                    visible: root.shown.length === 0 && root.prints.length === 0
                     width: parent.width
                     topPadding: 8
                     horizontalAlignment: Text.AlignHCenter
@@ -241,6 +332,14 @@ PanelWindow {
                     width: list.width
                     spacing: 14
 
+                    Repeater {
+                        model: root.prints
+                        delegate: PrintRow {
+                            required property var modelData
+                            job: modelData
+                            width: items.width
+                        }
+                    }
                     Repeater {
                         model: root.shown
                         delegate: NotificationBody {

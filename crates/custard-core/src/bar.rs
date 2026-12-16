@@ -96,6 +96,8 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("laptop.sh", include_str!("../bar/laptop.sh").as_bytes()),
     ("NotificationCenter.qml", include_str!("../bar/NotificationCenter.qml").as_bytes()),
     ("NotificationPopups.qml", include_str!("../bar/NotificationPopups.qml").as_bytes()),
+    ("PanelButton.qml", include_str!("../bar/PanelButton.qml").as_bytes()),
+    ("Printing.qml", include_str!("../bar/Printing.qml").as_bytes()),
     ("NotificationPanel.qml", include_str!("../bar/NotificationPanel.qml").as_bytes()),
     ("NotificationBody.qml", include_str!("../bar/NotificationBody.qml").as_bytes()),
     ("NotesModule.qml", include_str!("../bar/NotesModule.qml").as_bytes()),
@@ -266,6 +268,10 @@ pub struct BarSettings {
     pub notify_max: u32,
     /// Whether a notification plays the bar's click as it comes in.
     pub notify_sound: bool,
+    /// Whether print jobs show on the notification mark and in its list.
+    pub print_status: bool,
+    /// Whether a notification says when one is printed.
+    pub print_done: bool,
     /// What the launcher puts before an app that runs in a terminal, such as
     /// `kitty -e`. Empty: a terminal that is installed.
     pub terminal: String,
@@ -394,6 +400,8 @@ impl Default for BarSettings {
             notify_width: 380,
             notify_max: 4,
             notify_sound: false,
+            print_status: true,
+            print_done: false,
             terminal: String::new(),
             power_lock: String::new(),
             power_logout: String::new(),
@@ -846,6 +854,8 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["caret"] = json!(settings.caret);
     out["blur"] = json!(settings.blur);
     out["notify_blur"] = json!(settings.notify_blur);
+    out["print_status"] = json!(settings.print_status);
+    out["print_done"] = json!(settings.print_done);
     out["volume_tiger"] = json!(settings.volume_tiger);
     out["system_stat"] = json!(settings.system_stat);
     out["level_popup"] = json!(settings.level_popup);

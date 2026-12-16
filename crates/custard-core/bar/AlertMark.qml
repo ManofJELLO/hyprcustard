@@ -10,6 +10,9 @@ import QtQuick.Shapes
 //    outline as well would leave too little red at bar size);
 //  - quiet (do not disturb): the hollow mark, dimmed, struck through
 //    from corner to corner.
+// While something prints, the fine lines are green, like the lines a printer
+// lays down. Red covers them: that is for something to see to. The green is
+// the drawing's own, as the system mark's is.
 // Every state takes the same width, so the bar never shifts when it
 // changes.
 Item {
@@ -17,6 +20,7 @@ Item {
 
     // "none", "waiting" or "quiet".
     property string state: "none"
+    property bool printing: false
     // Drawn to this height, in whole pixels.
     property int size: 14
 
@@ -102,8 +106,8 @@ Item {
                 y: index * 2
                 width: rules.width
                 height: 1
-                color: mark.lineColor
-                opacity: 0.45
+                color: mark.printing ? "#2fbf71" : mark.lineColor
+                opacity: mark.printing ? 1 : 0.45
             }
         }
     }

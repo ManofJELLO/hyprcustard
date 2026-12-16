@@ -321,13 +321,19 @@ PanelWindow {
                 }
                 Text {
                     visible: root.changed
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    text: "Changed since this opened · Show"
-                    color: newHover.hovered ? Theme.foreground : Theme.dim
+                    anchors { right: showNew.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    text: "Changed since this opened"
+                    color: Theme.dim
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize
-                    HoverHandler { id: newHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.take() }
+                }
+                PanelButton {
+                    id: showNew
+                    visible: root.changed
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    panel: root
+                    label: "Show"
+                    onPressed: root.take()
                 }
             }
 

@@ -272,6 +272,35 @@ Item {
                     }
                 }
 
+                FieldRow {
+                    width: parent.width
+                    visible: notesCard.on
+                    label: "Print jobs"
+                    hint: page.bar.cups !== true
+                          ? "Nothing here prints yet: it needs CUPS, the print system, running."
+                          : "While something prints, the mark's lines are green and the list has the job, "
+                            + "with a button to cancel it. A printer that is out of paper, jammed or "
+                            + "offline sends a notification, taken back once it prints again."
+                    Toggle {
+                        height: Theme.rowHeight
+                        text: "Show them"
+                        checked: page.choice.print_status !== false
+                        onToggled: page.set({ print_status: checked })
+                    }
+                }
+                FieldRow {
+                    width: parent.width
+                    visible: notesCard.on
+                    label: "When it is done"
+                    Toggle {
+                        height: Theme.rowHeight
+                        enabled: page.choice.print_status !== false
+                        text: "Send a notification"
+                        checked: page.choice.print_done === true
+                        onToggled: page.set({ print_done: checked })
+                    }
+                }
+
                 Text {
                     visible: notesCard.on
                     width: parent.width

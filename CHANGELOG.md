@@ -3,6 +3,19 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Print jobs in the notification list.** While something prints, the lines in
+  the bar's notification mark are green, and its list shows each of your jobs,
+  how far along it is and a Cancel button. A printer that is out of paper,
+  jammed or offline sends a notification, which goes away when it is fixed.
+  Both that and a notification for each finished job are switches on the
+  Notifications page; the second starts off.
+- **Buttons in the bar's panels.** Do not disturb, Clear all and Show in the
+  notification list, and Open, Show and Look for devices in the sound and
+  wireless panels, are buttons in the bar's style now, rather than words that
+  happened to be clickable.
+
 ## 0.31.0
 
 - **Desktop keys.** The Keys page sets the keys a desktop is expected to have:

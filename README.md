@@ -694,6 +694,13 @@ bell that opens it. Choose where they pop up, how long they stay, how many show 
 behind them and a sound. Only one program can show notifications, so if your config starts dunst,
 mako, swaync or another, the page hands it over, and **Give it back** restores it.
 
+**Print jobs** show there too, where [CUPS](https://openprinting.github.io/cups/), the usual Linux
+print system, is set up. While something prints, the lines in the mark are green, and the list has
+each of your jobs with its printer, how far along it is and a **Cancel** button. A printer that is out of paper, jammed, offline or
+paused sends a notification, which goes away once it prints again. A finished job says nothing
+unless you ask it to on the page, and the whole thing can be turned off. It sleeps while nothing
+prints.
+
 ## Lock and idle
 
 A lock screen, and what happens when nobody is at the desk. Both are optional, and nothing is set

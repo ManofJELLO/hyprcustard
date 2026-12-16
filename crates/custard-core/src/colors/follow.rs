@@ -241,14 +241,20 @@ pub fn binary() -> Option<PathBuf> {
 /// What has the watcher's program join a Wi-Fi network instead, for the bar.
 pub const WIFI_JOIN: &str = "--wifi-join";
 
+/// What has it follow the user's print jobs instead, for the bar. It stays
+/// for as long as the bar runs.
+pub const PRINT_JOBS: &str = "--print-jobs";
+
 /// Ids of running watchers, other than this process. One that is on an
-/// errand for the bar (a Wi-Fi network to join, the hotkeys) is not watching
+/// errand for the bar (a Wi-Fi network to join, the hotkeys, print jobs) is not watching
 /// anything.
 pub fn running_pids() -> Vec<u32> {
     let errand = |pid: &u32| {
         std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| {
             let first = c.split(|b| *b == 0).nth(1);
-            [WIFI_JOIN, crate::hotkeys::FLAG].iter().any(|f| first == Some(f.as_bytes()))
+            [WIFI_JOIN, PRINT_JOBS, crate::hotkeys::FLAG]
+                .iter()
+                .any(|f| first == Some(f.as_bytes()))
         })
     };
     crate::procs::named(PROGRAM).into_iter().filter(|p| !errand(p)).collect()
