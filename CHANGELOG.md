@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.33.0
 
 - **Default apps.** A new page chooses the browser, email app, file manager,
   text editor, image, video, music, PDF and archive apps, and the terminal.
