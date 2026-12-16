@@ -5,6 +5,19 @@ workflow puts each version's section on its GitHub release.
 
 ## Unreleased
 
+- **Desktop keys.** The Keys page sets the keys a desktop is expected to have:
+  volume, playback, brightness, screenshots, the lock screen and the bar's
+  launcher, menus and panels. One button turns on the suggested ones that work
+  on your computer and that no key of yours does already. Your own keys are
+  left alone, and named where they do the same thing.
+- **System stats and hotkeys on the bar.** One module shows the reading you
+  choose (CPU or GPU temperature, CPU load or memory) beside a new icon. Click
+  it for all of them, and a list of every hotkey you have and what it does. A
+  bar that showed just one of those readings shows it here now; a bar with
+  several keeps them as they are.
+- **A popup for volume and brightness.** They show for a moment when a key
+  changes them, and so does muting the microphone. It can be turned off on the
+  Bar page.
 - **A tooltip on the bar no longer flashes over the menu you open.** Clicking
   an icon takes its tooltip off at once, and it stays off until the pointer
   has left the icon.

@@ -84,6 +84,11 @@ Singleton {
     readonly property bool powerIcons: get("power_icons", true)
     // "orange", or "mono": the volume's tiger in black and white.
     readonly property string volumeTiger: get("volume_tiger", "orange")
+    // The reading the System module shows: "cpu_temp", "gpu_temp", "cpu",
+    // "memory", or "none".
+    readonly property string systemStat: get("system_stat", "cpu_temp")
+    // Whether the volume and the brightness pop up when a key changes them.
+    readonly property bool levelPopup: get("level_popup", true)
     // The screen edges a menu is held to: none is the middle of the screen,
     // one is the middle of that side, two a corner.
     readonly property bool menuTop: root.menuPosition.startsWith("top")
@@ -102,8 +107,7 @@ Singleton {
     }
     readonly property var modules: get("modules", ["launcher", "clock", "workspaces", "window", "media",
                                                    "tray", "volume", "brightness", "night_light",
-                                                   "bluetooth", "network", "cpu", "memory", "cpu_temp",
-                                                   "gpu_temp", "power_profile", "battery",
+                                                   "bluetooth", "network", "system", "power_profile", "battery",
                                                    "notifications", "power"])
     readonly property string clockFormat: get("clock_format", "ddd MM/dd  h:mm AP")
     readonly property bool workspacesPerMonitor: get("workspaces_per_monitor", false)

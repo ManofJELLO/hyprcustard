@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use super::Session;
 use crate::config_tree::Tree;
+use crate::desktop_keys::Action;
 use crate::error::{Error, Result};
 use crate::{bar, bar_keys, desktop, paths};
 
@@ -72,12 +73,23 @@ impl Session {
         let settings = &self.settings.bar;
         let machine = self.desk.bar_scan.as_ref().map(|s| s.machine.clone()).unwrap_or_default();
         let is = |b: &&bar_keys::Bind| b.kind == bar_keys::Kind::Launcher;
+        let keys = self.settings.keys.keys.iter().filter(|k| k.enabled);
+        let keys: std::collections::BTreeSet<&'static str> = keys
+            .filter_map(|k| match k.action {
+                Action::Lock => Some("lock"),
+                Action::Launcher => Some("launcher"),
+                a if a.group() == "shots" => Some("shots"),
+                _ => None,
+            })
+            .collect();
         let known = desktop::Known {
             bar_installed: self.desk.bar_installed,
             bar_running: self.desk.bar_running,
             bar_at_login: self.desk.bar_login_block.is_some(),
             bar_notifies: settings.notifications,
-            launcher_key: self.desk.bar_keys_moved.iter().any(|b| is(&b)),
+            launcher_key: self.desk.bar_keys_moved.iter().any(|b| is(&b))
+                || keys.contains("launcher"),
+            keys,
             launcher_button: settings.modules.iter().any(|m| m == "launcher"),
             lock: bar::power_commands(settings, &machine)["lock"]
                 .as_str()

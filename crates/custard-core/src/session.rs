@@ -37,6 +37,7 @@ mod fsc_page;
 mod guard;
 mod icons_page;
 mod input_page;
+mod keys_page;
 mod opacity;
 mod removal;
 mod report;
@@ -160,6 +161,10 @@ struct Desk {
     /// it asks, and what fills each part of the desktop.
     desktop_scan: Option<crate::desktop::Scan>,
     desktop_parts: Vec<crate::desktop::Part>,
+    /// The Keys page's desktop keys: what it found, read only when it asks,
+    /// and the managed block.
+    key_scan: Option<keys_page::KeyScan>,
+    key_block: Option<(usize, String)>,
     /// The Lock and idle page: whose configs hyprlock and hypridle are on,
     /// and what the machine can do.
     away: away_page::Away,
@@ -1095,6 +1100,7 @@ impl Session {
         state["beforeTheme"] = self.before_theme_view();
         state["desktop"] = self.desktop_view();
         state["away"] = self.away_view();
+        state["keys"] = self.keys_view();
         state["setup"] =
             crate::setup::view(&self.settings.resolved_config_path(), self.live.version);
         // The files hyprland.lua loads, and what the app could not follow.
@@ -1292,6 +1298,8 @@ impl Session {
             toolkits_found: toolkits_page::installed(),
             bar_scan: self.desk.bar_scan.take(),
             desktop_scan: self.desk.desktop_scan.take(),
+            key_scan: self.desk.key_scan.take(),
+            key_block: crate::desktop_keys::block_text(&text),
             away: away_page::Away::read(&self.settings.bar),
             bar_installed: crate::bar::installed(&paths::apps_config_home()),
             bar_version: crate::bar::installed_version(&paths::apps_config_home()),
@@ -1863,6 +1871,7 @@ impl Session {
             c if c.starts_with("toolkits.") => self.toolkits_command(c, payload),
             c if c.starts_with("bar.") => self.bar_command(c, payload),
             c if c.starts_with("desktop.") => self.desktop_command(c, payload),
+            c if c.starts_with("keys.") => self.keys_command(c, payload),
             c if c.starts_with("lock.") || c.starts_with("idle.") => self.away_command(c, payload),
             "opacity.set" => self.opacity_command(payload),
             "style.set" => self.style_command(payload),

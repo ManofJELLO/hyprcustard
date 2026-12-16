@@ -655,6 +655,10 @@ impl Session {
                 "id": id,
                 "label": label,
             })).collect::<Vec<_>>(),
+            "systemStats": bar::SYSTEM_STATS.iter().map(|(id, label)| json!({
+                "id": id,
+                "label": label,
+            })).collect::<Vec<_>>(),
             "monitors": scan.map(|s| s.monitors.clone()).unwrap_or_default(),
             "nerdFont": machine.nerd_font,
             "mixerFound": machine.mixer,

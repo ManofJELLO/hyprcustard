@@ -54,12 +54,14 @@ Module {
             else
                 Config.run(Config.mixer);
         } else if (ready) {
+            Quiet.now();
             sink.audio.muted = !sink.audio.muted;
         }
     }
     onScrolled: wheel => {
         if (!ready || wheel.angleDelta.y === 0) return;
         const step = wheel.angleDelta.y > 0 ? 0.01 : -0.01;
+        Quiet.now();
         sink.audio.volume = Math.max(0, Math.min(1, sink.audio.volume + step));
     }
 }

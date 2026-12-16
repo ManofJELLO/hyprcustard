@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import dev.hyprcustard.gui
 
-// Keybinds, and the calls made once at session start.
+// Desktop keys, shader keybinds, and the calls made once at session start.
 Item {
     id: page
 
@@ -30,18 +30,29 @@ Item {
             x: Math.round((scroll.availableWidth - width) / 2)
             spacing: Theme.pad
 
+            SaveNote {
+                Layout.fillWidth: true
+                label: "Two ways"
+                text: "Desktop keys are saved as you change them. The shader keys and startup "
+                      + "actions under them wait for the Save button at the top."
+            }
+
+            DesktopKeysCard {
+                Layout.fillWidth: true
+            }
+
             // ---------------------------------------------------------------
             // Keybinds
             // ---------------------------------------------------------------
             Card {
                 Layout.fillWidth: true
-                title: "Keybinds"
+                title: "Shader keys"
                 subtitle: "Each bind looks the plugin up when the key is pressed rather than when " +
                           "the config is read, so it still exists — and says so — if the plugin " +
                           "failed to load."
 
                 PillButton {
-                    text: "Add keybind"
+                    text: "Add shader key"
                     primary: true
                     onClicked: App.run("bind.add", {})
                 }
@@ -50,7 +61,7 @@ Item {
             EmptyState {
                 Layout.fillWidth: true
                 visible: App.binds.length === 0
-                title: "No keybinds"
+                title: "No shader keys"
                 body: "Add one to toggle a shader without opening this app."
             }
 

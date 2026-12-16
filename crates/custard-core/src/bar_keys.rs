@@ -346,13 +346,17 @@ fn classify(text: &str, number: usize, line: &str) -> Option<Kind> {
     let (start, end) = exec_arg(line)?;
     let arg = line[start..end].trim();
     let command = resolve(text, number, arg).unwrap_or_else(|| arg.to_string());
-    let lower = command.to_lowercase();
-    if lower.contains("power") || POWER_MENUS.iter().any(|p| has_word(&lower, p)) {
+    menu_kind(&command.to_lowercase())
+}
+
+/// Which kind of menu a command, in lower case, opens.
+pub(crate) fn menu_kind(lower: &str) -> Option<Kind> {
+    if lower.contains("power") || POWER_MENUS.iter().any(|p| has_word(lower, p)) {
         return Some(Kind::Power);
     }
-    let modal = MODAL_LAUNCHERS.iter().any(|p| has_word(&lower, p))
-        && ["drun", "run", "combi"].iter().any(|m| has_word(&lower, m));
-    if modal || LAUNCHERS.iter().any(|p| has_word(&lower, p)) {
+    let modal = MODAL_LAUNCHERS.iter().any(|p| has_word(lower, p))
+        && ["drun", "run", "combi"].iter().any(|m| has_word(lower, m));
+    if modal || LAUNCHERS.iter().any(|p| has_word(lower, p)) {
         return Some(Kind::Launcher);
     }
     None

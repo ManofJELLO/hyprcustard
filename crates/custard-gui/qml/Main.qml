@@ -72,7 +72,7 @@ ApplicationWindow {
         { key: "bar", label: "Bar", hint: "A Quickshell bar", section: "Desktop", saves: "now" },
         { key: "notifications", label: "Notifications", hint: "Popups and their list", section: "Desktop", saves: "now" },
         { key: "lock", label: "Lock and idle", hint: "While you are away", section: "Desktop", saves: "now" },
-        { key: "keys", label: "Keys", hint: "Shader keys, startup", section: "Desktop", saves: "save" },
+        { key: "keys", label: "Keys", hint: "Hotkeys, startup", section: "Desktop", saves: "mixed" },
         { key: "fishsticks", label: "Fishsticks", hint: "Voice assistant", section: "Desktop", saves: "mixed" },
         { key: "displays", label: "Displays", hint: "Screens and scale", section: "System", saves: "apply" },
         { key: "behavior", label: "Behavior", hint: "Layouts, focus, keys", section: "System", saves: "save" },

@@ -68,6 +68,8 @@ pub struct Settings {
     pub caret: bool,
     /// The Fishsticks & Custard page's start and key choices.
     pub fsc: crate::fsc::FscSettings,
+    /// The Keys page's desktop keys.
+    pub keys: crate::desktop_keys::KeySettings,
     /// The Bar page's choices.
     pub bar: crate::bar::BarSettings,
     /// One opacity for every background that has one, when it is on.
@@ -184,6 +186,7 @@ impl Default for Settings {
             acrylic_opacity: ACRYLIC_OPACITY,
             caret: false,
             fsc: crate::fsc::FscSettings::default(),
+            keys: crate::desktop_keys::KeySettings::default(),
             bar: crate::bar::BarSettings::default(),
             opacity: OpacitySync::default(),
             lock: crate::lock::LockSettings::default(),
@@ -233,6 +236,15 @@ impl Settings {
             }
             Some(_) => {}
         }
+        // A bar from before the System module, with one reading on it: that
+        // reading is what the module shows, in the same place.
+        if raw
+            .get("bar")
+            .and_then(toml::Value::as_table)
+            .is_some_and(|b| !b.contains_key("system_stat"))
+        {
+            s.bar.take_up_system();
+        }
         Ok(s)
     }
 
@@ -266,6 +278,7 @@ impl Settings {
         self.colors = self.colors.sanitized();
         self.wallpaper = self.wallpaper.sanitized();
         self.fsc = self.fsc.sanitized();
+        self.keys = self.keys.sanitized();
         self.bar = self.bar.sanitized();
         self.opacity = self.opacity.sanitized();
         self.lock = self.lock.sanitized();
@@ -313,6 +326,19 @@ mod tests {
         assert!(own.sync && !own.by_style && own.value == 0.8);
         assert!(of("style = \"acrylic\"\n[opacity]\nsync = true\nvalue = 0.65\n").by_style);
         assert!(!of("[opacity]\nsync = true\nvalue = 1.0\nby_style = false\n").by_style);
+    }
+
+    #[test]
+    fn a_bar_with_one_reading_shows_it_in_the_system_module() {
+        let of = |text: &str| Settings::parse(text).unwrap().bar;
+        let one = of("[bar]\nmodules = [\"clock\", \"gpu_temp\", \"power\"]\n");
+        assert_eq!(one.modules, ["clock", "system", "power"]);
+        assert_eq!(one.system_stat, "gpu_temp");
+        let two = of("[bar]\nmodules = [\"cpu\", \"memory\"]\n");
+        assert_eq!(two.modules, ["cpu", "memory"], "several are left alone");
+        // Saved since: what it has now was chosen.
+        let after = of("[bar]\nmodules = [\"cpu\"]\nsystem_stat = \"memory\"\n");
+        assert_eq!(after.modules, ["cpu"]);
     }
 
     #[test]

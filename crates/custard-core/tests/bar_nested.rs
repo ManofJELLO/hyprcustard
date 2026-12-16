@@ -1182,3 +1182,153 @@ ShellRoot {
     }
 }
 "##;
+
+/// The system panel opens with the readings and the hotkeys custard-watch
+/// tells it of, follows a config read again without moving while it is open,
+/// and the level popup comes and goes by itself.
+#[test]
+#[ignore = "starts a nested Hyprland and Quickshell"]
+fn the_system_panel_lists_the_hotkeys_and_the_level_popup_goes_by_itself() {
+    use std::os::unix::fs::PermissionsExt;
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("config");
+    let config = dir.path().join("nested.lua");
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x900\", position = \"0x0\", scale = 1 })\n\
+         hl.config({ misc = { background_color = \"rgba(808080ff)\", disable_hyprland_logo = true,\n\
+                              disable_splash_rendering = true } })\n",
+    )
+    .unwrap();
+    // In custard-watch's place: it answers with what is in a file.
+    let keys = dir.path().join("keys.json");
+    let group = |rows: usize| {
+        let rows: Vec<String> = (1..=rows)
+            .map(|i| format!("{{\"keys\":[\"Super\",\"{i}\"],\"label\":\"Key {i}\"}}"))
+            .collect();
+        format!("[{{\"name\":\"Apps\",\"keys\":[{}]}}]", rows.join(","))
+    };
+    std::fs::write(&keys, group(3)).unwrap();
+    let watcher = dir.path().join("watch");
+    std::fs::write(
+        &watcher,
+        format!("#!/bin/sh\n[ \"$1\" = --hotkeys ] && cat {}\n", keys.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&watcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, ..Default::default() };
+    let bus = private_bus();
+    let nested = start_hyprland(&config);
+    for style in ["neumorphic", "acrylic", "neubrutalism", "flat"] {
+        let settings = BarSettings { style: style.into(), ..Default::default() };
+        assert!(settings.modules.iter().any(|m| m == "system"), "a new bar has it");
+        std::fs::write(&keys, group(3)).unwrap();
+        bar::install(&home, &settings, &machine, &scheme).unwrap();
+        let d = bar::dir(&home);
+        let edit = |name: &str, change: &dyn Fn(String) -> String| {
+            let text = std::fs::read_to_string(d.join(name)).unwrap();
+            std::fs::write(d.join(name), change(text)).unwrap();
+        };
+        edit("bar.json", &|t| {
+            let mut v: serde_json::Value = serde_json::from_str(&t).unwrap();
+            v["watcher"] = serde_json::json!(watcher);
+            v.to_string()
+        });
+        // The popup is asked for directly: the real volume is the desktop's.
+        edit("shell.qml", &|t| {
+            let end = t.rfind('}').unwrap();
+            format!(
+                "{}    IpcHandler {{ target: \"test\"; function pop(k: string): void \
+                 {{ levelWindow.show(k); }} }}\n}}\n",
+                &t[..end]
+            )
+        });
+        let log_path = dir.path().join(format!("qs-{style}.log"));
+        let log = std::fs::File::create(&log_path).unwrap();
+        let mut qs = Command::new(&program)
+            .arg("-p")
+            .arg(&d)
+            .env("WAYLAND_DISPLAY", &nested.socket)
+            .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+            .env("QT_QPA_PLATFORM", "wayland")
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .expect("start Quickshell");
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let call = |args: &[&str]| {
+                let out = Command::new(&program)
+                    .args(["ipc", "--pid", &qs.id().to_string(), "call"])
+                    .args(args)
+                    .env("WAYLAND_DISPLAY", &nested.socket)
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "{args:?}: {out:?}");
+            };
+            let layers = |n: usize| {
+                wait_for(6, || Some(bar_layers(&nested.sig)).filter(|l| l.len() == n))
+                    .unwrap_or_else(|| {
+                        panic!("{style}: {:?}, not {n} layers", bar_layers(&nested.sig))
+                    })
+            };
+            let tallest = |l: &[(i64, i64, i64, i64)]| l.iter().map(|l| l.3).max().unwrap();
+            layers(1);
+            std::thread::sleep(Duration::from_millis(1500));
+            call(&["system", "toggle"]);
+            let short = tallest(&layers(2));
+            // The config is read again with more keys while it is open: it
+            // stays as it is.
+            std::fs::write(&keys, group(9)).unwrap();
+            hyprctl::on_instance(&nested.sig, &["reload"]).unwrap();
+            std::thread::sleep(Duration::from_millis(1500));
+            assert_eq!(tallest(&layers(2)), short, "{style}: the open panel keeps its height");
+            shot(&nested.socket, &format!("system-{style}"));
+            call(&["system", "close"]);
+            layers(1);
+            std::thread::sleep(Duration::from_millis(400));
+            call(&["system", "open"]);
+            let tall = tallest(&layers(2));
+            assert!(tall > short + 5 * 20, "{style}: {short} then {tall}: six more keys");
+            call(&["system", "close"]);
+            layers(1);
+
+            call(&["test", "pop", "volume"]);
+            layers(2);
+            shot(&nested.socket, &format!("level-{style}"));
+            layers(1);
+            // Nothing to play, and no backlight or one this does not touch.
+            call(&["media", "toggle"]);
+            call(&["media", "next"]);
+            // Turned off on the Bar page.
+            edit("bar.json", &|t| {
+                let mut v: serde_json::Value = serde_json::from_str(&t).unwrap();
+                v["level_popup"] = serde_json::json!(false);
+                v.to_string()
+            });
+            std::thread::sleep(Duration::from_millis(700));
+            call(&["test", "pop", "volume"]);
+            std::thread::sleep(Duration::from_millis(500));
+            assert_eq!(bar_layers(&nested.sig).len(), 1, "{style}: the popup is off");
+        }));
+        let _ = qs.kill();
+        let _ = qs.wait();
+        let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+        if let Err(e) = result {
+            eprintln!("{text}");
+            std::panic::resume_unwind(e);
+        }
+        let bad: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("ERROR") || (l.contains("WARN") && l.contains(".qml")))
+            .collect();
+        assert!(bad.is_empty(), "{style}: QML problems:\n{}", bad.join("\n"));
+        wait_for(5, || bar_layers(&nested.sig).is_empty().then_some(()));
+    }
+}

@@ -44,7 +44,9 @@ Item {
         var now = page.choice.modules || []
         // Wireless shows what Bluetooth and Network do, in one mark: turning
         // it on turns them off (either can be turned back on).
-        var replaced = id === "wireless" && on ? ["bluetooth", "network"] : []
+        // The system module shows the four readings the same way.
+        var replaced = !on ? [] : id === "wireless" ? ["bluetooth", "network"]
+                     : id === "system" ? ["cpu", "memory", "cpu_temp", "gpu_temp"] : []
         page.set({ modules: all.filter(function (m) {
             return m === id ? on : now.indexOf(m) >= 0 && replaced.indexOf(m) < 0
         }) })
@@ -620,6 +622,10 @@ Item {
                                      + "so it stays hidden until one is installed.")
                         if (page.hasModule("night_light") && laptop.sunset === false)
                             out.push("Night light: needs hyprsunset, so it stays hidden until it is installed.")
+                        if (page.hasModule("system"))
+                            out.push("System stats and hotkeys: one reading of your choice. Click it for "
+                                     + "CPU load, memory, both temperatures, and a list of what every "
+                                     + "hotkey you have does.")
                         if (page.hasModule("wireless"))
                             out.push("Wireless: Wi-Fi and Bluetooth in one mark, the network's signal in "
                                      + "its arcs and Bluetooth in its corner star, blue while a device is connected. Click it for a panel that joins "
@@ -747,6 +753,32 @@ Item {
                         text: page.choice.mixer || ""
                         placeholderText: page.bar.mixerFound || "A command"
                         onCommit: function (v) { page.set({ mixer: v }) }
+                    }
+                }
+                FieldRow {
+                    width: parent.width
+                    visible: page.hasModule("system")
+                    label: "System stat"
+                    hint: "The reading beside the system icon. The icon's heartbeat turns red at 90°C, "
+                          + "or with 90% of memory in use."
+                    Dropdown {
+                        width: 260
+                        readonly property var ids: (page.bar.systemStats || []).map(function (s) { return s.id })
+                        model: (page.bar.systemStats || []).map(function (s) { return s.label })
+                        currentIndex: ids.indexOf(page.choice.system_stat)
+                        onActivated: function (index) { page.set({ system_stat: ids[index] }) }
+                    }
+                }
+                FieldRow {
+                    width: parent.width
+                    label: "Level popup"
+                    hint: "Shows the volume, the microphone's mute or the brightness for a moment near the "
+                          + "bottom of the screen when a key changes it."
+                    Toggle {
+                        height: Theme.rowHeight
+                        text: "Show it"
+                        checked: page.choice.level_popup !== false
+                        onToggled: page.set({ level_popup: checked })
                     }
                 }
                 FieldRow {

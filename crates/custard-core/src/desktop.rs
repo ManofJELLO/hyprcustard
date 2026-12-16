@@ -387,6 +387,8 @@ pub struct Known {
     pub bar_at_login: bool,
     /// The bar is to show notifications.
     pub bar_notifies: bool,
+    /// What the Keys page has put on a key.
+    pub keys: BTreeSet<&'static str>,
     /// A key opens the bar's launcher.
     pub launcher_key: bool,
     /// The bar has a launcher button.
@@ -437,7 +439,7 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
             "Asks for your password when an app needs administrator rights. Without one, \
              those apps fail with no word of why.",
         ),
-        part("screenshots", "tools", "Screenshots", "", "Takes pictures of the screen."),
+        part("screenshots", "tools", "Screenshots", "keys", "Takes pictures of the screen."),
         part(
             "clipboard",
             "tools",
@@ -663,6 +665,8 @@ impl Finder<'_> {
             .copied()
             .find(|l| self.known.bar_installed && has_word(&self.known.lock, l));
         let installed = LOCKERS.iter().copied().find(|l| self.scan.has(l));
+        // On a key from the Keys page, which locks as the power menu would.
+        let ours = on_key.is_none() && self.known.keys.contains("lock");
         let Some(name) = on_key.as_ref().map(|(n, _)| *n).or(in_menu).or(installed) else {
             p.packages = "hyprlock, swaylock or gtklock";
             p.detail = "No lock screen is installed.".into();
@@ -682,6 +686,9 @@ impl Finder<'_> {
         if on_key.is_some() {
             p.filled(name, Tone::Ok, "on a key");
             p.detail = format!("A key in your config runs {name}.");
+        } else if ours {
+            p.filled(name, Tone::Ok, "on a key");
+            p.detail = format!("The key you set on the Keys page runs {name}.");
         } else if in_menu.is_some() {
             p.filled(name, Tone::Ok, "in power menu");
             p.detail = format!("Lock in the bar's power menu runs {name}. No key does.");
@@ -689,7 +696,7 @@ impl Finder<'_> {
             p.filled(name, Tone::Off, "not in use");
             p.detail = format!("{name} is installed, but no key in your config runs it.");
         }
-        if on_key.is_none() {
+        if on_key.is_none() && !ours {
             p.offer_key("SUPER + L", name);
         }
     }
@@ -767,6 +774,11 @@ impl Finder<'_> {
             p.detail = "No screenshot program is installed.".into();
             return;
         };
+        if self.known.keys.contains("shots") {
+            p.filled(name, Tone::Ok, "on a key");
+            p.detail = format!("The keys you set on the Keys page run {name}.");
+            return;
+        }
         p.filled(name, Tone::Off, "no key");
         p.detail = format!("{name} is installed, but no key in your config runs it.");
         if !command.is_empty() {

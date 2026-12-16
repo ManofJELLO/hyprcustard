@@ -18,8 +18,10 @@
 //! it waits until nothing is, or the last change was too recent, in which
 //! case it waits out the minimum gap.
 //!
-//! It also has an errand of the bar's, which can have nothing to do with
-//! wallpapers but needs a program that is installed and small: see [`wifi`].
+//! It also has two errands of the bar's, which have nothing to do with
+//! wallpapers but need a program that is installed and small: joining a
+//! Wi-Fi network ([`wifi`]), and telling what every key does
+//! ([`hotkeys`]).
 
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
@@ -32,7 +34,7 @@ mod wifi;
 use custard_core::colors::follow::{self, Follower, Next, Status};
 use custard_core::colors::{self, named, targets, wallpaper, ColorSettings};
 use custard_core::settings::Settings;
-use custard_core::{hyprctl, paths};
+use custard_core::{hotkeys, hyprctl, paths};
 use inotify::{Inotify, WatchDescriptor, WatchMask};
 
 /// What wakes the main loop.
@@ -61,6 +63,8 @@ Options:
   --wifi-join <network>
                      instead of all that, join a Wi-Fi network through iwd,
                      by its D-Bus path, with the password on standard input
+  --hotkeys          instead, print what each key of the running Hyprland
+                     does, as JSON
   --version          print the version
   --help             this
 ";
@@ -95,6 +99,16 @@ fn main() {
                     }
                 }
             }
+            hotkeys::FLAG => match hotkeys::json() {
+                Ok(list) => {
+                    println!("{list}");
+                    return;
+                }
+                Err(why) => {
+                    eprintln!("{why}");
+                    std::process::exit(1);
+                }
+            },
             other => fail(&format!("unknown option {other}; see --help")),
         }
     }

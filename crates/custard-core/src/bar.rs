@@ -74,6 +74,17 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("VolumeModule.qml", include_str!("../bar/VolumeModule.qml").as_bytes()),
     ("BluetoothModule.qml", include_str!("../bar/BluetoothModule.qml").as_bytes()),
     ("NetworkModule.qml", include_str!("../bar/NetworkModule.qml").as_bytes()),
+    ("Stats.qml", include_str!("../bar/Stats.qml").as_bytes()),
+    ("Need.qml", include_str!("../bar/Need.qml").as_bytes()),
+    ("TempReader.qml", include_str!("../bar/TempReader.qml").as_bytes()),
+    ("SystemMark.qml", include_str!("../bar/SystemMark.qml").as_bytes()),
+    ("SystemModule.qml", include_str!("../bar/SystemModule.qml").as_bytes()),
+    ("SystemPanel.qml", include_str!("../bar/SystemPanel.qml").as_bytes()),
+    ("Meter.qml", include_str!("../bar/Meter.qml").as_bytes()),
+    ("LevelPopup.qml", include_str!("../bar/LevelPopup.qml").as_bytes()),
+    ("Quiet.qml", include_str!("../bar/Quiet.qml").as_bytes()),
+    ("Players.qml", include_str!("../bar/Players.qml").as_bytes()),
+    ("Backlight.qml", include_str!("../bar/Backlight.qml").as_bytes()),
     ("CpuModule.qml", include_str!("../bar/CpuModule.qml").as_bytes()),
     ("MemoryModule.qml", include_str!("../bar/MemoryModule.qml").as_bytes()),
     ("TempModule.qml", include_str!("../bar/TempModule.qml").as_bytes()),
@@ -124,6 +135,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("wireless", "Wireless"),
     ("bluetooth", "Bluetooth"),
     ("network", "Network"),
+    ("system", "System stats and hotkeys"),
     ("cpu", "CPU"),
     ("memory", "Memory"),
     ("cpu_temp", "CPU temperature"),
@@ -141,6 +153,20 @@ const MIXERS: &[&str] = &["pwvucontrol", "pavucontrol", "pavucontrol-qt", "hyprp
 /// network) and Bluetooth in one mark, so a new bar has it instead of them,
 /// and the Bar page turns them off when it is turned on.
 pub const WIRELESS_REPLACES: &[&str] = &["bluetooth", "network"];
+
+/// Modules the System module stands in for: it shows one of their readings
+/// and the rest in its panel, so a new bar has it instead of them. They can
+/// be turned on beside it.
+pub const SYSTEM_REPLACES: &[&str] = &["cpu", "memory", "cpu_temp", "gpu_temp"];
+
+/// What the System module can show on the bar, with what the page calls it.
+pub const SYSTEM_STATS: &[(&str, &str)] = &[
+    ("cpu_temp", "CPU temperature"),
+    ("gpu_temp", "GPU temperature"),
+    ("cpu", "CPU load"),
+    ("memory", "Memory in use"),
+    ("none", "Only the icon"),
+];
 
 /// Wi-Fi apps with a window of their own, best first: NetworkManager's
 /// editor, iwd's.
@@ -216,6 +242,11 @@ pub struct BarSettings {
     /// The volume's tiger: `orange`, or `mono` (black and white, its tongue
     /// still red).
     pub volume_tiger: String,
+    /// The reading the System module shows: an id from [`SYSTEM_STATS`].
+    pub system_stat: String,
+    /// Whether the bar pops up the volume and the brightness for a moment
+    /// when a key changes them.
+    pub level_popup: bool,
     /// What clicking Bluetooth runs. Empty: a Bluetooth app that is installed.
     pub bluetooth: String,
     /// How warm the night light makes the screen, in kelvin. Under 6500,
@@ -344,6 +375,7 @@ impl Default for BarSettings {
                 .iter()
                 .map(|(id, _)| id.to_string())
                 .filter(|id| !WIRELESS_REPLACES.contains(&id.as_str()))
+                .filter(|id| !SYSTEM_REPLACES.contains(&id.as_str()))
                 .collect(),
             clock_format: "ddd MM/dd  h:mm AP".into(),
             workspaces_per_monitor: false,
@@ -352,6 +384,8 @@ impl Default for BarSettings {
             sound_panel: true,
             mixer: String::new(),
             volume_tiger: "orange".into(),
+            system_stat: "cpu_temp".into(),
+            level_popup: true,
             bluetooth: String::new(),
             night_light_temperature: 4000,
             notifications: false,
@@ -448,6 +482,9 @@ impl BarSettings {
         if self.power_layout != "column" {
             self.power_layout = "row".into();
         }
+        if !SYSTEM_STATS.iter().any(|(id, _)| *id == self.system_stat) {
+            self.system_stat = "cpu_temp".into();
+        }
         if self.volume_tiger != "mono" {
             self.volume_tiger = "orange".into();
         }
@@ -456,6 +493,19 @@ impl BarSettings {
 }
 
 impl BarSettings {
+    /// For settings from before the System module: where the bar had just
+    /// one of the readings it stands in for, it shows that reading now.
+    /// Several are left as they are.
+    pub fn take_up_system(&mut self) {
+        let is = |m: &String| SYSTEM_REPLACES.contains(&m.as_str());
+        if self.modules.iter().filter(|m| is(m)).count() != 1 {
+            return;
+        }
+        if let Some(m) = self.modules.iter_mut().find(|m| is(m)) {
+            self.system_stat = std::mem::replace(m, "system".into());
+        }
+    }
+
     /// These settings as the bar is given them: `app` becomes the style
     /// hyprcustard's own window is drawn in, `app_style`.
     pub fn drawn(&self, app_style: &str) -> BarSettings {
@@ -797,6 +847,8 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["blur"] = json!(settings.blur);
     out["notify_blur"] = json!(settings.notify_blur);
     out["volume_tiger"] = json!(settings.volume_tiger);
+    out["system_stat"] = json!(settings.system_stat);
+    out["level_popup"] = json!(settings.level_popup);
     out["sound_panel"] = json!(settings.sound_panel);
     out["profile_tools"] = json!(machine.profiles);
     out["wifi_app"] = json!(machine.wifi_app.clone().unwrap_or_default());

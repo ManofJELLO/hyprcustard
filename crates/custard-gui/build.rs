@@ -40,6 +40,7 @@ fn main() {
         "qml/pages/AnimationPage.qml",
         "qml/pages/BarPage.qml",
         "qml/pages/BindsPage.qml",
+        "qml/pages/DesktopKeysCard.qml",
         "qml/pages/ColorsPage.qml",
         "qml/pages/DisplaysPage.qml",
         "qml/pages/EffectsPage.qml",

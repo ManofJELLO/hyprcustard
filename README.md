@@ -52,6 +52,8 @@ What you can do with it:
   choose what it shows, and have it start at login.
 * **Lock screen and idle**: hyprlock in your style, colors, font and wallpaper, and hypridle to
   lock, turn the screen off or suspend after the times you choose. Both are optional.
+* **Hotkeys**: keys for volume, brightness, screenshots, the lock screen and the bar's panels, and
+  a list on the bar of what every hotkey you have does.
 * **Window shaders**: if you use the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade)
   plugin, set up its shaders on windows, bars and launchers, tune them with sliders, and preview
   them on a real window before you save.
@@ -73,8 +75,8 @@ The app itself comes in three styles, and so do its bar and its Qt style:
 - [First steps](#first-steps) · [How saving works](#how-saving-works) · [What it changes in your files](#what-it-changes-in-your-files)
 - [Overview](#overview)
 - Hyprland: [Look](#look) · [Behavior](#behavior) · [Displays](#displays) · [Window rules](#window-rules) · [Animation](#animation) · [Themes](#themes)
-- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle)
-- Shaders and plugins: [Effects](#effects) · [Shaders](#shaders) · [Keys](#keys) · [Plugins](#plugins)
+- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys)
+- Shaders and plugins: [Effects](#effects) · [Shaders](#shaders) · [Plugins](#plugins)
 - [Fishsticks & Custard](#fishsticks--custard) · [Settings](#settings) · [Command line](#command-line)
 - [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
 
@@ -170,6 +172,7 @@ Each of these is optional, and only matters for the page that uses it:
 | The GTK and Qt page | GTK 3 (`gtk3`) for GTK themes; for Qt, the Custard style ships with hyprcustard, and Kvantum (`kvantum`) adds its themes. Qt apps read the style through qt6ct (`qt6ct`). |
 | The Bar page | Quickshell (`quickshell` on Arch). hyprcustard does not install it for you. |
 | The Lock and idle page | `hyprlock` for the lock screen, `hypridle` for what happens while you are away; `brightnessctl` to dim a laptop's screen |
+| The Keys page | `hyprshot`, `grimblast`, or `grim` with `slurp` for screenshots; `wpctl` (wireplumber) or `pactl` for volume. The playback and brightness keys go through the bar, or `playerctl` and `brightnessctl` without it. |
 
 Hyprland doesn't have to be running. Without it you can still edit your config and shaders,
 but nothing is shown live and the list of open windows is empty.
@@ -192,8 +195,8 @@ how the page you're on saves its changes.
 
 There are four kinds of page, and each says which it is at the top:
 
-* **Waits for Save**: Look, Behavior, Input, Window rules, Animation, Title bars, Effects and Keys.
-  All but Effects and Keys show a change on your desktop straight away, but only the **Save**
+* **Waits for Save**: Look, Behavior, Input, Window rules, Animation, Title bars, Effects, and
+  the shader keys on Keys. All but Effects and Keys show a change on your desktop straight away, but only the **Save**
   button at the top writes it to your config. The header counts what is waiting, and closing
   the window with something unsaved asks first.
 * **Has its own Save**: Shaders (**Save shader** writes the one file you are looking at), and
@@ -201,7 +204,7 @@ There are four kinds of page, and each says which it is at the top:
 * **Waits for Apply**: Displays. **Apply** shows your changes on the screens and asks whether to
   keep them; only then are they written.
 * **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar, Notifications, Lock and idle,
-  Settings, and what you add from the Overview. On Colors, **Apply** is the moment
+  Settings, the desktop keys on Keys, and what you add from the Overview. On Colors, **Apply** is the moment
   your apps change.
 
 Themes mix the two: what reaches other apps is written at once, and what is in your Hyprland
@@ -221,7 +224,7 @@ between two marker comments of its own, like this:
 
 There is one block for each feature you use: **look** (Look, Behavior, Window rules and Animation),
 **HyprWindowShade** (shader rules), **wallpaper**, **colors**, **cursor**, **bar**, **keys** (the
-bar's launcher and power menu), **desktop** (what you add from the Overview), **displays**, **autostart** and
+bar's launcher and power menu), **hotkeys** (the desktop keys on the Keys page), **desktop** (what you add from the Overview), **displays**, **autostart** and
 **Fishsticks & Custard**. Everything above and below them stays exactly as you wrote it.
 **What gets written** on the Effects page shows the HyprWindowShade block before it is written.
 
@@ -608,8 +611,8 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
 ![The Bar page](docs/bar.png)
 
 A bar for the top or bottom of the screen: a clock (with a month calendar on hover),
-workspaces, the window title, what is playing, the tray, volume, Bluetooth, network, CPU and
-memory, CPU and GPU temperatures, and on a laptop the battery, brightness and power profile;
+workspaces, the window title, what is playing, the tray, volume, Bluetooth, network, system
+stats with a list of your hotkeys, and on a laptop the battery, brightness and power profile;
 a night light; with an app launcher, a power menu and notifications of its own. It runs in
 [Quickshell](https://quickshell.org), which you install yourself; the page says when it is
 missing.
@@ -647,6 +650,17 @@ missing.
   that wants more than a password (WPA Enterprise) opens your Wi-Fi app. A new bar has it in
   place of the separate Bluetooth and Network marks, which turning it on also turns off. Like
   the sound panel it keeps still while open. Also `... call wireless toggle`.
+* **System stats and hotkeys**: one reading, such as the CPU's temperature, beside a small chip
+  with a heartbeat in it that turns red when that reading runs high. Choose which reading, or only
+  the icon. Click it for a panel with CPU load, memory and both temperatures, and under them every
+  hotkey you have and what it does, read from the running Hyprland: your own as well as the app's.
+  A new bar has it in place of the separate CPU, memory and temperature modules, which can still be
+  turned on. A bar that showed just one of those shows that reading here. Also `... call system
+  toggle`.
+* **Level popup**: the volume, the microphone's mute or the brightness shows for a moment near the
+  bottom of the screen when a key changes it. The pointer goes through it, and it can be turned
+  off. `... call brightness up` (or `down`) and `... call media toggle` (or `next`, `previous`) are
+  there for keys.
 * **At login**: **Start it at login** adds a `HyprCustard bar` block to `hyprland.lua`. If your
   config already starts a bar (Waybar, your own Quickshell, and others), the page shows those
   lines. **Start it instead** comments them out so only this bar starts, and **Give them
@@ -699,6 +713,24 @@ hyprcustard writes `hyprcustard-hyprlock.conf` and `hyprcustard-hypridle.conf` i
 and a short `hyprlock.conf` and `hypridle.conf` that load them, where settings of your own can go.
 If you have either config already, it stays in use unless you choose hyprcustard's; yours is then
 renamed to end in `.yours`, and **Go back to mine** puts it back as it was.
+
+## Keys
+
+**Desktop keys** are the ones a desktop is expected to have: volume, mute, playback, brightness,
+screenshots of an area, a window or the screen, the lock screen, and the bar's launcher, power
+menu, notifications and panels. All are off until you turn them on. Each is saved as you change it,
+in a block of its own.
+
+* **Turn on the suggested keys** turns on each one that works on this computer, that no key of
+  yours does already, and whose key is free.
+* A key you already have for something is named beside it, and so is whatever else a key does.
+  Your own keys are never changed.
+* One that needs a program you don't have says which.
+* Screenshots are saved in a folder you choose, and copied, ready to paste.
+
+**Shader keys** toggle a shader on the focused window, and **At session start** holds calls to run
+when your session starts, such as a shader for every window of one app. **Try it** runs one
+without pressing the key.
 
 ---
 
@@ -756,12 +788,6 @@ const bool INVERT = false;
 
 `// @param [name] <min> <max> [step] ["Label"]` applies to the next `const`, or to the one
 named. Constants like `PI` are left alone, and so is any `const` set by a calculation.
-
-## Keys
-
-Keys that toggle a shader on the focused window, and calls to run when your session starts
-(**At session start**), such as a shader for every window of one app. **Try it** runs a bind
-without pressing the key.
 
 ## Plugins
 
@@ -837,6 +863,7 @@ the window opens after a minute anyway.
 | The bar's launcher or power menu taking over your key | **Give it back** on the Bar page |
 | The bar taking over notifications | **Give it back** on the Notifications page |
 | The lock screen or idle | **Take it out**, **Turn it off** or **Go back to mine** on the Lock and idle page |
+| The desktop keys | Turn them off on the Keys page |
 | A program started from the Overview | **Take it out** on the Overview page |
 | The desktop's default fonts in `fonts.conf` | Turn the setting off on the Themes page |
 | A theme used on the GTK and Qt page | Use your old one again on the same page; Kvantum's and qt6ct's settings are backed up first |
