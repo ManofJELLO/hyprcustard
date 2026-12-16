@@ -192,6 +192,12 @@ pub mod qobject {
         #[cxx_name = "wallpaperScan"]
         fn wallpaper_scan(self: Pin<&mut Backend>);
 
+        /// Make the still of the wallpaper the lock screen shows, if the
+        /// wallpaper changed, on a thread. The state has it when it is done.
+        #[qinvokable]
+        #[cxx_name = "lockPicture"]
+        fn lock_picture(self: Pin<&mut Backend>);
+
         /// Put a wallpaper up: `{"path": ..., "monitor": ...}`, an empty
         /// monitor meaning all of them. Returns at once; the toast says how
         /// it went.
@@ -613,6 +619,26 @@ impl qobject::Backend {
                 }
                 backend.push_state();
             });
+        });
+    }
+
+    /// Make the lock screen's picture on a thread: ffmpeg reads the
+    /// wallpaper.
+    pub fn lock_picture(self: Pin<&mut Self>) {
+        let Some(main) = self.as_ref().rust().session.as_ref().map(|s| s.lock_monitor()) else {
+            return;
+        };
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            // Without one the page shows the color, as the lock screen does.
+            if custard_core::lock::make_pictures(&main).unwrap_or(false) {
+                let _ = thread.queue(move |mut backend| {
+                    if let Some(session) = backend.as_mut().rust_mut().session.as_mut() {
+                        session.refresh_desk();
+                    }
+                    backend.push_state();
+                });
+            }
         });
     }
 

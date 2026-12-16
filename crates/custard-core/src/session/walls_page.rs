@@ -295,6 +295,7 @@ impl Session {
     /// what is on screen, and apply the colors read from it.
     pub fn wall_done(&mut self, job: &WallJob, outcome: WallOutcome) -> Result<Option<String>> {
         let result = self.finish_wall(job, outcome);
+        self.lock_pictures_later();
         self.refresh_desk();
         result
     }

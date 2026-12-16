@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::Session;
 use crate::colors::{self, qt_style, toolkits};
 use crate::error::{Error, Result};
+use crate::hypr_conf::{Conf, Left, Owner};
 use crate::paths;
 
 /// One file and what taking the app out changes in it.
@@ -23,6 +24,9 @@ pub(super) struct Edit {
 /// Every change, and what stays.
 pub(super) struct Plan {
     pub(super) edits: Vec<Edit>,
+    /// hyprlock's and hypridle's configs, where they load the app's: the
+    /// user's own comes back, or the file goes.
+    confs: Vec<Conf>,
     kept: Vec<String>,
 }
 
@@ -32,7 +36,14 @@ impl Plan {
             "files": self.edits.iter().map(|e| json!({
                 "path": paths::contract(&e.path),
                 "what": e.what,
-            })).collect::<Vec<_>>(),
+            })).chain(self.confs.iter().map(|c| json!({
+                "path": paths::contract(&c.main),
+                "what": [if c.aside().exists() {
+                    format!("your own {} config put back", c.program)
+                } else {
+                    format!("what it has {} do", c.program)
+                }],
+            }))).collect::<Vec<_>>(),
             "kept": self.kept,
         })
     }
@@ -64,7 +75,7 @@ impl Session {
         match name {
             "app.removePlan" => {
                 let plan = self.removal_plan()?;
-                let n = plan.edits.len();
+                let n = plan.edits.len() + plan.confs.len();
                 self.removal = Some(plan.view());
                 Ok(Some(if n == 0 {
                     "hyprcustard has nothing in your config to take out".into()
@@ -194,7 +205,11 @@ impl Session {
             "hyprcustard's own folder, {}, with your saved themes, settings and backups",
             paths::contract(&paths::app_config_dir())
         ));
-        Ok(Plan { edits, kept })
+        let confs = [crate::lock::conf(), crate::idle::conf()]
+            .into_iter()
+            .filter(|c| c.owner() == Owner::Ours)
+            .collect();
+        Ok(Plan { edits, confs, kept })
     }
 
     /// Take the app out: back each file up and write it, then read
@@ -208,7 +223,13 @@ impl Session {
         // A file that cannot be written is found before anything is: the
         // switches below too, so it is all taken out or none of it.
         let ahead = self.removal_plan()?;
-        paths::all_writable(ahead.edits.iter().map(|e| e.path.as_path()))?;
+        paths::all_writable(
+            ahead
+                .edits
+                .iter()
+                .map(|e| e.path.as_path())
+                .chain(ahead.confs.iter().map(|c| c.main.as_path())),
+        )?;
         // Following the wallpaper also runs at login outside Hyprland's
         // config: stopped first, the way its own switch does.
         if colors::follow::following().is_some() {
@@ -232,10 +253,21 @@ impl Session {
             paths::backup(&e.path, keep)?;
             paths::write_atomic(&e.path, &e.after)?;
         }
+        for c in &plan.confs {
+            let left = c.take_out(keep)?;
+            if c.program == "hypridle" {
+                let theirs = left != Left::Nothing && crate::idle::running();
+                crate::idle::run_later(if theirs {
+                    crate::idle::Run::Restart
+                } else {
+                    crate::idle::Run::Stop
+                });
+            }
+        }
         self.removal = None;
         self.reload_from_disk()?;
         self.refresh_desk();
-        let n = plan.edits.len();
+        let n = plan.edits.len() + plan.confs.len();
         Ok(if n == 0 {
             "hyprcustard had nothing in your config to take out".into()
         } else {

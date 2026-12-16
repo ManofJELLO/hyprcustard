@@ -11,6 +11,12 @@ workflow puts each version's section on its GitHub release.
   asks whether to keep it. Unanswered, the screens go back after 15 seconds,
   even if hyprcustard has closed. Your own monitor lines are not edited, and a
   modeline of yours is kept unless you choose another rate.
+- **A Lock and idle page.** A lock screen (hyprlock) in your style, colors, font
+  and wallpaper, which follows them as they change, and what happens while you
+  are away (hypridle): when to dim a laptop's screen, lock, turn the screen off
+  and suspend. Both are optional: nothing is set up, and a config of your own
+  stays in use, unless you press the button. "Go back to mine" puts yours back
+  as it was.
 - **Video wallpapers can be decoded on the graphics card.** A switch on the
   Wallpaper page, for mpvpaper. In our tests it took a third to an eighth of
   the processor time. On when hyprcustard chooses mpvpaper's options; yours

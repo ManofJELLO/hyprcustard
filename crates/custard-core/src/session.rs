@@ -29,6 +29,7 @@ use crate::theme::Theme;
 use crate::titlebars;
 use crate::{block, colors, emit, hyprctl, hyprpm, import, paths, shader, theme, walls};
 
+mod away_page;
 mod bar_page;
 mod desktop_page;
 mod displays_page;
@@ -159,6 +160,9 @@ struct Desk {
     /// it asks, and what fills each part of the desktop.
     desktop_scan: Option<crate::desktop::Scan>,
     desktop_parts: Vec<crate::desktop::Part>,
+    /// The Lock and idle page: whose configs hyprlock and hypridle are on,
+    /// and what the machine can do.
+    away: away_page::Away,
 }
 
 /// Which part of the app noticed a problem.
@@ -303,6 +307,7 @@ impl Session {
     /// draws the marks. For the window to call once it starts.
     pub fn update_titlebar_style(&mut self) {
         self.restyle();
+        self.lock_pictures_later();
     }
 
     /// Give a bar set up by an older version this version's QML; a running
@@ -640,10 +645,16 @@ impl Session {
         loop {
             self.restyle_hyprtoolkit();
             self.restyle_titlebars();
+            let _ = self.restyle_lock();
             if !self.follow_applied() {
                 break;
             }
         }
+        // The bar's power menu names what locks.
+        let _ = crate::idle::refresh(
+            &self.settings.idle,
+            &crate::idle::Machine::read(&self.settings.bar),
+        );
     }
 
     /// Re-read the theme list and resolve the configured one.
@@ -1083,6 +1094,7 @@ impl Session {
         state["style"] = self.style_view();
         state["beforeTheme"] = self.before_theme_view();
         state["desktop"] = self.desktop_view();
+        state["away"] = self.away_view();
         state["setup"] =
             crate::setup::view(&self.settings.resolved_config_path(), self.live.version);
         // The files hyprland.lua loads, and what the app could not follow.
@@ -1280,6 +1292,7 @@ impl Session {
             toolkits_found: toolkits_page::installed(),
             bar_scan: self.desk.bar_scan.take(),
             desktop_scan: self.desk.desktop_scan.take(),
+            away: away_page::Away::read(&self.settings.bar),
             bar_installed: crate::bar::installed(&paths::apps_config_home()),
             bar_version: crate::bar::installed_version(&paths::apps_config_home()),
             bar_running: !cfg!(test)
@@ -1850,6 +1863,7 @@ impl Session {
             c if c.starts_with("toolkits.") => self.toolkits_command(c, payload),
             c if c.starts_with("bar.") => self.bar_command(c, payload),
             c if c.starts_with("desktop.") => self.desktop_command(c, payload),
+            c if c.starts_with("lock.") || c.starts_with("idle.") => self.away_command(c, payload),
             "opacity.set" => self.opacity_command(payload),
             "style.set" => self.style_command(payload),
             c if c.starts_with("bars.") => self.titlebars_command(c, payload),

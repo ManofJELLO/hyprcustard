@@ -421,12 +421,12 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
             "fishsticks",
             "A voice assistant, for those who want one. Nothing else needs it.",
         ),
-        part("lock", "security", "Lock screen", "", "Keeps others out while you are away."),
+        part("lock", "security", "Lock screen", "lock", "Keeps others out while you are away."),
         part(
             "idle",
             "security",
             "Idle",
-            "",
+            "lock",
             "Dims, locks or turns off the screen when nobody is using it.",
         ),
         part(
@@ -671,8 +671,8 @@ impl Finder<'_> {
         p.lines = on_key.as_ref().map(|(_, l)| l.clone()).unwrap_or_default();
         if name == "hyprlock" && !self.scan.lock_config {
             p.filled(name, Tone::Off, "not set up");
-            p.detail = "hyprlock is installed, but has no ~/.config/hypr/hyprlock.conf. It quits \
-                        straight away without one, so nothing locks the screen yet."
+            p.detail = "hyprlock is installed, but has no config. It quits straight away \
+                        without one, so nothing locks the screen yet."
                 .into();
             if in_menu == Some(name) {
                 p.detail.push_str(" Until then, Lock in the bar's power menu does nothing.");
@@ -708,8 +708,8 @@ impl Finder<'_> {
         };
         p.by = name.into();
         if name == "hypridle" && !self.scan.idle_config {
-            p.detail = "hypridle is installed, but has no ~/.config/hypr/hypridle.conf to say \
-                        what to do and when. It quits straight away without one."
+            p.detail = "hypridle is installed, but has no config to say what to do and when. \
+                        It quits straight away without one."
                 .into();
             return;
         }
@@ -837,6 +837,13 @@ impl Finder<'_> {
             p.detail = "Hyprland's portal is not installed.".into();
         }
     }
+}
+
+/// Whether something starts `program` with the session already: a line of
+/// the user's, the managed block's being none of them, or systemd.
+pub fn starts(scan: &Scan, lines: &[Line], program: &str) -> bool {
+    scan.units.contains(&format!("{program}.service"))
+        || lines.iter().any(|l| !l.key && has_word(&l.command, program))
 }
 
 // ---------------------------------------------------------------------------

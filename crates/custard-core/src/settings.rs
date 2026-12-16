@@ -72,6 +72,10 @@ pub struct Settings {
     pub bar: crate::bar::BarSettings,
     /// One opacity for every background that has one, when it is on.
     pub opacity: OpacitySync,
+    /// How the lock screen looks, where hyprlock uses the app's config.
+    pub lock: crate::lock::LockSettings,
+    /// What happens when nobody is at the desk, where hypridle uses it.
+    pub idle: crate::idle::IdleSettings,
 }
 
 /// One opacity shared by the bar, popups, terminals, the app's cards and
@@ -182,6 +186,8 @@ impl Default for Settings {
             fsc: crate::fsc::FscSettings::default(),
             bar: crate::bar::BarSettings::default(),
             opacity: OpacitySync::default(),
+            lock: crate::lock::LockSettings::default(),
+            idle: crate::idle::IdleSettings::default(),
         }
     }
 }
@@ -262,6 +268,8 @@ impl Settings {
         self.fsc = self.fsc.sanitized();
         self.bar = self.bar.sanitized();
         self.opacity = self.opacity.sanitized();
+        self.lock = self.lock.sanitized();
+        self.idle = self.idle.sanitized();
         self.font_by_style.retain(|f| STYLE_FONTS.contains(&f.as_str()));
         self
     }

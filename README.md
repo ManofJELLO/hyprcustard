@@ -50,6 +50,8 @@ What you can do with it:
 * **Bar**: a ready-made bar for the top or bottom of the screen, running in Quickshell, that
   follows your color scheme, with its own app launcher, power menu and notifications. Set it up,
   choose what it shows, and have it start at login.
+* **Lock screen and idle**: hyprlock in your style, colors, font and wallpaper, and hypridle to
+  lock, turn the screen off or suspend after the times you choose. Both are optional.
 * **Window shaders**: if you use the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade)
   plugin, set up its shaders on windows, bars and launchers, tune them with sliders, and preview
   them on a real window before you save.
@@ -71,7 +73,7 @@ The app itself comes in three styles, and so do its bar and its Qt style:
 - [First steps](#first-steps) · [How saving works](#how-saving-works) · [What it changes in your files](#what-it-changes-in-your-files)
 - [Overview](#overview)
 - Hyprland: [Look](#look) · [Behavior](#behavior) · [Displays](#displays) · [Window rules](#window-rules) · [Animation](#animation) · [Themes](#themes)
-- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications)
+- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle)
 - Shaders and plugins: [Effects](#effects) · [Shaders](#shaders) · [Keys](#keys) · [Plugins](#plugins)
 - [Fishsticks & Custard](#fishsticks--custard) · [Settings](#settings) · [Command line](#command-line)
 - [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
@@ -167,6 +169,7 @@ Each of these is optional, and only matters for the page that uses it:
 | SVG icon previews | `qt6-svg` |
 | The GTK and Qt page | GTK 3 (`gtk3`) for GTK themes; for Qt, the Custard style ships with hyprcustard, and Kvantum (`kvantum`) adds its themes. Qt apps read the style through qt6ct (`qt6ct`). |
 | The Bar page | Quickshell (`quickshell` on Arch). hyprcustard does not install it for you. |
+| The Lock and idle page | `hyprlock` for the lock screen, `hypridle` for what happens while you are away; `brightnessctl` to dim a laptop's screen |
 
 Hyprland doesn't have to be running. Without it you can still edit your config and shaders,
 but nothing is shown live and the list of open windows is empty.
@@ -197,8 +200,8 @@ There are four kinds of page, and each says which it is at the top:
   the settings on the Fishsticks page.
 * **Waits for Apply**: Displays. **Apply** shows your changes on the screens and asks whether to
   keep them; only then are they written.
-* **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar, Notifications, Settings, and
-  what you add from the Overview. On Colors, **Apply** is the moment
+* **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar, Notifications, Lock and idle,
+  Settings, and what you add from the Overview. On Colors, **Apply** is the moment
   your apps change.
 
 Themes mix the two: what reaches other apps is written at once, and what is in your Hyprland
@@ -677,6 +680,26 @@ bell that opens it. Choose where they pop up, how long they stay, how many show 
 behind them and a sound. Only one program can show notifications, so if your config starts dunst,
 mako, swaync or another, the page hands it over, and **Give it back** restores it.
 
+## Lock and idle
+
+A lock screen, and what happens when nobody is at the desk. Both are optional, and nothing is set
+up until you press the button for it.
+
+* **Lock screen**: [hyprlock](https://github.com/hyprwm/hyprlock), drawn in hyprcustard's style,
+  colors and font over your wallpaper (a still, for a video), your blurred desktop or a plain
+  color. Choose the blur, the clock, the date and your user name, and unlocking with a finger if
+  you have enrolled one. It follows your style, colors and wallpaper as they change. **Try it**
+  locks the screen; for the first 15 seconds, moving the mouse unlocks it.
+* **A key to lock with**: shows the line of your config that locks, or one to copy.
+* **While you are away**: [hypridle](https://github.com/hyprwm/hypridle), with how long to wait
+  before it dims a laptop's screen, locks, turns the screen off and suspends, and whether to lock
+  before the computer sleeps. **Turn it on** starts it now and at login.
+
+hyprcustard writes `hyprcustard-hyprlock.conf` and `hyprcustard-hypridle.conf` in `~/.config/hypr/`,
+and a short `hyprlock.conf` and `hypridle.conf` that load them, where settings of your own can go.
+If you have either config already, it stays in use unless you choose hyprcustard's; yours is then
+renamed to end in `.yours`, and **Go back to mine** puts it back as it was.
+
 ---
 
 ## Effects
@@ -813,6 +836,7 @@ the window opens after a minute anyway.
 | The bar taking over your config's bar lines | **Give them back** on the Bar page |
 | The bar's launcher or power menu taking over your key | **Give it back** on the Bar page |
 | The bar taking over notifications | **Give it back** on the Notifications page |
+| The lock screen or idle | **Take it out**, **Turn it off** or **Go back to mine** on the Lock and idle page |
 | A program started from the Overview | **Take it out** on the Overview page |
 | The desktop's default fonts in `fonts.conf` | Turn the setting off on the Themes page |
 | A theme used on the GTK and Qt page | Use your old one again on the same page; Kvantum's and qt6ct's settings are backed up first |
@@ -826,6 +850,7 @@ written:
 * It removes every block the app wrote, in `hyprland.lua` and every file it loads.
 * It puts back each line of yours the app commented out, exactly as it was.
 * It removes the lines that load its colors in other apps, and its fonts block.
+* It takes its lock screen and idle configs out, and puts yours back if you had any.
 
 Each file is backed up first. Reload Hyprland afterwards. What it leaves is listed too:
 themes, icons, cursors and fonts you picked, which are ordinary settings; the bar's files;

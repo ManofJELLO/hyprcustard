@@ -153,7 +153,7 @@ const WIFI_TUIS: &[&str] = &["nmtui", "impala"];
 const BLUETOOTH_APPS: &[&str] = &["blueman-manager", "overskride", "blueberry"];
 
 /// Screen lockers, best first, with the command that locks at once.
-const LOCKERS: &[(&str, &str)] =
+pub const LOCKERS: &[(&str, &str)] =
     &[("hyprlock", "hyprlock"), ("swaylock", "swaylock -f"), ("gtklock", "gtklock -d")];
 
 /// The power menu's commands when neither the page nor the machine names

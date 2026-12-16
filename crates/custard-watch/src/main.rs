@@ -286,14 +286,24 @@ fn apply(snap: &ColorSettings, status: &mut Status) -> bool {
             return false;
         }
     };
+    let (settings, _) = Settings::load();
+    // The lock screen's picture is the wallpaper, whether or not its colors
+    // are the same; its config takes the new ones.
+    let lock = || {
+        let look = colors::hyprtoolkit::Look::saved(&built.scheme);
+        if let Err(e) = custard_core::lock::refresh(&look, &settings.lock, &snap.monitor, true) {
+            eprintln!("{e}");
+        }
+    };
     if colors::current().as_ref() == Some(&built.scheme) {
+        lock();
         report(status, "watching", "Watching the wallpaper");
         return false;
     }
-    let (settings, _) = Settings::load();
     let list = targets::all(&paths::apps_config_home(), &settings.resolved_config_path());
     match colors::apply(&built.scheme, snap, &list) {
         Ok(done) => {
+            lock();
             status.last_applied = Some(built.scheme.name.clone());
             status.at = Some(chrono::Local::now().format("%H:%M").to_string());
             status.state = String::new();
