@@ -88,7 +88,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     BlurArea {
         window: root
-        on: Config.blur
+        on: Config.menuBlur
         item: panel.cardItem
         radius: panel.cardRadius
     }

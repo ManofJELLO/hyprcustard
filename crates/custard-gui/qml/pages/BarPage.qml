@@ -401,7 +401,8 @@ Item {
                 // page, so this one says so where the opacity is set.
                 Repeater {
                     model: [
-                        { layer: "quickshell", what: "the bar and its menus" },
+                        { layer: "hyprcustard-bar", what: "the bar and its menus" },
+                        { layer: "quickshell", what: "the launcher and the panels" },
                         { layer: "notifications", what: "notifications" }
                     ]
                     FieldRow {
@@ -476,28 +477,42 @@ Item {
                 FieldRow {
                     id: barBlurRow
                     width: parent.width
-                    readonly property var blur: (page.bar.blur || {}).quickshell || ({})
-                    readonly property bool done: barBlurRow.blur.blurred === true && barBlurRow.blur.popups === true
+                    readonly property var blur: (page.bar.blur || {})["hyprcustard-bar"] || ({})
+                    readonly property var menus: (page.bar.blur || {}).quickshell || ({})
+                    // The launcher's and panels' layer blurred too, and
+                    // what the bar shows the wallpaper alone, as a tiled
+                    // window's blur does.
+                    readonly property bool both: barBlurRow.blur.popups === true
+                                                 && barBlurRow.menus.blurred === true
+                                                 && barBlurRow.menus.popups === true
+                    readonly property bool asWindows: barBlurRow.blur.xray === true || page.bar.readyBlur === false
+                    readonly property bool done: barBlurRow.blur.blurred === true && barBlurRow.both
+                                                 && barBlurRow.asWindows
                     // Acrylic is frosted only where Hyprland blurs what is
                     // under it; in the other styles this is the user's own
                     // business, so it is not offered.
                     visible: styleRow.drawn === "acrylic"
                     label: "Blur behind it"
                     hint: barBlurRow.done
-                          ? "A layer rule for \"quickshell\" blurs behind the bar, its menus and its "
-                            + "tooltips. It is on the Window rules page."
-                          : barBlurRow.blur.blurred
-                          ? "A rule blurs behind the bar but not its menus and tooltips, which then show "
-                            + "whatever is under them unblurred."
-                          : "Nothing blurs behind the bar yet, so acrylic shows the desktop sharp. This "
-                            + "adds a layer rule on the Window rules page for the bar and its menus."
+                          ? "Two layer rules on the Window rules page blur behind it: \"hyprcustard-bar\" "
+                            + "for the bar, its menus and tooltips, and \"quickshell\" for the launcher "
+                            + "and the panels."
+                          : !barBlurRow.blur.blurred
+                          ? "Nothing blurs behind the bar yet, so acrylic shows the desktop sharp. This "
+                            + "adds layer rules on the Window rules page for the bar, its menus and its panels."
+                          : !barBlurRow.both
+                          ? "A rule blurs behind the bar but not all of its menus, tooltips and panels, "
+                            + "which then show whatever is under them unblurred."
+                          : "The bar's blur takes in the windows beside it, so it looks duller than a "
+                            + "tiled window, whose blur is the wallpaper's alone."
                     PillButton {
                         visible: !barBlurRow.done
-                        text: barBlurRow.blur.blurred ? "Blur its menus too" : "Add a blur rule"
-                        tooltip: "Blurs behind the bar, its launcher and power menu, and its tray menus "
+                        text: !barBlurRow.blur.blurred ? "Add a blur rule"
+                              : !barBlurRow.both ? "Blur its menus too" : "Match the windows"
+                        tooltip: "Blurs behind the bar, its launcher and panels, and its tray menus "
                                  + "and tooltips, leaving the clear room around them alone. A backup of "
                                  + "your config is made first."
-                        onClicked: App.run("bar.blurLayer", { namespace: "quickshell" })
+                        onClicked: App.run("bar.blurLayer", { namespace: "hyprcustard-bar" })
                     }
                     Text {
                         visible: barBlurRow.done

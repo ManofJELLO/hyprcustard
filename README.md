@@ -629,7 +629,9 @@ missing.
   show, the clock format, workspace labels, and what right-clicking volume opens.
 * **Style**: **the same as hyprcustard** (and it follows when you change the app's style),
   **flat**, **neumorphic**, **neubrutalism** or **acrylic** (frosted, over the blurred desktop;
-  **Add a blur rule** sets up the blur for you). The launcher, power menu, tray menus, tooltips
+  **Add a blur rule** sets up the blur for you: the bar's own layer, `hyprcustard-bar`, gets
+  the same blur of the wallpaper as a tiled window, and the launcher and panels, on
+  `quickshell`, blur the windows they open over). The launcher, power menu, tray menus, tooltips
   and notifications are drawn in it too. **Light or dark** follows the color scheme, or builds
   the other kind from its main color.
 * **Icons** use a Nerd Font when one is installed, and words otherwise. A module with nothing

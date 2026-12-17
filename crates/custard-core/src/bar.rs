@@ -43,6 +43,14 @@ pub const COLORS_FILE: &str = "colors.json";
 /// file written, one per line.
 pub const STAMP: &str = ".hyprcustard-bar";
 
+/// The layer namespace of the bar itself, its tray menus and tooltips.
+pub const BAR_LAYER: &str = "hyprcustard-bar";
+/// The layer namespace of its launcher, power menu and panels, which open
+/// over windows.
+pub const MENU_LAYER: &str = "quickshell";
+/// The layer namespace of its notification popups and their list.
+pub const NOTIFY_LAYER: &str = "notifications";
+
 /// The notification sound's file in the bar's folder.
 pub const NOTIFY_SOUND: &str = "notify-click.wav";
 
@@ -342,6 +350,9 @@ pub struct BarSettings {
     /// rule already asks for blur.
     #[serde(skip)]
     pub blur: bool,
+    /// The same, for the layer of its launcher, power menu and panels.
+    #[serde(skip)]
+    pub menu_blur: bool,
     /// The same, for the notifications' layer.
     #[serde(skip)]
     pub notify_blur: bool,
@@ -428,6 +439,7 @@ impl Default for BarSettings {
             power_icons: true,
             caret: false,
             blur: false,
+            menu_blur: false,
             notify_blur: false,
         }
     }
@@ -777,14 +789,29 @@ pub fn install(
     write_colors(config_home, scheme)
 }
 
-/// Rewrite the QML when the app is newer than the files. Returns whether it
-/// did. An older app leaves a newer bar alone: it would put back older
+/// Whether the app is newer than the bar's files, so they are to be
+/// rewritten. An older app leaves a newer bar alone: it would put back older
 /// files, and take out the ones only the newer version has.
+fn stale(config_home: &Path) -> bool {
+    installed_version(config_home).is_some_and(|v| newer(crate::VERSION, &v))
+}
+
+/// Rewrite the QML when the app is newer than the files. Returns whether it
+/// did.
 pub fn update_if_stale(config_home: &Path) -> Result<bool> {
-    match installed_version(config_home) {
-        Some(v) if newer(crate::VERSION, &v) => write_files(config_home).map(|()| true),
-        _ => Ok(false),
+    if !stale(config_home) {
+        return Ok(false);
     }
+    write_files(config_home).map(|()| true)
+}
+
+/// Whether [`update_if_stale`] is about to give the bar a layer name its
+/// installed files do not have: up to 0.37.0 it shared [`MENU_LAYER`] with
+/// its launcher and panels. The rules for it then have to come along.
+pub fn renames_its_layer(config_home: &Path) -> bool {
+    stale(config_home)
+        && std::fs::read_to_string(dir(config_home).join("Bar.qml"))
+            .is_ok_and(|qml| !qml.contains(&format!("\"{BAR_LAYER}\"")))
 }
 
 /// Whether version `a` comes after `b`, by their dotted numbers. A version
@@ -873,6 +900,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     // Added apart: the object is as big as json! will build in one go.
     out["caret"] = json!(settings.caret);
     out["blur"] = json!(settings.blur);
+    out["menu_blur"] = json!(settings.menu_blur);
     out["notify_blur"] = json!(settings.notify_blur);
     out["print_status"] = json!(settings.print_status);
     out["print_done"] = json!(settings.print_done);
@@ -1563,6 +1591,36 @@ mod tests {
         assert!(!d.join("Old.qml").exists());
         assert_ne!(std::fs::read_to_string(d.join("Bar.qml")).unwrap(), "stale");
         assert_eq!(std::fs::read_to_string(d.join(SETTINGS_FILE)).unwrap(), settings);
+    }
+
+    #[test]
+    fn the_bar_has_a_layer_name_of_its_own_and_an_update_to_it_is_seen_once() {
+        let file = |name: &str| {
+            let (_, bytes) = FILES.iter().find(|(n, _)| *n == name).unwrap();
+            std::str::from_utf8(bytes).unwrap()
+        };
+        let named = |name: &str, layer: &str| {
+            file(name).contains(&format!("WlrLayershell.namespace: \"{layer}\""))
+        };
+        assert!(named("Bar.qml", BAR_LAYER));
+        for menu in ["Launcher", "PowerMenu", "SoundPanel", "WirelessPanel", "LevelPopup"] {
+            assert!(named(&format!("{menu}.qml"), MENU_LAYER), "{menu}");
+        }
+        for note in ["NotificationPanel.qml", "NotificationPopups.qml"] {
+            assert!(named(note, NOTIFY_LAYER), "{note}");
+        }
+
+        let home = tempfile::tempdir().unwrap();
+        let d = dir(home.path());
+        assert!(!renames_its_layer(home.path()), "no bar");
+        install(home.path(), &BarSettings::default(), &Machine::default(), &scheme()).unwrap();
+        std::fs::write(d.join(STAMP), "0.37.0\nBar.qml\n").unwrap();
+        assert!(!renames_its_layer(home.path()), "it has the name");
+        std::fs::write(d.join("Bar.qml"), "WlrLayershell.namespace: \"quickshell\"").unwrap();
+        std::fs::write(d.join(STAMP), "0.1.0\nBar.qml\n").unwrap();
+        assert!(renames_its_layer(home.path()));
+        assert!(update_if_stale(home.path()).unwrap());
+        assert!(!renames_its_layer(home.path()));
     }
 
     #[test]

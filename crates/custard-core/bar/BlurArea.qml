@@ -8,7 +8,8 @@ import Quickshell.Wayland
 //
 // Named only once `on` is: Hyprland then blurs that region and nothing
 // else, blurring it even with no rule, so the app turns it on only where a
-// rule already blurs the layer (Config.blur). Until then the window is left
+// rule already blurs the layer (Config.blur, Config.menuBlur and
+// Config.notifyBlur). Until then the window is left
 // without the effect, and the rules alone decide, as before. Turned off
 // again, the region is emptied: no blur.
 Region {

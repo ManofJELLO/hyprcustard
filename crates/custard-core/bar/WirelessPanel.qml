@@ -212,7 +212,7 @@ PanelWindow {
     // Blur behind the card alone, not its shadow.
     BlurArea {
         window: root
-        on: Config.blur
+        on: Config.menuBlur
         item: panel.cardItem
         radius: panel.cardRadius
     }

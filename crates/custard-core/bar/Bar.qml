@@ -46,7 +46,11 @@ PanelWindow {
     mask: Region { item: box }
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.namespace: "quickshell"
+    // A layer name of its own, so a rule can give it the blur a tiled window
+    // has: the wallpaper's alone (xray). Under any other layer Hyprland blurs
+    // all that is drawn by then, and the windows beside the bar dulled it.
+    // The launcher and the panels open over windows, and stay "quickshell".
+    WlrLayershell.namespace: "hyprcustard-bar"
     // Blur behind the box alone, not its shadow.
     BlurArea {
         window: bar

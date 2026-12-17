@@ -54,13 +54,16 @@ Singleton {
     // The launcher's caret drawn in the style (Caret.qml), as hyprcustard's
     // Settings asks for every text field.
     readonly property bool caret: get("caret", false)
-    // Whether a Hyprland rule blurs behind the bar's layer ("quickshell"),
-    // and behind the notifications' ("notifications"). Then each window
+    // Whether a Hyprland rule blurs behind the bar's layer
+    // ("hyprcustard-bar", its tray menus and tooltips with it), behind the
+    // launcher's, the power menu's and the panels' ("quickshell"), and
+    // behind the notifications' ("notifications"). Then each window
     // names the region to blur, its cards, so their shadows are not blurred
     // whatever the rule's ignore_alpha. Without such a rule the region is
     // left empty: a region turns blur on by itself, and that is the rule's
     // to ask for.
     readonly property bool blur: get("blur", false)
+    readonly property bool menuBlur: get("menu_blur", false)
     readonly property bool notifyBlur: get("notify_blur", false)
     // The styles that draw their shapes with Neu.qml.
     readonly property bool shaped: root.neumorphic || root.brutal || root.acrylic

@@ -3,6 +3,18 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **The bar's blur matches your windows'.** Hyprland blurs only the wallpaper
+  behind a tiled window, but behind the bar it blurred the windows beside it
+  too, so the bar looked duller than a terminal at the same opacity. The bar
+  now gets the same blur a tiled window has.
+- For that the bar has a layer name of its own, `hyprcustard-bar`. The launcher
+  and the panels stay on `quickshell`, and still blur the windows they open
+  over. A rule that blurred the bar is carried over to the new name the next
+  time you open the app, with a backup made first. Any other rule of your own
+  for `quickshell` that was meant for the bar needs the new name.
+
 ## 0.37.0
 
 - **One icon for notifications, stats and hotkeys.** The system icon is gone.

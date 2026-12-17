@@ -12,16 +12,19 @@ use crate::error::{Error, Result};
 use crate::look::LookValue;
 use crate::{bar, bar_keys, colors, hyprctl, notify, paths, rules};
 
-/// The layer namespace the bar's notification popups and list use.
-const NOTIFY_LAYER: &str = "notifications";
-/// The layer namespace of the bar, its launcher and its power menu.
-const BAR_LAYER: &str = "quickshell";
+/// The option that has Hyprland keep a ready-made blur of the wallpaper.
+const READY_BLUR: &str = "decoration.blur.new_optimizations";
+/// The name of the app's rule for the bar.
+const BAR_RULE: &str = "Blur behind the bar and its menus";
 
 /// Whether a layer is blurred, and its popups too.
 #[derive(Debug, Default, serde::Serialize)]
 pub(super) struct LayerBlur {
     pub blurred: bool,
     popups: bool,
+    /// What shows blurred is the wallpaper alone, as behind a tiled window,
+    /// and not the windows drawn by then.
+    xray: bool,
     /// The highest `ignore_alpha` of the rules that blur it.
     pub ignore: f64,
     /// That is at or above the layer's own opacity, so Hyprland skips it
@@ -399,6 +402,7 @@ impl Session {
             if rules::blurs_layer(r, namespace) {
                 out.blurred = true;
                 out.popups |= r.effects.get("blur_popups") == Some(&LookValue::Bool(true));
+                out.xray |= r.effects.get("xray") == Some(&LookValue::Bool(true));
                 let ignore = ignore_alpha(r);
                 out.ignore = out.ignore.max(ignore);
                 if blur_hides(ignore, opacity) {
@@ -411,52 +415,133 @@ impl Session {
             if h.code.contains(namespace) && h.code.contains("blur") {
                 out.blurred = true;
                 out.popups |= h.code.contains("blur_popups");
+                out.xray |= h.code.contains("xray");
             }
         }
         out
     }
 
-    /// Blur behind the bar's layer `namespace`, and its popups too where
-    /// they are the bar's menus and tooltips: a new rule when none blurs it,
-    /// else popups added to the app's own rule that does.
+    /// Whether Hyprland keeps a ready-made blur of the wallpaper, which it
+    /// puts behind tiled windows and behind a layer with `xray`. With
+    /// `new_optimizations` off it makes none: a tiled window blurs what is
+    /// there, and `xray` is left with nothing to show.
+    pub(super) fn ready_blur(&self) -> bool {
+        let of = |v: &LookValue| match v {
+            LookValue::Bool(b) => Some(*b),
+            _ => None,
+        };
+        let look = self.look.values.get(READY_BLUR).and_then(of);
+        let live = || self.live.look.get(READY_BLUR).and_then(of);
+        let theirs = || {
+            let h = self.config_values.iter().rev().find(|h| h.key == READY_BLUR)?;
+            let v = rules::literal_table_json(&h.text)?;
+            v.as_object()?.values().next()?.as_bool()
+        };
+        look.or_else(live).or_else(theirs).unwrap_or(true)
+    }
+
+    /// After a command that turned [`Self::ready_blur`] on or off: the app's
+    /// own rules for the bar go with it, so the bar's blur stays the one a
+    /// tiled window has.
+    pub(super) fn bar_blur_source_after(&mut self, before: bool) -> Result<()> {
+        let now = self.ready_blur();
+        if now == before {
+            return Ok(());
+        }
+        for i in 0..self.look.rules.len() {
+            let r = &self.look.rules[i];
+            if rules::blurs_layer(r, bar::BAR_LAYER)
+                && r.effects.get("xray") == Some(&LookValue::Bool(before))
+            {
+                let mut rule = r.clone();
+                rule.effects.insert("xray".into(), LookValue::Bool(now));
+                self.put_look_rule(Some(i), rule)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Before the bar's files are rewritten by a version that gives the bar
+    /// a layer name of its own ([`bar::renames_its_layer`]): what blurred it
+    /// under the name it shared, the app's rule or the user's, is carried
+    /// over to a rule for the new one. Saved at once, with a backup, as the
+    /// files are, unless other edits are waiting for Save.
+    pub(super) fn carry_bar_blur_over(&mut self) -> Result<()> {
+        if self.layer_blur(bar::BAR_LAYER).blurred || !self.layer_blur(bar::MENU_LAYER).blurred {
+            return Ok(());
+        }
+        let theirs = self.hand_rules.iter().filter(|h| !self.is_moving(&h.text));
+        let from = self
+            .look
+            .rules
+            .iter()
+            .chain(theirs.filter_map(|h| h.rule.as_ref()))
+            .rfind(|r| rules::blurs_layer(r, bar::MENU_LAYER));
+        let mut rule = rules::Rule::new(self.next_look_rule_id(), rules::RuleKind::Layer);
+        rule.label = BAR_RULE.into();
+        rule.matches.insert("namespace".into(), LookValue::Text(bar::BAR_LAYER.into()));
+        match from {
+            Some(r) => {
+                rule.effects = r.effects.clone();
+                rule.extra = r.extra.clone();
+            }
+            // One of theirs the app cannot read: what it does is known.
+            None => {
+                let ignore = blur_ignore(self.settings.bar.opacity);
+                let popups = self.layer_blur(bar::MENU_LAYER).popups;
+                rule.effects.insert("blur".into(), LookValue::Bool(true));
+                rule.effects.insert("blur_popups".into(), LookValue::Bool(popups));
+                rule.effects.insert("ignore_alpha".into(), LookValue::Float(ignore));
+            }
+        }
+        rule.effects.insert("xray".into(), LookValue::Bool(self.ready_blur()));
+        let waiting = self.dirty();
+        self.put_look_rule(None, rule)?;
+        if !waiting {
+            self.save()?;
+        }
+        Ok(())
+    }
+
+    /// Blur behind the bar's layer `namespace`: for the bar itself, its
+    /// launcher and panels with it, and the popups of each, its menus and
+    /// tooltips. A new rule where none blurs it, else what is missing added
+    /// to the app's own rule that does.
     fn blur_layer(&mut self, payload: &Value) -> Result<Option<String>> {
         let namespace = payload.get("namespace").and_then(Value::as_str).unwrap_or_default();
-        let (label, popups, what) = match namespace {
-            BAR_LAYER => ("Blur behind the bar and its menus", true, "The bar and its menus blur"),
-            NOTIFY_LAYER => ("Blur behind the bar's notifications", false, "Notifications blur"),
+        let (layers, what): (&[(&str, &str, bool)], _) = match namespace {
+            bar::BAR_LAYER => (
+                &[
+                    (bar::BAR_LAYER, BAR_RULE, true),
+                    (bar::MENU_LAYER, "Blur behind the bar's launcher and panels", true),
+                ],
+                "The bar and its menus blur",
+            ),
+            bar::NOTIFY_LAYER => (
+                &[(bar::NOTIFY_LAYER, "Blur behind the bar's notifications", false)],
+                "Notifications blur",
+            ),
             _ => return Err(Error::other("the bar has no such layer")),
         };
-        let now = self.layer_blur(namespace);
-        if now.blurred && (now.popups || !popups) {
+        // Worked out for every layer first, so one refused changes nothing.
+        let mut todo = Vec::new();
+        for (layer, label, popups) in layers {
+            if let Some(change) = self.blur_change(layer, label, *popups)? {
+                todo.push(change);
+            }
+        }
+        if todo.is_empty() {
             return Ok(Some("A rule already blurs behind them".into()));
         }
         // Saved at once like the rest of this page, unless other edits are
         // waiting for Save: those are not this button's to write, so the
         // rule waits with them.
         let waiting = self.dirty();
-        if now.blurred {
-            let Some(at) = self.look.rules.iter().position(|r| rules::blurs_layer(r, namespace))
-            else {
-                return Err(Error::other(
-                    "Your own rule in hyprland.lua blurs the bar: add blur_popups = true to it for \
-                     its menus, or move it to the Window rules page and come back here",
-                ));
-            };
-            let mut rule = self.look.rules[at].clone();
-            rule.effects.insert("blur_popups".into(), LookValue::Bool(true));
-            self.put_look_rule(Some(at), rule)?;
-        } else {
-            let ignore = blur_ignore(self.settings.bar.opacity);
-            let mut effects = json!({ "blur": true, "ignore_alpha": ignore });
-            if popups {
-                effects["blur_popups"] = json!(true);
+        for (at, mut rule) in todo {
+            if at.is_none() {
+                rule.id = self.next_look_rule_id();
             }
-            self.add_look_rule(&json!({
-                "kind": "layer",
-                "label": label,
-                "matches": { "namespace": namespace },
-                "effects": effects,
-            }))?;
+            self.put_look_rule(at, rule)?;
         }
         if waiting {
             return Ok(Some(
@@ -468,11 +553,59 @@ impl Session {
         Ok(Some(format!("{what} what is behind them. {saved}")))
     }
 
+    /// The rule that blurs `layer` as [`Self::blur_layer`] means it to, and
+    /// which of the app's it replaces: a new one when none does, with its id
+    /// still to be given. `None` when nothing is missing.
+    fn blur_change(
+        &self,
+        layer: &str,
+        label: &str,
+        popups: bool,
+    ) -> Result<Option<(Option<usize>, rules::Rule)>> {
+        let now = self.layer_blur(layer);
+        // The bar stands beside windows, not over them: its blur is the one
+        // a tiled window has.
+        let xray = layer == bar::BAR_LAYER && self.ready_blur();
+        let mut missing = serde_json::Map::new();
+        if popups && !now.popups {
+            missing.insert("blur_popups".into(), json!(true));
+        }
+        if xray && !now.xray {
+            missing.insert("xray".into(), json!(true));
+        }
+        if !now.blurred {
+            missing.insert("blur".into(), json!(true));
+            missing.insert("ignore_alpha".into(), json!(blur_ignore(self.settings.bar.opacity)));
+            let rule = rules::edited(
+                &rules::Rule::new(String::new(), rules::RuleKind::Layer),
+                &json!({
+                    "label": label,
+                    "matches": { "namespace": layer },
+                    "effects": missing,
+                }),
+            )?;
+            return Ok(Some((None, rule)));
+        }
+        if missing.is_empty() {
+            return Ok(None);
+        }
+        let Some(at) = self.look.rules.iter().rposition(|r| rules::blurs_layer(r, layer)) else {
+            let add: Vec<String> = missing.keys().map(|k| format!("{k} = true")).collect();
+            return Err(Error::other(format!(
+                "Your own rule in hyprland.lua blurs \"{layer}\": add {} to it, or move it to the \
+                 Window rules page and come back here",
+                add.join(" and ")
+            )));
+        };
+        let rule = rules::edited(&self.look.rules[at], &json!({ "effects": missing }))?;
+        Ok(Some((Some(at), rule)))
+    }
+
     /// Bring the app's own blur rules for the bar's layer `namespace` below
     /// the bar's opacity, where they skip its sheets and so blur nothing.
     fn match_blur(&mut self, payload: &Value) -> Result<Option<String>> {
         let namespace = payload.get("namespace").and_then(Value::as_str).unwrap_or_default();
-        if namespace != BAR_LAYER && namespace != NOTIFY_LAYER {
+        if ![bar::BAR_LAYER, bar::MENU_LAYER, bar::NOTIFY_LAYER].contains(&namespace) {
             return Err(Error::other("the bar has no such layer"));
         }
         let opacity = self.settings.bar.opacity;
@@ -541,19 +674,24 @@ impl Session {
         }
     }
 
+    /// Whether a rule blurs the bar, its launcher and panels, and its
+    /// notifications.
+    fn bar_layers_blurred(&self) -> [bool; 3] {
+        [bar::BAR_LAYER, bar::MENU_LAYER, bar::NOTIFY_LAYER].map(|l| self.layer_blur(l).blurred)
+    }
+
     /// The bar's settings as it is given them, its style resolved.
     pub(super) fn bar_drawn(&self) -> bar::BarSettings {
         let mut out = self.settings.bar.drawn(&self.settings.style);
         out.caret = self.settings.caret;
-        out.blur = self.layer_blur(BAR_LAYER).blurred;
-        out.notify_blur = self.layer_blur(NOTIFY_LAYER).blurred;
+        [out.blur, out.menu_blur, out.notify_blur] = self.bar_layers_blurred();
         out
     }
 
     /// After a command: when a rule now blurs the bar's layers, or no
     /// longer does, tell the bar, which names its blur region only then.
     pub(super) fn bar_blur_after(&mut self) {
-        let now = (self.layer_blur(BAR_LAYER).blurred, self.layer_blur(NOTIFY_LAYER).blurred);
+        let now = self.bar_layers_blurred();
         if self.bar_blur_written == Some(now) {
             return;
         }
@@ -676,9 +814,13 @@ impl Session {
             "soundPlayer": machine.sound_player,
             "drawnStyle": self.bar_drawn().style,
             "blur": {
-                BAR_LAYER: self.layer_blur(BAR_LAYER),
-                NOTIFY_LAYER: self.layer_blur(NOTIFY_LAYER),
+                bar::BAR_LAYER: self.layer_blur(bar::BAR_LAYER),
+                bar::MENU_LAYER: self.layer_blur(bar::MENU_LAYER),
+                bar::NOTIFY_LAYER: self.layer_blur(bar::NOTIFY_LAYER),
             },
+            // Whether a tiled window's blur is the wallpaper's alone, and so
+            // the bar's is to be.
+            "readyBlur": self.ready_blur(),
             "notify": {
                 "positions": bar::NOTIFY_POSITIONS,
                 "serving": scan.map(|s| s.serving.clone()),

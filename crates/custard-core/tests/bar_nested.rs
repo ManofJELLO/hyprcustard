@@ -126,7 +126,11 @@ fn private_bus() -> Bus {
 }
 
 fn bar_layers(sig: &str) -> Vec<(i64, i64, i64, i64)> {
-    layers_named(sig, "quickshell")
+    // The bar first, then its launcher and panels; a bar up to 0.37.0 has
+    // the name of those too.
+    let mut all = layers_named(sig, bar::BAR_LAYER);
+    all.extend(layers_named(sig, bar::MENU_LAYER));
+    all
 }
 
 /// The layer surfaces with this namespace, as x, y, width and height.
@@ -763,7 +767,7 @@ fn a_blurred_bar_blurs_its_box_and_not_its_shadow() {
              decoration = { blur = { enabled = true, brightness = 0.3, contrast = 1.0,\n\
                                      vibrancy = 0.0, noise = 0.0, passes = 1, size = 2 } },\n\
          })\n\
-         hl.layer_rule({ match = { namespace = \"quickshell\" }, blur = true, ignore_alpha = 0.0 })\n",
+         hl.layer_rule({ match = { namespace = \"hyprcustard-bar\" }, blur = true, ignore_alpha = 0.0 })\n",
     )
     .unwrap();
 
@@ -859,6 +863,174 @@ fn a_blurred_bar_blurs_its_box_and_not_its_shadow() {
     assert!(bad.is_empty(), "QML problems:\n{}", bad.join("\n"));
 }
 
+/// Hyprland puts a ready-made blur of the wallpaper behind a tiled window,
+/// and behind a layer blurs all that is drawn by then, unless a rule says
+/// `xray`. Without it the windows beside the bar dulled its blur, so it never
+/// looked like a window at the same opacity.
+#[test]
+#[ignore = "starts a nested Hyprland and Quickshell"]
+fn the_bars_blur_is_the_one_a_tiled_window_has() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("config");
+    let config = dir.path().join("nested.lua");
+    let rule = |xray: bool| {
+        format!(
+            "hl.layer_rule({{ name = \"bar\", match = {{ namespace = \"{}\" }}, blur = true, \
+             blur_popups = true, ignore_alpha = 0.05, xray = {xray} }})",
+            bar::BAR_LAYER
+        )
+    };
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x700\", position = \"0x0\", scale = 1 })\n\
+         hl.config({\n\
+             misc = { background_color = \"rgba(000000ff)\", disable_hyprland_logo = true,\n\
+                      disable_splash_rendering = true },\n\
+             general = { border_size = 0, gaps_in = 0, gaps_out = 4 },\n\
+             animations = { enabled = false },\n\
+             decoration = { shadow = { enabled = false },\n\
+                            blur = { enabled = true, passes = 3, size = 6, noise = 0.0 } },\n\
+         })\n",
+    )
+    .unwrap();
+
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, ..Default::default() };
+    let settings = BarSettings {
+        style: "acrylic".into(),
+        opacity: 0.5,
+        blur: true,
+        modules: Vec::new(),
+        ..Default::default()
+    };
+    bar::install(&home, &settings, &machine, &scheme).unwrap();
+    let desktop = dir.path().join("desktop.qml");
+    std::fs::write(&desktop, BANDS).unwrap();
+
+    let bus = private_bus();
+    let nested = start_hyprland(&config);
+    hyprctl::on_instance(&nested.sig, &["eval", &rule(false)]).unwrap();
+    let log_path = dir.path().join("qs.log");
+    let log = std::fs::File::create(&log_path).unwrap();
+    let start = |path: &Path| {
+        Command::new(&program)
+            .arg("-p")
+            .arg(path)
+            .env("WAYLAND_DISPLAY", &nested.socket)
+            .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+            .env("QT_QPA_PLATFORM", "wayland")
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().unwrap())
+            .stderr(log.try_clone().unwrap())
+            .spawn()
+            .expect("start Quickshell")
+    };
+    let mut running = vec![start(&desktop), start(&bar::dir(&home))];
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_for(10, || {
+            bar_layers(&nested.sig).into_iter().find(|l| l.3 > 30 && l.2 > 1000).map(|_| ())
+        })
+        .expect("the bar maps");
+        std::thread::sleep(Duration::from_millis(2000));
+        // How far the desktop's bands still stand apart, from dark to light.
+        let swing = |y: usize, from: usize, to: usize| -> u32 {
+            let levels: Vec<u32> =
+                row(&nested.socket, y)[from..to].iter().map(|p| level(p)).collect();
+            levels.iter().max().unwrap() - levels.iter().min().unwrap()
+        };
+        // The bar's row nearest the window, where most of it is taken in.
+        let bottom = (settings.edge_margin + settings.height - 4) as usize;
+        let window = swing(200, 300, 1300);
+        assert!(window > 40, "the window shows the bands: {window}");
+        let live = swing(bottom, 300, 1300);
+        shot(&nested.socket, "blur-live");
+        // So the test could tell: this is what it looked like.
+        assert!(live + 5 < window, "the live blur is no duller: {live} against {window}");
+
+        hyprctl::on_instance(&nested.sig, &["eval", &rule(true)]).unwrap();
+        std::thread::sleep(Duration::from_millis(800));
+        let ready = swing(bottom, 300, 1300);
+        shot(&nested.socket, "blur-ready");
+        println!("bands: window {window}, bar {live} -> {ready}");
+        assert!(ready.abs_diff(window) <= 3, "the bar {ready}, the window {window}");
+
+        // A menu of the bar's opens over the window, and shows it: the bands
+        // as the window has dulled them, not as they are on the wallpaper.
+        let menu = swing(450, 420, 1180);
+        println!("bands through a menu: {menu}");
+        assert!(menu <= window + 3, "a menu shows the wallpaper through the window: {menu}");
+    }));
+
+    for qs in &mut running {
+        let _ = qs.kill();
+        let _ = qs.wait();
+    }
+    drop(nested);
+    let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+    if let Err(e) = result {
+        println!("--- quickshell log ---\n{text}");
+        std::panic::resume_unwind(e);
+    }
+    let bad: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains("ERROR") || (l.contains("WARN") && l.contains(".qml")))
+        .collect();
+    assert!(bad.is_empty(), "QML problems:\n{}", bad.join("\n"));
+}
+
+/// A wallpaper of upright bands, the same on every row; a tiled window as
+/// see-through as the bar over it; and a clear menu over that, on the bar's
+/// layer.
+const BANDS: &str = r##"
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+
+ShellRoot {
+    PanelWindow {
+        anchors { top: true; bottom: true; left: true; right: true }
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Background
+        WlrLayershell.namespace: "wallpaper"
+        color: "black"
+        Row {
+            Repeater {
+                model: 8
+                Rectangle {
+                    required property int index
+                    width: 200; height: 700
+                    color: index % 2 ? "#c0c0c0" : "#101010"
+                }
+            }
+        }
+    }
+    FloatingWindow {
+        color: "#80000000"
+    }
+    PanelWindow {
+        id: strip
+        anchors { bottom: true; left: true }
+        implicitWidth: 20; implicitHeight: 4
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        WlrLayershell.namespace: "hyprcustard-bar"
+        PopupWindow {
+            anchor.window: strip
+            anchor.rect.x: 400
+            anchor.rect.y: -350
+            implicitWidth: 800; implicitHeight: 200
+            visible: true
+            color: "#1a000000"
+        }
+    }
+}
+"##;
+
 /// Hyprland 0.57 fades a closed popup or layer from a picture of it, and
 /// blurs behind all of that picture its ignore_alpha lets through, whatever
 /// region the window had named: a shadow in it turned dark as it went. So
@@ -899,8 +1071,13 @@ fn a_closing_menu_or_panel_never_blurs_its_shadow() {
     assert!(errors.trim().is_empty(), "{errors}");
     let mut wrong = Vec::new();
     for style in ["neumorphic", "acrylic", "neubrutalism", "flat"] {
-        let settings =
-            BarSettings { style: style.into(), opacity: 0.9, blur: true, ..Default::default() };
+        let settings = BarSettings {
+            style: style.into(),
+            opacity: 0.9,
+            blur: true,
+            menu_blur: true,
+            ..Default::default()
+        };
         bar::install(&home, &settings, &machine, &scheme).unwrap();
         // The bar's own menu and power menu, opened and closed by the test.
         let probe = bar::dir(&home).join("probe.qml");

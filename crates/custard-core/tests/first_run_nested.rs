@@ -341,7 +341,7 @@ fn a_new_user_starts_from_the_example_and_every_page_saves() {
     let mut layers = String::new();
     while Instant::now() < deadline {
         layers = ctl(&["layers"]);
-        if layers.contains("quickshell") {
+        if layers.contains("hyprcustard-bar") {
             break;
         }
         std::thread::sleep(Duration::from_millis(300));
@@ -388,7 +388,7 @@ fn a_new_user_starts_from_the_example_and_every_page_saves() {
             problems.push(format!("a program started at login lacks {want}: {got:?}"));
         }
     }
-    if !layers.contains("quickshell") {
+    if !layers.contains("hyprcustard-bar") {
         problems.push(format!("no bar on a fresh start; layers:\n{layers}"));
     }
     if !gaps.to_string().contains('3') {

@@ -801,15 +801,17 @@ pub fn live_all(rules: &[Rule], theirs: &[String]) -> String {
     out
 }
 
-/// Whether `rule` is on and blurs layer surfaces named `namespace`. Hyprland
+/// Whether `rule` is on and blurs layer surfaces named `namespace`.
+pub fn blurs_layer(rule: &Rule, namespace: &str) -> bool {
+    rule.effects.get("blur") == Some(&LookValue::Bool(true)) && names_layer(rule, namespace)
+}
+
+/// Whether `rule` is on and for layer surfaces named `namespace`. Hyprland
 /// reads a namespace match as a regular expression over the whole name, so
 /// `notif.*` counts; one that is not a valid expression counts only when it
 /// is the name itself.
-pub fn blurs_layer(rule: &Rule, namespace: &str) -> bool {
+pub fn names_layer(rule: &Rule, namespace: &str) -> bool {
     if !rule.enabled || rule.kind != RuleKind::Layer {
-        return false;
-    }
-    if rule.effects.get("blur") != Some(&LookValue::Bool(true)) {
         return false;
     }
     match rule.matches.get("namespace") {

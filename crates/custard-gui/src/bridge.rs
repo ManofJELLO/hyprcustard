@@ -401,10 +401,10 @@ impl cxx_qt::Initialize for qobject::Backend {
         crate::instance::serve(move || thread.queue(|backend| backend.show_requested()).is_ok());
 
         let mut session = Session::load();
-        session.update_bar_files();
         session.update_titlebar_style();
-        // An edit to the Hyprland config, so not from a screenshot run.
+        // Edits to the Hyprland config, so not from a screenshot run.
         if !crate::instance::offscreen() {
+            session.update_bar_files();
             session.retire_autostart();
         }
         let problems = session.messages();

@@ -306,7 +306,7 @@ pub struct Session {
     desk: Desk,
     /// Whether rules blurred the bar's layer and its notifications' when
     /// `bar.json` was last written for it; `None` before that.
-    bar_blur_written: Option<(bool, bool)>,
+    bar_blur_written: Option<[bool; 3]>,
 }
 
 impl Session {
@@ -323,6 +323,16 @@ impl Session {
     /// the state (`--print-state`) must not write files.
     pub fn update_bar_files(&mut self) {
         let home = paths::apps_config_home();
+        // Its rule first, so the bar is blurred from its first frame under
+        // the new name.
+        if crate::bar::renames_its_layer(&home) {
+            if let Err(e) = self.carry_bar_blur_over() {
+                self.problems.push(Problem {
+                    source: Source::Config,
+                    text: format!("The blur behind the bar could not be carried over: {e}"),
+                });
+            }
+        }
         // The colors too, which an older version wrote without the other
         // kind the light/dark choice needs.
         let updated = crate::bar::update_if_stale(&home).and_then(|updated| {
@@ -346,6 +356,9 @@ impl Session {
                 text: format!("hyprcustard's bar could not be updated: {e}"),
             });
         }
+        // The rules may have changed since the app last ran. After the files,
+        // so an older bar is never told of a layer it does not have.
+        self.bar_blur_after();
     }
 
     /// Take out the block that started an older version in the tray at login
@@ -464,8 +477,6 @@ impl Session {
         session.rescan_presets();
         session.refresh_desk();
         session.notices = session.find_notices();
-        // A bar set up by an older app has no word yet of the rules' blur.
-        session.bar_blur_after();
         session
     }
 
@@ -1248,6 +1259,7 @@ impl Session {
                 // setting, a reset, a theme, a resync.
                 let before = self.guard_snapshot();
                 let shared = self.opacity_before(name);
+                let ready_blur = self.ready_blur();
                 let styled = self.style_before(name);
                 let style = self.settings.style.clone();
                 let mut result = self.run_command(name, payload);
@@ -1263,6 +1275,11 @@ impl Session {
                     }
                 }
                 self.guard_after(before);
+                if result.is_ok() {
+                    if let Err(e) = self.bar_blur_source_after(ready_blur) {
+                        result = Err(e);
+                    }
+                }
                 // One opacity moved, the rest that follow it move too. A new
                 // style has moved them all itself.
                 let moved = shared.filter(|_| style == self.settings.style);
@@ -4623,58 +4640,140 @@ mod tests {
         assert_eq!(s.look.rules.len(), 1);
     }
 
-    #[test]
-    fn the_bars_blur_takes_in_its_menus_and_adds_them_to_a_rule_it_has() {
-        let (_dir, cfg, mut s) = rule_session("");
-        let blur = |s: &Session| {
-            let b = s.state()["bar"]["blur"]["quickshell"].clone();
-            json!({ "blurred": b["blurred"], "popups": b["popups"] })
-        };
-        assert_eq!(blur(&s), json!({ "blurred": false, "popups": false }));
-        s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap();
-        assert_eq!(blur(&s), json!({ "blurred": true, "popups": true }));
-        assert!(std::fs::read_to_string(&cfg).unwrap().contains("blur_popups = true"));
+    /// What the Bar page is told of the rules for one of the bar's layers.
+    fn bar_blur(s: &Session, layer: &str) -> [bool; 3] {
+        let b = s.state()["bar"]["blur"][layer].clone();
+        ["blurred", "popups", "xray"].map(|k| b[k].as_bool().unwrap())
+    }
 
-        // One of the app's rules that blurs it without its popups gains them.
+    const THEIR_BLUR: &str =
+        "hl.layer_rule({\n    match = { namespace = \"quickshell\" },\n    blur = true,\n})\n";
+
+    #[test]
+    fn the_bars_blur_is_a_windows_and_its_panels_and_menus_have_theirs() {
+        let (_dir, cfg, mut s) = rule_session("");
+        assert_eq!(bar_blur(&s, "hyprcustard-bar"), [false; 3]);
+        s.command("bar.blurLayer", &json!({ "namespace": "hyprcustard-bar" })).unwrap();
+        // The bar blurs the wallpaper, what opens over windows blurs those.
+        assert_eq!(bar_blur(&s, "hyprcustard-bar"), [true, true, true]);
+        assert_eq!(bar_blur(&s, "quickshell"), [true, true, false]);
+        assert_eq!(s.look.rules.len(), 2);
+        assert_ne!(s.look.rules[0].id, s.look.rules[1].id);
+        assert!(!s.dirty());
+        let text = std::fs::read_to_string(&cfg).unwrap();
+        assert!(text.contains("xray = true") && text.contains("blur_popups = true"), "{text}");
+        let again = s.command("bar.blurLayer", &json!({ "namespace": "hyprcustard-bar" })).unwrap();
+        assert!(again.unwrap().contains("already"));
+
+        // One of the app's rules that blurs it gains what it lacks.
         let (_dir, _cfg, mut s) = rule_session("");
         s.command(
             "rule.addLook",
-            &json!({ "kind": "layer", "matches": { "namespace": "quickshell" }, "effects": { "blur": true } }),
+            &json!({ "kind": "layer", "matches": { "namespace": "hyprcustard-bar" }, "effects": { "blur": true } }),
         )
         .unwrap();
         s.save().unwrap();
-        assert_eq!(blur(&s), json!({ "blurred": true, "popups": false }));
-        s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap();
-        assert_eq!(blur(&s), json!({ "blurred": true, "popups": true }));
-        assert_eq!(s.look.rules.len(), 1);
+        assert_eq!(bar_blur(&s, "hyprcustard-bar"), [true, false, false]);
+        s.command("bar.blurLayer", &json!({ "namespace": "hyprcustard-bar" })).unwrap();
+        assert_eq!(bar_blur(&s, "hyprcustard-bar"), [true, true, true]);
+        assert_eq!(s.look.rules.len(), 2);
 
-        // Theirs is theirs: the page says what to add.
-        let theirs =
-            "hl.layer_rule({\n    match = { namespace = \"quickshell\" },\n    blur = true,\n})\n";
-        let (_dir, _cfg, mut s) = rule_session(theirs);
-        let err = s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap_err();
+        // Theirs is theirs: the page says what to add, and nothing is
+        // changed for the other layer either.
+        let (_dir, cfg, mut s) = rule_session(THEIR_BLUR);
+        let err =
+            s.command("bar.blurLayer", &json!({ "namespace": "hyprcustard-bar" })).unwrap_err();
         assert!(err.to_string().contains("blur_popups"), "{err}");
+        assert!(s.look.rules.is_empty());
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), THEIR_BLUR);
         assert!(s.command("bar.blurLayer", &json!({ "namespace": "waybar" })).is_err());
+    }
+
+    #[test]
+    fn a_rule_for_the_bars_old_layer_name_is_carried_over_to_its_own() {
+        // The app's own rule, with what was set on it.
+        let (_dir, cfg, mut s) = rule_session("");
+        s.command(
+            "rule.addLook",
+            &json!({ "kind": "layer", "label": "mine", "matches": { "namespace": "quickshell" },
+                     "effects": { "blur": true, "blur_popups": true, "ignore_alpha": 0.05 } }),
+        )
+        .unwrap();
+        s.save().unwrap();
+        s.carry_bar_blur_over().unwrap();
+        assert_eq!(s.look.rules.len(), 2);
+        assert_eq!(bar_blur(&s, "quickshell"), [true, true, false], "theirs as it was");
+        assert_eq!(bar_blur(&s, "hyprcustard-bar"), [true, true, true]);
+        assert_eq!(s.look.rules[1].effects["ignore_alpha"], LookValue::Float(0.05));
+        assert!(!s.dirty(), "saved with the bar's files");
+        assert!(std::fs::read_to_string(&cfg).unwrap().contains("hyprcustard-bar"));
+        // Once is enough.
+        s.carry_bar_blur_over().unwrap();
+        assert_eq!(s.look.rules.len(), 2);
+
+        // A rule of their own stays theirs.
+        let (_dir, cfg, mut s) = rule_session(THEIR_BLUR);
+        s.carry_bar_blur_over().unwrap();
+        assert_eq!(bar_blur(&s, "hyprcustard-bar"), [true, false, true]);
+        assert!(std::fs::read_to_string(&cfg).unwrap().starts_with(THEIR_BLUR));
+
+        // Nothing blurred it: nothing does now.
+        let (_dir, cfg, mut s) = rule_session("");
+        s.carry_bar_blur_over().unwrap();
+        assert!(s.look.rules.is_empty());
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "");
+
+        // Other edits are waiting for Save: the rule waits with them.
+        let (_dir, cfg, mut s) = rule_session(THEIR_BLUR);
+        s.command("look.set", &json!({ "key": "decoration.rounding", "value": 3 })).unwrap();
+        s.carry_bar_blur_over().unwrap();
+        assert!(s.dirty() && s.bar_drawn().blur);
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), THEIR_BLUR);
+    }
+
+    #[test]
+    fn the_bars_rule_follows_the_ready_made_blur_off_and_on() {
+        const KEY: &str = "decoration.blur.new_optimizations";
+        let (_dir, _cfg, mut s) = rule_session("");
+        s.command("bar.blurLayer", &json!({ "namespace": "hyprcustard-bar" })).unwrap();
+        let xray = |s: &Session| bar_blur(s, "hyprcustard-bar")[2];
+        assert!(xray(&s));
+        // Hyprland has no wallpaper blur to show then: the bar would have none.
+        s.command("look.set", &json!({ "key": KEY, "value": false })).unwrap();
+        assert!(!xray(&s));
+        assert_eq!(s.state()["bar"]["readyBlur"], false);
+        s.command("look.set", &json!({ "key": KEY, "value": true })).unwrap();
+        assert!(xray(&s));
+
+        // Off in the user's own config, the rule is made without it.
+        let theirs = "hl.config({ decoration = { blur = { new_optimizations = false } } })\n";
+        let (_dir, _cfg, mut s) = rule_session(theirs);
+        s.command("bar.blurLayer", &json!({ "namespace": "hyprcustard-bar" })).unwrap();
+        assert_eq!(bar_blur(&s, "hyprcustard-bar"), [true, true, false]);
     }
 
     #[test]
     fn the_bar_is_told_which_of_its_layers_a_rule_blurs() {
         // With no rule, the bar names no blur region: a region would turn
         // blur on by itself.
+        let told = |s: &Session| {
+            let b = s.bar_drawn();
+            [b.blur, b.menu_blur, b.notify_blur]
+        };
         let (_dir, _cfg, mut s) = rule_session("");
-        assert!(!s.bar_drawn().blur && !s.bar_drawn().notify_blur);
-        s.command("bar.blurLayer", &json!({ "namespace": "quickshell" })).unwrap();
-        assert!(s.bar_drawn().blur && !s.bar_drawn().notify_blur);
+        assert_eq!(told(&s), [false; 3]);
+        s.command("bar.blurLayer", &json!({ "namespace": "hyprcustard-bar" })).unwrap();
+        assert_eq!(told(&s), [true, true, false]);
         s.command("bar.blurLayer", &json!({ "namespace": "notifications" })).unwrap();
-        assert!(s.bar_drawn().notify_blur);
+        assert_eq!(told(&s), [true; 3]);
         let json = crate::bar::settings_json(&s.bar_drawn(), &crate::bar::Machine::default());
-        assert_eq!((json["blur"].clone(), json["notify_blur"].clone()), (json!(true), json!(true)));
+        for key in ["blur", "menu_blur", "notify_blur"] {
+            assert_eq!(json[key], true, "{key}");
+        }
 
         // A rule of their own counts the same.
-        let theirs =
-            "hl.layer_rule({\n    match = { namespace = \"quickshell\" },\n    blur = true,\n})\n";
-        let (_dir, _cfg, s) = rule_session(theirs);
-        assert!(s.bar_drawn().blur);
+        let (_dir, _cfg, s) = rule_session(THEIR_BLUR);
+        assert_eq!(told(&s), [false, true, false]);
     }
 
     #[test]
