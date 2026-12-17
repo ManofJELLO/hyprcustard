@@ -613,9 +613,10 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
 ![The Bar page](docs/bar.png)
 
 A bar for the top or bottom of the screen: a clock (with a month calendar on hover),
-workspaces, the window title, what is playing, the tray, volume, Bluetooth, network, system
-stats with a list of your hotkeys, and on a laptop the battery, brightness and power profile;
-a night light; with an app launcher, a power menu and notifications of its own. It runs in
+workspaces, the window title, what is playing, the tray, volume, Wi-Fi and Bluetooth, system
+stats with a list of your hotkeys, and a laptop's battery; with an app launcher, a power menu,
+and notifications of its own, with the screen's brightness, a night light and the power
+profile in the same panel. It runs in
 [Quickshell](https://quickshell.org), which you install yourself; the page says when it is
 missing.
 
@@ -625,14 +626,14 @@ missing.
   **Restart it** work on the running bar.
 * **Everything on the page applies at once**, to a running bar too, without a restart:
   which monitors it is on, top or bottom, its size and spacing, opacity, font, which modules
-  show, the clock format, workspace labels, and what clicking volume or Bluetooth opens.
+  show, the clock format, workspace labels, and what right-clicking volume opens.
 * **Style**: **the same as hyprcustard** (and it follows when you change the app's style),
   **flat**, **neumorphic**, **neubrutalism** or **acrylic** (frosted, over the blurred desktop;
   **Add a blur rule** sets up the blur for you). The launcher, power menu, tray menus, tooltips
   and notifications are drawn in it too. **Light or dark** follows the color scheme, or builds
   the other kind from its main color.
 * **Icons** use a Nerd Font when one is installed, and words otherwise. A module with nothing
-  to show hides itself: media while nothing plays, Bluetooth without an adapter.
+  to show hides itself: media while nothing plays, the battery on a machine without one.
 * **Colors** come from the Colors page, which lists the bar as one of its apps. A new scheme
   shows on the bar at once.
 * **Sound panel**: right-click the volume for a panel under it, in the bar's style: the output
@@ -649,16 +650,19 @@ missing.
   Bluetooth on or off; join a network (a new one asks for its password in its own row),
   disconnect from or forget one; connect, disconnect or forget a paired device, or look for a
   new one and pair it. Wi-Fi goes through NetworkManager or iwd, whichever runs it; a network
-  that wants more than a password (WPA Enterprise) opens your Wi-Fi app. A new bar has it in
-  place of the separate Bluetooth and Network marks, which turning it on also turns off. Like
+  that wants more than a password (WPA Enterprise) opens your Wi-Fi app. Like
   the sound panel it keeps still while open. Also `... call wireless toggle`.
 * **System stats and hotkeys**: one reading, such as the CPU's temperature, beside a small chip
   with a heartbeat in it that turns red when that reading runs high. Choose which reading, or only
   the icon. Click it for a panel with CPU load, memory and both temperatures, and under them every
   hotkey you have and what it does, read from the running Hyprland: your own as well as the app's.
-  A new bar has it in place of the separate CPU, memory and temperature modules, which can still be
-  turned on. A bar that showed just one of those shows that reading here. Also `... call system
-  toggle`.
+  Also `... call system toggle`.
+* **Notifications and power**: click the notification mark for the list, do not disturb, and
+  above them the screen's brightness (on a laptop, through `brightnessctl` or your login session),
+  a night light (with `hyprsunset`; a schedule of your own in `hyprsunset.conf` carries on) and the
+  power profile (with `power-profiles-daemon` or `tuned-ppd`), each where the machine has it.
+  Right-click it for the power menu. It is there for those too where another program shows the
+  notifications.
 * **Level popup**: the volume, the microphone's mute or the brightness shows for a moment near the
   bottom of the screen when a key changes it. The pointer goes through it, and it can be turned
   off. `... call brightness up` (or `down`) and `... call media toggle` (or `next`, `previous`) are
@@ -668,7 +672,8 @@ missing.
   lines. **Start it instead** comments them out so only this bar starts, and **Give them
   back** restores them.
 * **Launcher and power menu**, both in the bar's colors and font and opened on the focused
-  monitor, from the bar's **Launcher** and **Power menu** buttons or a key:
+  monitor: click hyprcustard's mark on the bar for the launcher (right-click it for hyprcustard
+  itself) and right-click the notification mark for the power menu, or use a key:
   * The launcher searches the installed apps by name, kind and keywords; apps you start often
     come first. It shows them as a list or a grid of icons. Up and Down (also Tab, Ctrl+N/P)
     move, Enter starts, Esc closes. Apps that run in a terminal open in the one the page names.
@@ -692,7 +697,7 @@ missing.
 ## Notifications
 
 The bar can show notifications: popups in its colors and style, a list of what has come in, and a
-bell that opens it. Choose where they pop up, how long they stay, how many show at once, a blur
+mark that opens it. Choose where they pop up, how long they stay, how many show at once, a blur
 behind them and a sound. Only one program can show notifications, so if your config starts dunst,
 mako, swaync or another, the page hands it over, and **Give it back** restores it.
 

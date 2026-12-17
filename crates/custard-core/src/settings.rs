@@ -236,15 +236,6 @@ impl Settings {
             }
             Some(_) => {}
         }
-        // A bar from before the System module, with one reading on it: that
-        // reading is what the module shows, in the same place.
-        if raw
-            .get("bar")
-            .and_then(toml::Value::as_table)
-            .is_some_and(|b| !b.contains_key("system_stat"))
-        {
-            s.bar.take_up_system();
-        }
         Ok(s)
     }
 
@@ -329,16 +320,13 @@ mod tests {
     }
 
     #[test]
-    fn a_bar_with_one_reading_shows_it_in_the_system_module() {
+    fn a_bar_with_readings_shows_the_first_in_the_system_module() {
         let of = |text: &str| Settings::parse(text).unwrap().bar;
         let one = of("[bar]\nmodules = [\"clock\", \"gpu_temp\", \"power\"]\n");
-        assert_eq!(one.modules, ["clock", "system", "power"]);
+        assert_eq!(one.modules, ["clock", "system", "notifications"]);
         assert_eq!(one.system_stat, "gpu_temp");
         let two = of("[bar]\nmodules = [\"cpu\", \"memory\"]\n");
-        assert_eq!(two.modules, ["cpu", "memory"], "several are left alone");
-        // Saved since: what it has now was chosen.
-        let after = of("[bar]\nmodules = [\"cpu\"]\nsystem_stat = \"memory\"\n");
-        assert_eq!(after.modules, ["cpu"]);
+        assert_eq!((two.modules, two.system_stat), (vec!["system".to_string()], "cpu".into()));
     }
 
     #[test]

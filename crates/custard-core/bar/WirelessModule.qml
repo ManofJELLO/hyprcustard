@@ -5,10 +5,9 @@ import Quickshell.Io
 
 // Wi-Fi (or the wired network) and Bluetooth in one mark (WirelessMark):
 // the arcs are the network's signal, the corner star Bluetooth, blue while
-// a device is connected. Click opens the wireless panel under it. It stands in for the
-// Network and Bluetooth modules, to save their room.
+// a device is connected. Click opens the wireless panel under it.
 //
-// The network is read as the Network module reads it, from the default
+// The network is read from the default
 // route, so it works whatever runs the network: NetworkManager, iwd,
 // systemd-networkd.
 Module {

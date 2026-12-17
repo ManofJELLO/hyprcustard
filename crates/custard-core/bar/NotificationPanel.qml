@@ -4,7 +4,8 @@ import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 import Quickshell.Wayland
 
-// What has come in, newest first, opened from the bar's bell or with
+// The brightness, night light and power profile (Controls), and under them
+// what has come in, newest first. Opened from the bar's notification mark or with
 // `qs ipc -p <this folder> call notifications toggle`, in the popups'
 // corner. Its list is what was there when it opened, so nothing is pushed
 // down while it is open: a new one is counted in the row under the title,
@@ -17,6 +18,7 @@ PanelWindow {
     id: root
 
     required property var center
+    readonly property bool hasControls: controls.any
 
     property bool open: false
     property double clearedAt: 0
@@ -46,6 +48,7 @@ PanelWindow {
         if (open || Date.now() - clearedAt < 300)
             return;
         root.screen = Config.menuScreen();
+        controls.take();
         root.take();
         // The list has them now.
         root.center.stack = [];
@@ -56,6 +59,9 @@ PanelWindow {
     function hide() {
         open = false;
     }
+
+    // Where what is under the controls starts.
+    readonly property int under: controls.height > 0 ? controls.height + 17 : 0
 
     function take() {
         root.shown = root.center.history.map(n => ({ n: n, entry: root.entryOf(n) }));
@@ -100,7 +106,8 @@ PanelWindow {
     }
     color: "transparent"
     implicitWidth: Config.notifyWidth + 2 * pad + 2 * gap
-    implicitHeight: Math.min(maxHeight, 2 * pad + 2 * gap + 2 * rowHeight + 8 + Math.max(rowHeight, items.implicitHeight))
+    implicitHeight: Math.min(maxHeight, 2 * pad + 2 * gap + root.under
+        + (root.center.on ? 2 * rowHeight + 8 + Math.max(rowHeight, items.implicitHeight) : off.height))
     exclusionMode: ExclusionMode.Normal
     anchors {
         top: root.top
@@ -234,13 +241,45 @@ PanelWindow {
         Item {
             anchors { fill: parent; margins: root.gap }
 
+            Controls {
+                id: controls
+                width: parent.width
+                panel: root
+                live: root.open
+            }
+            Rectangle {
+                visible: root.under > 0
+                y: controls.height + 8
+                width: parent.width
+                height: 1
+                color: Theme.wash(Theme.dim, 0.3)
+            }
+
+            Text {
+                id: off
+                visible: !root.center.on
+                y: root.under
+                width: parent.width
+                topPadding: 6
+                bottomPadding: 6
+                wrapMode: Text.WordWrap
+                text: "The bar does not show notifications. hyprcustard's Notifications page can turn them on."
+                color: Theme.dim
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize
+            }
+
             // The title, and what can be done to all of them.
             Item {
                 id: head
+                visible: root.center.on
+                y: root.under
                 width: parent.width
                 height: root.rowHeight
                 Text {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    // Left out where the panel is too narrow for it beside the buttons.
+                    visible: implicitWidth + 10 <= head.width - headButtons.width
                     text: "Notifications"
                     color: Theme.foreground
                     font.family: Theme.font
@@ -248,6 +287,7 @@ PanelWindow {
                     font.bold: true
                 }
                 Row {
+                    id: headButtons
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: Theme.controlGap
                     // Lit while it is on; its words stay, so it keeps its size.
@@ -273,6 +313,7 @@ PanelWindow {
             // Always here, so the list under it never moves.
             Item {
                 id: news
+                visible: root.center.on
                 anchors.top: head.bottom
                 width: parent.width
                 height: root.rowHeight
@@ -303,6 +344,7 @@ PanelWindow {
 
             Rectangle {
                 id: rule
+                visible: root.center.on
                 anchors.top: news.bottom
                 width: parent.width
                 height: 1
@@ -311,6 +353,7 @@ PanelWindow {
 
             Flickable {
                 id: list
+                visible: root.center.on
                 anchors { top: rule.bottom; topMargin: 8; left: parent.left; right: parent.right; bottom: parent.bottom }
                 contentHeight: items.implicitHeight
                 clip: true

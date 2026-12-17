@@ -42,13 +42,8 @@ Item {
         // Kept in the bar's own order, whatever order they were turned on in.
         var all = (page.bar.modules || []).map(function (m) { return m.id })
         var now = page.choice.modules || []
-        // Wireless shows what Bluetooth and Network do, in one mark: turning
-        // it on turns them off (either can be turned back on).
-        // The system module shows the four readings the same way.
-        var replaced = !on ? [] : id === "wireless" ? ["bluetooth", "network"]
-                     : id === "system" ? ["cpu", "memory", "cpu_temp", "gpu_temp"] : []
         page.set({ modules: all.filter(function (m) {
-            return m === id ? on : now.indexOf(m) >= 0 && replaced.indexOf(m) < 0
+            return m === id ? on : now.indexOf(m) >= 0
         }) })
     }
 
@@ -577,7 +572,7 @@ Item {
                 Layout.fillWidth: true
                 title: "What it shows"
                 subtitle: "Left to right. A module with nothing to show, such as media while nothing "
-                          + "plays or Bluetooth on a machine without it, hides itself."
+                          + "plays or the battery on a machine without one, hides itself."
 
                 Flow {
                     width: parent.width
@@ -595,33 +590,34 @@ Item {
                 }
 
                 Text {
-                    visible: page.hasModule("cpu_temp") || page.hasModule("gpu_temp")
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                    text: "Temperatures are in °C, from the kernel's sensors (k10temp, coretemp, "
-                          + "amdgpu, nouveau…), or from nvidia-smi for NVIDIA's own driver. A laptop "
-                          + "GPU that is asleep shows \"off\" and is not woken to be read. Hover "
-                          + "over one to see which sensor it reads."
-                    color: Theme.fgDim
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                Text {
                     readonly property var laptop: page.bar.laptop || {}
                     readonly property var notes: {
                         var out = []
                         if (page.hasModule("battery") && laptop.battery === false)
                             out.push("Battery: this machine has no battery, so it stays hidden.")
-                        if (page.hasModule("brightness") && laptop.backlight === false)
-                            out.push("Brightness: no screen backlight was found, so it stays hidden. "
-                                     + "It sets a laptop's own screen, not external monitors.")
-                        if (page.hasModule("power_profile") && laptop.profiles === false)
-                            out.push("Power profile: needs power-profiles-daemon (or tuned-ppd), "
-                                     + "so it stays hidden until one is installed.")
-                        if (page.hasModule("night_light") && laptop.sunset === false)
-                            out.push("Night light: needs hyprsunset, so it stays hidden until it is installed.")
+                        if (page.hasModule("launcher"))
+                            out.push("Launcher: hyprcustard's mark. Click it for your apps, right-click it for hyprcustard.")
+                        if (page.hasModule("notifications")) {
+                            var has = []
+                            if (laptop.backlight)
+                                has.push("the screen's brightness")
+                            if (laptop.sunset)
+                                has.push("the night light")
+                            if (laptop.profiles)
+                                has.push("the power profile")
+                            var list = page.choice.notifications === true
+                            out.push("Notifications and power: "
+                                     + (has.length > 0 || list
+                                        ? "click it for " + (has.length > 1 ? has.slice(0, -1).join(", ") + " and " + has[has.length - 1]
+                                                             : has.join(""))
+                                          + (has.length > 0 && list ? ", with " : "")
+                                          + (list ? "the notification list and do not disturb" : "")
+                                          + ". Right-click it for the power menu."
+                                        : "click it for the power menu.")
+                                     + (laptop.sunset === false ? " Install hyprsunset for a night light there." : ""))
+                        }
                         if (page.hasModule("system"))
-                            out.push("System stats and hotkeys: one reading of your choice. Click it for "
+                            out.push("System stats and hotkeys: one reading of your choice, below. Click it for "
                                      + "CPU load, memory, both temperatures, and a list of what every "
                                      + "hotkey you have does.")
                         if (page.hasModule("wireless"))
@@ -641,23 +637,24 @@ Item {
                     font.pixelSize: Theme.fontSizeSmall
                 }
 
-                Text {
-                    visible: page.hasModule("brightness") || page.hasModule("power_profile")
-                             || page.hasModule("night_light")
+                FieldRow {
                     width: parent.width
-                    wrapMode: Text.WordWrap
-                    text: "Scroll over Brightness to change it, through brightnessctl when it is "
-                          + "installed, else through your login session. Click Power profile for the "
-                          + "next one. Click Night light to warm the screen and again to turn it off; "
-                          + "hyprsunset is started if it is not running, and a schedule of your own in "
-                          + "hyprsunset.conf carries on."
-                    color: Theme.fgDim
-                    font.pixelSize: Theme.fontSizeSmall
+                    visible: page.hasModule("system")
+                    label: "Beside the system icon"
+                    hint: "The icon's heartbeat turns red at 90°C, or with 90% of memory in use."
+                          + " A laptop's GPU that is asleep shows \"off\" and is not woken to be read. "
+                          + "Hover over a temperature to see which sensor it is from."
+                    Dropdown {
+                        width: 260
+                        readonly property var ids: (page.bar.systemStats || []).map(function (s) { return s.id })
+                        model: (page.bar.systemStats || []).map(function (s) { return s.label })
+                        currentIndex: ids.indexOf(page.choice.system_stat)
+                        onActivated: function (index) { page.set({ system_stat: ids[index] }) }
+                    }
                 }
-
                 LabeledSlider {
                     width: parent.width
-                    visible: page.hasModule("night_light")
+                    visible: page.hasModule("notifications") && (page.bar.laptop || {}).sunset === true
                     label: "Night light warmth (K)"
                     from: 2500
                     to: 6000
@@ -755,20 +752,6 @@ Item {
                 }
                 FieldRow {
                     width: parent.width
-                    visible: page.hasModule("system")
-                    label: "System stat"
-                    hint: "The reading beside the system icon. The icon's heartbeat turns red at 90°C, "
-                          + "or with 90% of memory in use."
-                    Dropdown {
-                        width: 260
-                        readonly property var ids: (page.bar.systemStats || []).map(function (s) { return s.id })
-                        model: (page.bar.systemStats || []).map(function (s) { return s.label })
-                        currentIndex: ids.indexOf(page.choice.system_stat)
-                        onActivated: function (index) { page.set({ system_stat: ids[index] }) }
-                    }
-                }
-                FieldRow {
-                    width: parent.width
                     label: "Level popup"
                     hint: "Shows the volume, the microphone's mute or the brightness for a moment near the "
                           + "bottom of the screen when a key changes it."
@@ -794,8 +777,8 @@ Item {
                 }
                 FieldRow {
                     width: parent.width
-                    visible: page.hasModule("bluetooth") || page.hasModule("wireless")
-                    label: page.hasModule("bluetooth") ? "Click on Bluetooth" : "Bluetooth app"
+                    visible: page.hasModule("wireless")
+                    label: "Bluetooth app"
                     hint: page.bar.bluetoothFound ? "Empty runs " + page.bar.bluetoothFound + "."
                                                   : "No Bluetooth app was found (blueman, overskride, bluetui…); name a command to run."
                     LineEdit {
@@ -813,8 +796,9 @@ Item {
                 Layout.fillWidth: true
                 title: "Launcher and power menu"
                 subtitle: "An app launcher and a power menu that live in the bar, in its colors and "
-                          + "font. The Launcher and Power menu buttons on the bar open them, and so can "
-                          + "a key: hand over the one that opens another launcher or power menu."
+                          + "font. Click the launcher's mark on the bar for one and right-click the "
+                          + "notification mark for the other, or use a key: hand over the one that "
+                          + "opens another launcher or power menu."
 
                 Repeater {
                     model: [

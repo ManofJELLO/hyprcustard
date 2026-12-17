@@ -338,7 +338,9 @@ impl Session {
                         .scheme
                 }
             };
-            crate::bar::write_colors(&home, &scheme)
+            crate::bar::write_colors(&home, &scheme)?;
+            // And the settings: modules may have moved since.
+            crate::bar::write_settings(&home, &self.bar_drawn(), &self.bar_machine())
         });
         if let Err(e) = updated {
             self.problems.push(Problem {

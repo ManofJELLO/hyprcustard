@@ -66,7 +66,7 @@ Item {
 
                 title: "Notifications from the bar"
                 subtitle: "The bar can show notifications itself: popups in its colors, a list of what "
-                          + "has come in, and a bell that opens it. Only one program at a time can show "
+                          + "has come in, and a mark that opens it. Only one program at a time can show "
                           + "them, so another one (dunst, mako, swaync…) is handed over, not run alongside."
 
                 FieldRow {
@@ -306,8 +306,8 @@ Item {
                     wrapMode: Text.WordWrap
                     text: "An app's own time wins when it gives one, and a critical one stays until you "
                           + "close it. While the pointer is over the popups none of them goes, and a popup "
-                          + "never moves once it is up. Click the bell for the list, right-click it for do "
-                          + "not disturb. A key can open the list with:"
+                          + "never moves once it is up. Click the mark on the bar for the list, with do not "
+                          + "disturb above it. A key can open the list with:"
                     color: Theme.fgDim
                     font.pixelSize: Theme.fontSizeSmall
                 }

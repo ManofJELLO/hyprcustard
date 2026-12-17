@@ -3,6 +3,21 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **A simpler bar.** The screen's brightness, the night light and the power
+  profile moved into the notification panel, each where the machine has it.
+  Right-click the notification mark for the power menu, which no longer has a
+  button of its own; do not disturb is in the panel and on its key. The mark
+  is there for these even where another program shows your notifications.
+- CPU load, memory and the two temperatures are no longer modules of their
+  own: choose which one shows beside the system icon. Your bar is carried
+  over, with the first of the readings it had.
+- The separate Bluetooth and Network modules are gone: Wireless shows both in
+  one mark, and takes their place on a bar that had either.
+- The launcher's button is hyprcustard's mark: click it for your apps,
+  right-click it for hyprcustard.
+
 ## 0.34.1
 
 - Buttons, dropdowns and the rows they are in have room between them, so in

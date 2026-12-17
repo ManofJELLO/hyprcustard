@@ -19,6 +19,8 @@ Scope {
     // What has come in and not been dismissed, newest first.
     readonly property var history: server ? server.trackedNotifications.values.slice().reverse() : []
     readonly property int count: history.length
+    // Whether the panel has anything for this machine: the list, or a setting.
+    readonly property bool useful: center.on || panel.hasControls
     property bool dnd: false
     // When each came in, by id.
     property var times: ({})
@@ -187,12 +189,10 @@ Scope {
     NotificationPanel { id: panel; center: center }
 
     function togglePanel() {
-        if (center.on)
-            panel.toggle();
+        panel.toggle();
     }
     function openPanel() {
-        if (center.on)
-            panel.show();
+        panel.show();
     }
     function closePanel() {
         panel.hide();

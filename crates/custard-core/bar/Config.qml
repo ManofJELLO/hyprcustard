@@ -106,9 +106,8 @@ Singleton {
             ?? Quickshell.screens[0] ?? null;
     }
     readonly property var modules: get("modules", ["launcher", "clock", "workspaces", "window", "media",
-                                                   "tray", "volume", "brightness", "night_light",
-                                                   "bluetooth", "network", "system", "power_profile", "battery",
-                                                   "notifications", "power"])
+                                                   "tray", "volume", "wireless", "system", "battery",
+                                                   "notifications"])
     readonly property string clockFormat: get("clock_format", "ddd MM/dd  h:mm AP")
     readonly property bool workspacesPerMonitor: get("workspaces_per_monitor", false)
     readonly property var workspaceLabels: get("workspace_labels", [])
@@ -122,6 +121,8 @@ Singleton {
     // A Wi-Fi app the machine has (nm-connection-editor, iwgtk, nmtui…), for
     // what the wireless panel does not do itself.
     readonly property string wifiApp: get("wifi_app", "")
+    // hyprcustard itself, which a right-click on the launcher opens.
+    readonly property string app: get("app", "") || "hyprcustard"
     // The app's own small program, which joins a new network through iwd.
     readonly property string watcher: get("watcher", "") || ""
     // Whether the bar serves notifications, where they pop up, for how long

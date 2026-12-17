@@ -5,14 +5,14 @@ import Quickshell
 import Quickshell.Io
 
 // The screen's backlight, as laptop.sh finds it: its level, read every two
-// seconds while a bar shows it so keys that change it show there too. It is
+// seconds while a panel shows it so keys that change it show there too. It is
 // set through brightnessctl when installed, else through logind, which lets
 // the user's own session set it. Never below 1%, so the screen never goes
 // black.
 Singleton {
     id: light
 
-    // How many bars show it.
+    // How many things show it.
     property int watchers: 0
     property bool searched: false
     property string folder: ""
@@ -49,6 +49,16 @@ Singleton {
         light.wanted = Math.max(floor, Math.min(light.max, from + way * by));
         apply.restart();
     }
+    // To a part of its full brightness, 0 to 1, as a slider is dragged.
+    function set(part) {
+        if (!light.ready)
+            return;
+        const floor = Math.max(1, Math.ceil(light.max * 0.01));
+        light.wanted = Math.max(floor, Math.min(light.max, Math.round(light.max * part)));
+        // Not put off by the next move, so the screen follows the drag.
+        if (!apply.running)
+            apply.start();
+    }
     function settle() {
         if (!light.ready || light.waiting === 0)
             return;
@@ -82,7 +92,13 @@ Singleton {
         if (!light.searched && !finder.running)
             finder.running = true;
     }
-    onWatchersChanged: if (light.watchers > 0) light.search()
+    onWatchersChanged: {
+        if (light.watchers > 0) {
+            light.search();
+            if (light.folder !== "")
+                level.reload();
+        }
+    }
 
     Process {
         id: finder

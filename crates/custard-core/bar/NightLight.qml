@@ -1,34 +1,32 @@
+pragma Singleton
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Night light, through hyprsunset: click to warm the screen to the Bar
-// page's temperature, click again for its own colors. hyprsunset is started
-// when it is not running yet, and left running after, so a schedule of the
-// user's own (hyprsunset.conf) carries on.
+// The night light, through hyprsunset: on, it warms the screen to the Bar
+// page's temperature; off, the screen has its own colors. hyprsunset is
+// started when it is not running yet, and left running after, so a schedule
+// of the user's own (hyprsunset.conf) carries on.
 //
 // hyprsunset tells the temperature it was last given, even while its
 // colors are off, so off is given as 6500K and then "identity": what it
 // tells then reads back as off, after the bar restarts too. Asked every 15
-// seconds, so a schedule's change shows.
-Module {
+// seconds while something shows it, so a schedule's change shows.
+Singleton {
     id: night
 
+    // How many things show it.
+    property int watchers: 0
     property bool searched: false
     property bool found: false
     property bool running: false
     property int kelvin: 6500
     readonly property bool on: running && kelvin < 6500
+    // An answer just after a change may still be the old one.
+    property double heldUntil: 0
 
-    // Kept in place while it looks, so finding hyprsunset moves nothing.
-    visible: shown && (!searched || found)
-    text: Config.glyphs ? String.fromCodePoint(on ? 0xf0594 : 0xf05a8) : (on ? "Night" : "Day")
-    minText: Config.glyphs ? "" : "Night"
-    tooltip: on ? "Night light on, " + night.kelvin + "K\nClick to turn it off."
-                : "Night light off\nClick to warm the screen to " + Config.nightLightTemperature + "K."
-
-    buttons: found ? Qt.LeftButton : Qt.NoButton
-    onClicked: {
+    function flip() {
         const k = String(Config.nightLightTemperature);
         if (night.on) {
             Quickshell.execDetached(["sh", "-c", "hyprctl hyprsunset temperature 6500 && hyprctl hyprsunset identity"]);
@@ -41,15 +39,24 @@ Module {
             night.running = true;
             night.kelvin = Config.nightLightTemperature;
         }
-        ask.restart();
+        night.heldUntil = Date.now() + 1000;
+        again.restart();
     }
 
     function search() {
-        if (night.shown && !night.searched && !finder.running)
+        if (!night.searched && !finder.running)
             finder.running = true;
     }
-    onShownChanged: search()
-    Component.onCompleted: search()
+    function ask() {
+        if (night.found && !query.running)
+            query.running = true;
+    }
+    onWatchersChanged: {
+        if (night.watchers > 0) {
+            night.search();
+            night.ask();
+        }
+    }
 
     Process {
         id: finder
@@ -58,8 +65,7 @@ Module {
             onStreamFinished: {
                 night.found = text.trim() === "yes";
                 night.searched = true;
-                if (night.found)
-                    query.running = true;
+                night.ask();
             }
         }
     }
@@ -71,6 +77,8 @@ Module {
         command: ["hyprctl", "hyprsunset", "temperature"]
         stdout: StdioCollector {
             onStreamFinished: {
+                if (Date.now() < night.heldUntil)
+                    return;
                 const v = parseInt(text.trim());
                 night.running = !isNaN(v) && /^\d+$/.test(text.trim());
                 if (night.running)
@@ -79,17 +87,17 @@ Module {
         }
     }
 
-    // After a click, ask again once hyprsunset has had time to start.
+    // After a change, ask again once hyprsunset has had time to start.
     Timer {
-        id: ask
+        id: again
         interval: 1500
-        onTriggered: if (!query.running) query.running = true
+        onTriggered: night.ask()
     }
 
     Timer {
         interval: 15000
-        running: night.shown && night.found
+        running: night.watchers > 0 && night.found
         repeat: true
-        onTriggered: if (!query.running) query.running = true
+        onTriggered: night.ask()
     }
 }

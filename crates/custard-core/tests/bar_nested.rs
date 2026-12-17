@@ -310,7 +310,7 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
 
         // Words instead of icons, and fewer modules: still no errors.
         settings.icons = "text".into();
-        settings.modules = vec!["clock".into(), "cpu".into(), "memory".into()];
+        settings.modules = vec!["clock".into(), "system".into(), "notifications".into()];
         bar::write_settings(&home, &settings, &Machine { nerd_font: false, ..machine.clone() })
             .unwrap();
         std::thread::sleep(Duration::from_millis(1500));
@@ -320,12 +320,12 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
         let edge_row = (bottom.1 + bottom.3 / 2) as usize;
         let green = scheme.base(0xB).to_string();
         let greens = row(&nested.socket, edge_row).iter().filter(|p| **p == green).count();
-        assert_eq!(greens, 0, "a green edge before CPU");
-        settings.modules = vec!["clock".into(), "memory".into()];
+        assert_eq!(greens, 0, "a green edge before the readings");
+        settings.modules = vec!["clock".into(), "system".into()];
         bar::write_settings(&home, &settings, &Machine { nerd_font: false, ..machine.clone() })
             .unwrap();
         std::thread::sleep(Duration::from_millis(1500));
-        shot(&nested.socket, "bar-no-cpu");
+        shot(&nested.socket, "bar-no-notes");
 
         // A new scheme shows at once, the bar's own surface kept: the middle
         // of the bar, empty with no window open, is the scheme's background.

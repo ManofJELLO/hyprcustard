@@ -65,6 +65,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Caret.qml", include_str!("../bar/Caret.qml").as_bytes()),
     ("AlertMark.qml", include_str!("../bar/AlertMark.qml").as_bytes()),
     ("TigerMark.qml", include_str!("../bar/TigerMark.qml").as_bytes()),
+    ("CustardMark.qml", include_str!("../bar/CustardMark.qml").as_bytes()),
     ("ClockModule.qml", include_str!("../bar/ClockModule.qml").as_bytes()),
     ("WorkspacesModule.qml", include_str!("../bar/WorkspacesModule.qml").as_bytes()),
     ("WindowModule.qml", include_str!("../bar/WindowModule.qml").as_bytes()),
@@ -72,8 +73,6 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("TrayModule.qml", include_str!("../bar/TrayModule.qml").as_bytes()),
     ("TrayMenu.qml", include_str!("../bar/TrayMenu.qml").as_bytes()),
     ("VolumeModule.qml", include_str!("../bar/VolumeModule.qml").as_bytes()),
-    ("BluetoothModule.qml", include_str!("../bar/BluetoothModule.qml").as_bytes()),
-    ("NetworkModule.qml", include_str!("../bar/NetworkModule.qml").as_bytes()),
     ("Stats.qml", include_str!("../bar/Stats.qml").as_bytes()),
     ("Need.qml", include_str!("../bar/Need.qml").as_bytes()),
     ("TempReader.qml", include_str!("../bar/TempReader.qml").as_bytes()),
@@ -85,24 +84,21 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Quiet.qml", include_str!("../bar/Quiet.qml").as_bytes()),
     ("Players.qml", include_str!("../bar/Players.qml").as_bytes()),
     ("Backlight.qml", include_str!("../bar/Backlight.qml").as_bytes()),
-    ("CpuModule.qml", include_str!("../bar/CpuModule.qml").as_bytes()),
-    ("MemoryModule.qml", include_str!("../bar/MemoryModule.qml").as_bytes()),
-    ("TempModule.qml", include_str!("../bar/TempModule.qml").as_bytes()),
+    ("NightLight.qml", include_str!("../bar/NightLight.qml").as_bytes()),
+    ("Profiles.qml", include_str!("../bar/Profiles.qml").as_bytes()),
+    ("Controls.qml", include_str!("../bar/Controls.qml").as_bytes()),
     ("temps.sh", include_str!("../bar/temps.sh").as_bytes()),
-    ("BrightnessModule.qml", include_str!("../bar/BrightnessModule.qml").as_bytes()),
-    ("NightLightModule.qml", include_str!("../bar/NightLightModule.qml").as_bytes()),
-    ("ProfileModule.qml", include_str!("../bar/ProfileModule.qml").as_bytes()),
     ("BatteryModule.qml", include_str!("../bar/BatteryModule.qml").as_bytes()),
     ("laptop.sh", include_str!("../bar/laptop.sh").as_bytes()),
     ("NotificationCenter.qml", include_str!("../bar/NotificationCenter.qml").as_bytes()),
     ("NotificationPopups.qml", include_str!("../bar/NotificationPopups.qml").as_bytes()),
     ("PanelButton.qml", include_str!("../bar/PanelButton.qml").as_bytes()),
+    ("PanelSwitch.qml", include_str!("../bar/PanelSwitch.qml").as_bytes()),
     ("Printing.qml", include_str!("../bar/Printing.qml").as_bytes()),
     ("NotificationPanel.qml", include_str!("../bar/NotificationPanel.qml").as_bytes()),
     ("NotificationBody.qml", include_str!("../bar/NotificationBody.qml").as_bytes()),
     ("NotesModule.qml", include_str!("../bar/NotesModule.qml").as_bytes()),
     ("LauncherModule.qml", include_str!("../bar/LauncherModule.qml").as_bytes()),
-    ("PowerModule.qml", include_str!("../bar/PowerModule.qml").as_bytes()),
     ("Neu.qml", include_str!("../bar/Neu.qml").as_bytes()),
     ("Panel.qml", include_str!("../bar/Panel.qml").as_bytes()),
     ("Launcher.qml", include_str!("../bar/Launcher.qml").as_bytes()),
@@ -132,34 +128,31 @@ pub const MODULES: &[(&str, &str)] = &[
     ("media", "Media"),
     ("tray", "Tray"),
     ("volume", "Volume"),
-    ("brightness", "Brightness"),
-    ("night_light", "Night light"),
     ("wireless", "Wireless"),
-    ("bluetooth", "Bluetooth"),
-    ("network", "Network"),
     ("system", "System stats and hotkeys"),
-    ("cpu", "CPU"),
-    ("memory", "Memory"),
-    ("cpu_temp", "CPU temperature"),
-    ("gpu_temp", "GPU temperature"),
-    ("power_profile", "Power profile"),
     ("battery", "Battery"),
-    ("notifications", "Notifications"),
-    ("power", "Power menu"),
+    ("notifications", "Notifications and power"),
+];
+
+/// Modules there were once, with the one that does what each did: the
+/// readings are the System module's, one beside its mark and all of them in
+/// its panel, Wi-Fi and Bluetooth share the Wireless mark, and the brightness, night light and power profile are in the
+/// notification panel, whose mark opens the power menu on a right-click.
+const NOW_IN: &[(&str, &str)] = &[
+    ("cpu", "system"),
+    ("memory", "system"),
+    ("cpu_temp", "system"),
+    ("gpu_temp", "system"),
+    ("brightness", "notifications"),
+    ("night_light", "notifications"),
+    ("power_profile", "notifications"),
+    ("power", "notifications"),
+    ("bluetooth", "wireless"),
+    ("network", "wireless"),
 ];
 
 /// Mixers the volume module can open, best first.
 const MIXERS: &[&str] = &["pwvucontrol", "pavucontrol", "pavucontrol-qt", "hyprpwcenter"];
-
-/// Modules the Wireless module stands in for: it shows Wi-Fi (or the wired
-/// network) and Bluetooth in one mark, so a new bar has it instead of them,
-/// and the Bar page turns them off when it is turned on.
-pub const WIRELESS_REPLACES: &[&str] = &["bluetooth", "network"];
-
-/// Modules the System module stands in for: it shows one of their readings
-/// and the rest in its panel, so a new bar has it instead of them. They can
-/// be turned on beside it.
-pub const SYSTEM_REPLACES: &[&str] = &["cpu", "memory", "cpu_temp", "gpu_temp"];
 
 /// What the System module can show on the bar, with what the page calls it.
 pub const SYSTEM_STATS: &[(&str, &str)] = &[
@@ -377,12 +370,7 @@ impl Default for BarSettings {
             font: String::new(),
             font_size: 11,
             icons: "auto".into(),
-            modules: MODULES
-                .iter()
-                .map(|(id, _)| id.to_string())
-                .filter(|id| !WIRELESS_REPLACES.contains(&id.as_str()))
-                .filter(|id| !SYSTEM_REPLACES.contains(&id.as_str()))
-                .collect(),
+            modules: MODULES.iter().map(|(id, _)| id.to_string()).collect(),
             clock_format: "ddd MM/dd  h:mm AP".into(),
             workspaces_per_monitor: false,
             workspace_labels: Vec::new(),
@@ -444,6 +432,7 @@ impl BarSettings {
         if !["auto", "glyphs", "text"].contains(&self.icons.as_str()) {
             self.icons = "auto".into();
         }
+        self.move_modules();
         let mut seen: Vec<String> = Vec::new();
         self.modules.retain(|m| {
             let keep = MODULES.iter().any(|(id, _)| id == m) && !seen.contains(m);
@@ -501,16 +490,20 @@ impl BarSettings {
 }
 
 impl BarSettings {
-    /// For settings from before the System module: where the bar had just
-    /// one of the readings it stands in for, it shows that reading now.
-    /// Several are left as they are.
-    pub fn take_up_system(&mut self) {
-        let is = |m: &String| SYSTEM_REPLACES.contains(&m.as_str());
-        if self.modules.iter().filter(|m| is(m)).count() != 1 {
-            return;
+    /// For settings, or a theme, from when there were more modules: each is
+    /// now the one in [`NOW_IN`]. A bar with readings and no System module
+    /// keeps the first of them beside its mark.
+    fn move_modules(&mut self) {
+        if !self.modules.iter().any(|m| m == "system") {
+            if let Some(m) = self.modules.iter().find(|m| NOW_IN.contains(&(m.as_str(), "system")))
+            {
+                self.system_stat = m.clone();
+            }
         }
-        if let Some(m) = self.modules.iter_mut().find(|m| is(m)) {
-            self.system_stat = std::mem::replace(m, "system".into());
+        for m in &mut self.modules {
+            if let Some((_, now)) = NOW_IN.iter().find(|(was, _)| was == m) {
+                *m = now.to_string();
+            }
         }
     }
 
@@ -553,12 +546,13 @@ pub struct Machine {
     /// which the sound panel reads and switches a card's profile with: a
     /// Bluetooth headset between headphones and headset.
     pub profiles: bool,
-    /// What the laptop modules need, for the page to say what is missing.
+    /// What the battery and the notification panel's settings need, for the page to say what is missing.
     pub laptop: Laptop,
 }
 
-/// What the Battery, Brightness, Power profile and Night light modules
-/// work with. Each module looks again for itself when the bar starts.
+/// What the Battery module and the notification panel's brightness, power
+/// profile and night light work with. The bar looks again for itself when it
+/// starts.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Laptop {
     /// A battery that powers the machine (not a mouse's or a UPS's).
@@ -850,6 +844,8 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     });
     // What joins a Wi-Fi network where iwd runs it.
     out["watcher"] = json!(crate::colors::follow::binary());
+    // hyprcustard itself, for a right-click on the launcher.
+    out["app"] = json!(app_binary().unwrap_or_default());
     // Added apart: the object is as big as json! will build in one go.
     out["caret"] = json!(settings.caret);
     out["blur"] = json!(settings.blur);
@@ -863,6 +859,14 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["profile_tools"] = json!(machine.profiles);
     out["wifi_app"] = json!(machine.wifi_app.clone().unwrap_or_default());
     out
+}
+
+/// hyprcustard's own program: this one, or the one on the path.
+fn app_binary() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .filter(|p| p.file_name().is_some_and(|n| n == "hyprcustard"))
+        .or_else(|| paths::which("hyprcustard"))
 }
 
 /// The power menu's commands, each the page's, else the machine's, else
@@ -1276,11 +1280,37 @@ mod control_tests {
     #[test]
     fn modules_are_kept_once_each_in_the_order_given() {
         let s = BarSettings {
-            modules: ["clock", "cpu", "clock", "nope", "cpu", "tray"].map(String::from).to_vec(),
+            modules: ["clock", "volume", "clock", "nope", "volume", "tray"]
+                .map(String::from)
+                .to_vec(),
             ..Default::default()
         }
         .sanitized();
-        assert_eq!(s.modules, ["clock", "cpu", "tray"]);
+        assert_eq!(s.modules, ["clock", "volume", "tray"]);
+    }
+
+    #[test]
+    fn a_module_there_is_no_more_becomes_the_one_that_does_what_it_did() {
+        let of = |modules: &[&str], stat: &str| {
+            let s = BarSettings {
+                modules: modules.iter().map(|m| m.to_string()).collect(),
+                system_stat: stat.into(),
+                ..Default::default()
+            }
+            .sanitized();
+            (s.modules, s.system_stat)
+        };
+        let (modules, stat) = of(&["clock", "gpu_temp", "cpu", "power"], "cpu_temp");
+        assert_eq!(modules, ["clock", "system", "notifications"], "the power menu is kept too");
+        assert_eq!(stat, "gpu_temp", "the first reading there was");
+        let (modules, stat) = of(&["system", "cpu", "brightness", "notifications"], "memory");
+        assert_eq!(modules, ["system", "notifications"]);
+        assert_eq!(stat, "memory", "what the System module shows was chosen");
+        assert_eq!(of(&["bluetooth", "network"], "cpu").0, ["wireless"]);
+        for (was, now) in NOW_IN {
+            assert!(!MODULES.iter().any(|(id, _)| id == was), "{was} is still a module");
+            assert!(MODULES.iter().any(|(id, _)| id == now), "{now} is not one");
+        }
     }
 
     #[test]
@@ -1541,9 +1571,6 @@ mod tests {
         assert_eq!(j["sound_panel"], true, "the bar's own panel unless turned off");
         assert_eq!(j["profile_tools"], true, "the headset switch, with pw-dump and wpctl there");
         assert_eq!(j["wifi_app"], "iwgtk");
-        let modules = BarSettings::default().modules;
-        assert!(modules.contains(&"wireless".to_string()), "a new bar has the one mark");
-        assert!(!modules.iter().any(|m| WIRELESS_REPLACES.contains(&m.as_str())));
         assert_eq!(j["power"]["lock"], "hyprlock");
         assert_eq!(j["power"]["reboot"], "systemctl reboot");
         s.power_reboot = " my-reboot ".into();

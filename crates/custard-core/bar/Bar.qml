@@ -155,30 +155,20 @@ PanelWindow {
             }
             TrayModule { bar: bar; shown: Config.has("tray") }
             VolumeModule { shown: Config.has("volume"); sound: bar.sound; barLeft: bar.margins.left; barScreen: bar.screen }
-            BrightnessModule { shown: Config.has("brightness") }
-            NightLightModule { shown: Config.has("night_light") }
             WirelessModule {
                 shown: Config.has("wireless")
                 panel: bar.wireless
                 barLeft: bar.margins.left
                 barScreen: bar.screen
             }
-            BluetoothModule { shown: Config.has("bluetooth") }
-            NetworkModule { shown: Config.has("network") }
             SystemModule {
                 shown: Config.has("system")
                 panel: bar.system
                 barLeft: bar.margins.left
                 barScreen: bar.screen
             }
-            CpuModule { shown: Config.has("cpu") }
-            MemoryModule { shown: Config.has("memory") }
-            TempModule { kind: "cpu"; glyph: 0xf050f; shown: Config.has("cpu_temp") }
-            TempModule { kind: "gpu"; glyph: 0xf08ae; shown: Config.has("gpu_temp") }
-            ProfileModule { shown: Config.has("power_profile") }
             BatteryModule { shown: Config.has("battery") }
-            NotesModule { shown: Config.has("notifications"); center: bar.notes }
-            PowerModule { shown: Config.has("power"); menu: bar.powerMenu }
+            NotesModule { shown: Config.has("notifications"); center: bar.notes; menu: bar.powerMenu }
         }
     }
 }
