@@ -854,8 +854,6 @@ window and its voice. Once installed it is updated with the rest of your system,
 | Startup delay | Leave at zero, unless the plugin loads too late at login for your startup calls (you'll get a notification saying so). |
 | Reload Hyprland after saving | So new rules apply without logging out. |
 | Reload shaders after editing one | Usually unneeded: the plugin notices a saved shader by itself. |
-| Keep it in the tray | Closing the window leaves hyprcustard in your bar's tray (such as Waybar's `tray` module). Click to open, right-click to quit. |
-| Start at login | Starts hyprcustard in the tray when Hyprland starts. |
 | Style | How hyprcustard's shapes are drawn: **Neumorphic** (raised and pressed in, with soft shadows), **Neubrutalism** (thick outlines and hard, offset shadows) or **Frosted acrylic** (the desktop shows through, blurred by Hyprland, with frosted cards over it, and a slider for how much). |
 | Styled text caret | Draws the caret in text fields in the style. Off by default. |
 | App colors | How hyprcustard itself looks: **Slate** (its own look), **System** (your Qt colors), or **Color scheme**, the scheme last applied on the Colors page. |
@@ -870,13 +868,11 @@ Settings are kept in `~/.config/hyprcustard/settings.toml`.
 
 ```sh
 hyprcustard                 # open the app, or the window of the one already running
-hyprcustard --tray          # start in the tray without opening the window
 hyprcustard --print-block   # print the HyprWindowShade block that would be written
 hyprcustard --version
 ```
 
-Only one copy runs at a time. If you start it with `--tray` and there is no tray in your bar,
-the window opens after a minute anyway.
+Only one copy runs at a time: starting it again shows the window that is already open.
 
 ---
 

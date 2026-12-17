@@ -1,7 +1,7 @@
 //! One hyprcustard at a time.
 //!
 //! The first copy listens on a socket in the user's runtime directory. A
-//! second launch — from a launcher while the first sits in the tray —
+//! second launch — from a launcher or the bar while the first is open —
 //! connects, asks it to show its window, and exits, rather than putting a
 //! second window on screen.
 
@@ -26,18 +26,23 @@ fn socket_path() -> PathBuf {
     }
 }
 
+/// Whether this run draws offscreen, for screenshots or a check, rather than
+/// being the copy the user has open.
+pub fn offscreen() -> bool {
+    std::env::var_os("CUSTARD_SHOT_DIR").is_some()
+        || std::env::var("QT_QPA_PLATFORM").is_ok_and(|p| p == "offscreen")
+}
+
 /// Whether another copy is running. If one is, it is asked to show its
-/// window when `show` is set; if none is, this copy starts listening.
+/// window; if none is, this copy starts listening.
 ///
 /// Anything unexpected (a socket that cannot be made) leaves this copy
 /// running on its own, as it would have before there was a socket.
-pub fn another_is_running(show: bool) -> bool {
+pub fn another_is_running() -> bool {
     let path = socket_path();
     match UnixStream::connect(&path) {
         Ok(mut stream) => {
-            if show {
-                let _ = stream.write_all(format!("{SHOW}\n").as_bytes());
-            }
+            let _ = stream.write_all(format!("{SHOW}\n").as_bytes());
             return true;
         }
         // A socket left by a copy that did not exit cleanly: nobody is
@@ -76,14 +81,13 @@ pub fn serve(show: impl Fn() -> bool + Send + 'static) {
 }
 
 /// Start a new copy of this program once this one has exited, with the
-/// same arguments but `--tray`: a restart asked for from the window shows
-/// the window. It waits for this copy to be gone, since a copy started
+/// same arguments. It waits for this copy to be gone, since a copy started
 /// while this one listens would only ask it to show itself. Whether the
 /// waiter started.
 pub fn restart_after_exit() -> bool {
     use std::os::unix::process::CommandExt;
     let Ok(exe) = std::env::current_exe() else { return false };
-    let args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--tray").collect();
+    let args: Vec<String> = std::env::args().skip(1).collect();
     std::process::Command::new("sh")
         .arg("-c")
         .arg(r#"pid=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done; exec "$@""#)
@@ -116,7 +120,7 @@ mod tests {
         // Left behind by a copy that crashed: bound, then dropped.
         drop(UnixListener::bind(&sock).unwrap());
         assert!(sock.exists());
-        assert!(!another_is_running(true), "nobody listening, so this is the first");
+        assert!(!another_is_running(), "nobody listening, so this is the first");
 
         let shown = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&shown);
@@ -124,15 +128,14 @@ mod tests {
             seen.fetch_add(1, Ordering::SeqCst);
             true
         });
-        assert!(another_is_running(false), "a --tray launch only leaves");
-        assert!(another_is_running(true));
+        assert!(another_is_running());
         for _ in 0..50 {
             if shown.load(Ordering::SeqCst) == 1 {
                 break;
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(shown.load(Ordering::SeqCst), 1, "one show, for the one that asked");
+        assert_eq!(shown.load(Ordering::SeqCst), 1, "shown once, for the one launch");
 
         std::fs::remove_file(&sock).unwrap();
         std::fs::remove_dir(&dir).unwrap();

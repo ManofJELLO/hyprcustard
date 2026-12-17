@@ -105,8 +105,6 @@ struct Desk {
     login_moved: Vec<walls::startup::Line>,
     /// The managed wallpaper block: the line it starts on, and its text.
     login_block: Option<(usize, String)>,
-    /// Whether the config starts hyprcustard at login, in the tray.
-    autostart: bool,
     /// For waybar and rofi: the colors their config defines itself, and the
     /// ones handed over to the scheme.
     own_colors: Vec<(&'static str, Vec<colors::adopt::Own>, Vec<colors::adopt::Own>)>,
@@ -347,6 +345,27 @@ impl Session {
                 source: Source::Settings,
                 text: format!("hyprcustard's bar could not be updated: {e}"),
             });
+        }
+    }
+
+    /// Take out the block that started an older version in the tray at login
+    /// ([`crate::autostart`]), with a backup like any other change. For the
+    /// window to call once it starts.
+    pub fn retire_autostart(&mut self) {
+        let path = self.settings.resolved_config_path();
+        // No config, or one that cannot be read, is reported by `load`.
+        let Ok(text) = paths::read_to_string(&path) else { return };
+        if !crate::autostart::present(&text) {
+            return;
+        }
+        let done = crate::autostart::remove(&text)
+            .and_then(|next| self.write_config_text(&path, &text, &next));
+        match done {
+            Ok(_) => self.refresh_desk(),
+            Err(e) => self.problems.push(Problem {
+                source: Source::Config,
+                text: format!("hyprcustard's old start at login could not be taken out: {e}"),
+            }),
         }
     }
 
@@ -1036,7 +1055,6 @@ impl Session {
             })).collect::<Vec<_>>(),
             "themeDir": paths::contract(&theme::theme_dir()),
             "settings": self.settings,
-            "autostart": self.desk.autostart,
             "rules": self.config.rules.iter().map(|r| self.rule_view(r)).collect::<Vec<_>>(),
             "layers": self.config.layers,
             "binds": self.config.binds.iter().map(|b| json!({
@@ -1296,7 +1314,6 @@ impl Session {
             login_lines: tree.gather(walls::startup::user_lines, |l, f| l.file = tag(f)),
             login_moved: tree.gather(walls::startup::moved_lines, |l, f| l.file = tag(f)),
             login_block: walls::startup::block_text(&text),
-            autostart: crate::autostart::enabled(&text),
             own_colors: Vec::new(),
             qt_style: Default::default(),
             qt_style_advice: Default::default(),
@@ -1549,23 +1566,6 @@ impl Session {
             "app.report" => {
                 self.report = Some(self.bug_report());
                 Ok(None)
-            }
-            "app.autostart" => {
-                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(false);
-                let path = self.settings.resolved_config_path();
-                let text =
-                    if path.exists() { paths::read_to_string(&path)? } else { String::new() };
-                let next = crate::autostart::set(&text, on)?;
-                self.write_config_text(&path, &text, &next)?;
-                self.refresh_desk();
-                Ok(Some(if on {
-                    format!(
-                        "hyprcustard starts in the tray at login, from a block at the end of {}",
-                        paths::contract(&path)
-                    )
-                } else {
-                    "hyprcustard no longer starts at login".into()
-                }))
             }
             "settings.update" => {
                 let settings: Settings = from_field(payload, "settings")?;
@@ -4801,19 +4801,19 @@ mod tests {
         assert_eq!(s.look.rules.len(), 2);
     }
 
+    /// The block older versions wrote to start in the tray comes out when
+    /// the window opens, and a config without one is not written at all.
     #[test]
-    fn starting_at_login_adds_a_block_and_takes_it_out_again() {
+    fn an_old_start_in_the_tray_is_taken_out() {
         let mine = "hl.config({ general = { gaps_in = 4 } })\n";
         let (_dir, cfg, mut s) = rule_session(mine);
-        s.refresh_desk();
-        assert_eq!(s.state()["autostart"], false);
-        let msg = s.command("app.autostart", &json!({ "on": true })).unwrap().unwrap();
-        assert!(msg.contains("starts in the tray at login"), "{msg}");
-        assert!(std::fs::read_to_string(&cfg).unwrap().contains("hyprcustard --tray"));
-        assert_eq!(s.state()["autostart"], true);
-        s.command("app.autostart", &json!({ "on": false })).unwrap();
+        let before = std::fs::metadata(&cfg).unwrap().modified().unwrap();
+        s.retire_autostart();
+        assert_eq!(std::fs::metadata(&cfg).unwrap().modified().unwrap(), before);
+
+        std::fs::write(&cfg, crate::autostart::old_block(mine)).unwrap();
+        s.retire_autostart();
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), mine);
-        assert_eq!(s.state()["autostart"], false);
     }
 
     #[test]
@@ -5038,7 +5038,9 @@ mod tests {
         s.command("icons.takeOver", &json!({ "theme": "phinger-cursors-dark", "size": 32 }))
             .unwrap();
         s.command("colors.wire", &json!({ "id": "hyprland" })).unwrap();
-        s.command("app.autostart", &json!({ "on": true })).unwrap();
+        // And one an older version left.
+        let wired = std::fs::read_to_string(&cfg).unwrap();
+        std::fs::write(&cfg, crate::autostart::old_block(&wired)).unwrap();
         let changed = std::fs::read_to_string(&cfg).unwrap();
         assert!(changed.contains("-- Moved into the HyprCustard look block:"), "{changed}");
 
@@ -5287,30 +5289,31 @@ mod tests {
         std::fs::remove_file(&t.file).unwrap();
     }
 
-    /// Flipping a toggle on the Settings page writes that toggle alone:
-    /// theming edits waiting for Save stay waiting, and the Save that comes
-    /// later keeps what the toggle wrote.
+    /// A choice that saves at once writes itself alone: theming edits waiting
+    /// for Save stay waiting, and the Save that comes later keeps what the
+    /// choice wrote.
     #[test]
-    fn settings_toggles_leave_unsaved_edits_unsaved() {
+    fn choices_that_save_at_once_leave_unsaved_edits_unsaved() {
         let mine = "hl.config({ general = { gaps_in = 4 } })\n";
         let (_dir, cfg, mut s) = rule_session(mine);
         s.command("look.set", &json!({ "key": "decoration.rounding", "value": 12 })).unwrap();
         assert!(s.dirty());
 
-        s.command("app.autostart", &json!({ "on": true })).unwrap();
+        s.command("icons.takeOver", &json!({ "theme": "phinger-cursors-dark", "size": 32 }))
+            .unwrap();
         let mut settings = serde_json::to_value(&s.settings).unwrap();
-        settings["tray"] = json!(true);
+        settings["reload_shaders_after_edit"] = json!(true);
         s.command("settings.update", &json!({ "settings": settings })).unwrap();
 
         let text = std::fs::read_to_string(&cfg).unwrap();
-        assert!(text.contains("hyprcustard --tray"));
-        assert!(!text.contains("rounding"), "the Look edit is not written by a toggle");
+        assert!(text.contains("phinger-cursors-dark"));
+        assert!(!text.contains("rounding"), "the Look edit is not written with it");
         assert!(s.dirty(), "and is still waiting for Save");
-        assert!(s.settings.tray);
+        assert!(s.settings.reload_shaders_after_edit);
 
         s.save().unwrap();
         let text = std::fs::read_to_string(&cfg).unwrap();
-        assert!(text.contains("rounding") && text.contains("hyprcustard --tray"));
+        assert!(text.contains("rounding") && text.contains("phinger-cursors-dark"));
         assert!(!s.dirty());
     }
 

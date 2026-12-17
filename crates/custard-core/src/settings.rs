@@ -37,9 +37,6 @@ pub struct Settings {
     pub colors: crate::colors::ColorSettings,
     /// The Wallpaper page's choices.
     pub wallpaper: crate::walls::WallSettings,
-    /// Show an icon in the system tray, and keep running there when the
-    /// window is closed.
-    pub tray: bool,
     /// The font family the app is drawn in. Empty follows the system font:
     /// the one Qt is given by qt6ct or the desktop.
     pub font: String,
@@ -177,7 +174,6 @@ impl Default for Settings {
             plugin_name: DEFAULT_PLUGIN_NAME.to_string(),
             colors: crate::colors::ColorSettings::default(),
             wallpaper: crate::walls::WallSettings::default(),
-            tray: false,
             font: String::new(),
             font_follow: Vec::new(),
             font_by_style: Vec::new(),

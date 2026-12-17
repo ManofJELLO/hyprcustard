@@ -232,34 +232,6 @@ Item {
                         onToggled: page.updateSettings({ reload_shaders_after_edit: checked })
                     }
                 }
-
-                FieldRow {
-                    width: parent.width
-                    label: "Keep it in the tray"
-                    hint: "An icon in your bar's tray. Closing the window leaves hyprcustard running "
-                          + "there; click the icon to open it, or right-click it to quit."
-
-                    Toggle {
-                        checked: App.settings.tray === true
-                        onToggled: page.updateSettings({ tray: checked })
-                    }
-                }
-
-                FieldRow {
-                    width: parent.width
-                    label: "Start at login"
-                    hint: App.state.autostart === true
-                          ? "A block at the end of " + App.state.configPathDisplay + " starts hyprcustard "
-                            + "in the tray when Hyprland starts. Turning this off takes the block out."
-                          : "Adds a block to the end of " + App.state.configPathDisplay + " that starts "
-                            + "hyprcustard in the tray when Hyprland starts, without opening its window. "
-                            + "A backup is made first."
-
-                    Toggle {
-                        checked: App.state.autostart === true
-                        onToggled: App.run("app.autostart", { on: checked })
-                    }
-                }
             }
 
             // ---------------------------------------------------------------

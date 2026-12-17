@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 
 // hyprcustard's own mark, for the launcher: a bowl of custard with a
-// meringue island floating on it, the app's tray icon (hyprcustard-tray.svg)
+// meringue island floating on it, the app's icon simplified for a small size,
 // drawn here so it stays crisp at bar size and needs no file or font. Drawn
 // on the icon's grid, from its top left at (1, 15), and scaled to `size`.
 // The colors are the drawing's own, not the scheme's.

@@ -1,8 +1,9 @@
-//! Starting hyprcustard at login, hidden in the tray.
+//! The start at login older versions offered, which opened hyprcustard hidden
+//! in the tray.
 //!
-//! A managed block in the Hyprland config, like the wallpaper's: the user
-//! turns it on and off on the Settings page, and turning it off takes the
-//! block out again, leaving the rest of the file as it was.
+//! Up to 0.35 the Settings page could add a managed block to the Hyprland
+//! config that ran `hyprcustard --tray`. There is no tray icon any more, so
+//! the block is only recognized, to be taken out again.
 
 use crate::block::{self, Markers};
 use crate::error::Result;
@@ -14,27 +15,27 @@ pub const MARKERS: Markers = Markers {
     name: "HyprCustard autostart",
 };
 
-/// What the block holds.
-pub const BODY: &str = "\
+/// Whether the config still has the block.
+pub fn present(text: &str) -> bool {
+    matches!(block::split_with(text, &MARKERS), Ok(Some(_)))
+}
+
+/// The config without the block, the rest of it as it was.
+pub fn remove(text: &str) -> Result<String> {
+    block::remove_with(text, &MARKERS)
+}
+
+/// `text` with the block as older versions wrote it.
+#[cfg(test)]
+pub(crate) fn old_block(text: &str) -> String {
+    const BODY: &str = "\
 -- Starts hyprcustard in the tray at login. Turn it off on hyprcustard's
 -- Settings page.
 hl.on(\"hyprland.start\", function()
     hl.exec_cmd(\"hyprcustard --tray\")
 end)
 ";
-
-/// Whether the config starts hyprcustard at login.
-pub fn enabled(text: &str) -> bool {
-    matches!(block::split_with(text, &MARKERS), Ok(Some(_)))
-}
-
-/// The config with the block added or taken out.
-pub fn set(text: &str, on: bool) -> Result<String> {
-    if on {
-        block::splice_with(text, BODY, &MARKERS)
-    } else {
-        block::remove_with(text, &MARKERS)
-    }
+    block::splice_with(text, BODY, &MARKERS).unwrap()
 }
 
 #[cfg(test)]
@@ -42,13 +43,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn on_and_off_leave_the_config_as_it_was() {
+    fn taking_the_block_out_leaves_the_config_as_it_was() {
         let mine = "hl.config({ general = { gaps_in = 4 } })\n";
-        let on = set(mine, true).unwrap();
-        assert!(enabled(&on) && !enabled(mine));
-        assert!(on.starts_with(mine) && on.contains("hl.exec_cmd(\"hyprcustard --tray\")"));
-        assert_eq!(set(&on, true).unwrap(), on, "on twice is one block");
-        assert_eq!(set(&on, false).unwrap(), mine);
-        assert_eq!(set(mine, false).unwrap(), mine);
+        let old = old_block(mine);
+        assert!(present(&old) && !present(mine));
+        assert_eq!(remove(&old).unwrap(), mine);
+        assert_eq!(remove(mine).unwrap(), mine);
     }
 }

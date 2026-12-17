@@ -93,10 +93,6 @@ fn main() {
         // PNGs, so the app needs no SVG support to show its own icon. `make
         // icons` renders them from the SVGs beside them. The shader is
         // compiled by `make shaders`, so building needs no qsb.
-        .qrc_resources([
-            "icons/hyprcustard.png",
-            "icons/hyprcustard-tray.png",
-            "shaders/neu.frag.qsb",
-        ])
+        .qrc_resources(["icons/hyprcustard.png", "shaders/neu.frag.qsb"])
         .build();
 }

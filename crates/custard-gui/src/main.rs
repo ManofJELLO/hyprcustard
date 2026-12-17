@@ -18,7 +18,6 @@ hyprcustard - a theming GUI for Hyprland
 
 Usage:
   hyprcustard                 open the app, or the window of the one running
-  hyprcustard --tray          start in the tray, without opening the window
   hyprcustard --print-state   print the whole state document as JSON
   hyprcustard --print-block   print the Lua that would be written
   hyprcustard --version       print the version
@@ -80,7 +79,11 @@ fn main() {
                 print!("{HELP}");
                 return;
             }
-            "--print-state" | "--print-block" | "--tray" => {}
+            // Up to 0.35 this started the app in the tray. A config still has
+            // it at login until the window next opens and takes it out, so it
+            // leaves quietly rather than putting a window on screen.
+            "--tray" => return,
+            "--print-state" | "--print-block" => {}
             other if other.starts_with("--") => {
                 eprintln!("hyprcustard: unknown option {other}; see --help");
                 std::process::exit(2);
@@ -137,13 +140,9 @@ fn main() {
         std::env::set_var("QT_LOGGING_RULES", "qt.qpa.wayland.textinput=false");
     }
 
-    // One copy at a time: a second launch shows the first one's window. A
-    // second `--tray` (a login line run twice) just leaves. Screenshot and
-    // other offscreen runs are not the user's copy, and are left out.
-    let offscreen = std::env::var_os("CUSTARD_SHOT_DIR").is_some()
-        || std::env::var("QT_QPA_PLATFORM").is_ok_and(|p| p == "offscreen");
-    let tray = args.iter().any(|a| a == "--tray");
-    if !offscreen && instance::another_is_running(!tray) {
+    // One copy at a time: a second launch shows the first one's window.
+    // Offscreen runs are not the user's copy, and are left out.
+    if !instance::offscreen() && instance::another_is_running() {
         return;
     }
 

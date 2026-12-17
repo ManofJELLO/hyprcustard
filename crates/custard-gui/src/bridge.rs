@@ -60,7 +60,6 @@ pub mod qobject {
         #[qproperty(QString, state_json, cxx_name = "stateJson")]
         #[qproperty(bool, ready)]
         #[qproperty(QString, shot_dir, cxx_name = "shotDir")]
-        #[qproperty(bool, start_in_tray, cxx_name = "startInTray")]
         #[qproperty(bool, hyprpm_busy, cxx_name = "hyprpmBusy")]
         #[qproperty(QString, hyprpm_label, cxx_name = "hyprpmLabel")]
         #[qproperty(QString, job_owner, cxx_name = "jobOwner")]
@@ -356,8 +355,6 @@ pub struct BackendRust {
     /// there and quits — a development aid for checking layout without a
     /// compositor, and the only thing in this file that is not about the config.
     shot_dir: QString,
-    /// Started with `--tray`: the window stays hidden until asked for.
-    start_in_tray: bool,
     ready: bool,
     session: Option<Session>,
     /// True while a background probe is out.
@@ -399,8 +396,6 @@ impl cxx_qt::Initialize for qobject::Backend {
     fn initialize(mut self: Pin<&mut Self>) {
         let shot_dir = std::env::var("CUSTARD_SHOT_DIR").unwrap_or_default();
         self.as_mut().set_shot_dir(QString::from(&shot_dir));
-        let tray = std::env::args().any(|a| a == "--tray");
-        self.as_mut().set_start_in_tray(tray);
 
         let thread = self.qt_thread();
         crate::instance::serve(move || thread.queue(|backend| backend.show_requested()).is_ok());
@@ -408,6 +403,10 @@ impl cxx_qt::Initialize for qobject::Backend {
         let mut session = Session::load();
         session.update_bar_files();
         session.update_titlebar_style();
+        // An edit to the Hyprland config, so not from a screenshot run.
+        if !crate::instance::offscreen() {
+            session.retire_autostart();
+        }
         let problems = session.messages();
         self.as_mut().rust_mut().session = Some(session);
         self.as_mut().push_state();

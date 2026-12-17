@@ -122,7 +122,6 @@ uninstall:
 # changing an SVG.
 ICONS := crates/custard-gui/icons
 icons:
-	rsvg-convert -w 64 -h 64 $(ICONS)/hyprcustard-tray.svg -o $(ICONS)/hyprcustard-tray.png
 	rsvg-convert -w 128 -h 128 $(ICONS)/hyprcustard.svg -o $(ICONS)/hyprcustard.png
 
 # After each Hyprland update: the tests that start a nested, headless

@@ -3,6 +3,16 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **No more tray icon.** Right-click hyprcustard's mark on the bar to open the
+  app, or start it from any launcher. Closing the window now quits it, asking
+  first about unsaved changes. Your colors, wallpaper and bar never needed it
+  running.
+- "Keep it in the tray" and "Start at login" are gone from Settings. If it
+  started at login, that block is taken out of your Hyprland config the next
+  time you open the app, with a backup made first.
+
 ## 0.35.0
 
 - **A simpler bar.** The screen's brightness, the night light and the power
