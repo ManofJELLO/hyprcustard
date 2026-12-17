@@ -27,6 +27,10 @@ Item {
     property Component topExtras: null
     property Component sidePane: null
     readonly property bool sideBySide: page.width > 980
+    // In a narrow window the pane stays put above the settings while there is
+    // height for both, and scrolls along with them when there is not.
+    readonly property bool paneAbove: page.sidePane !== null && !page.sideBySide && page.height >= 640
+    readonly property bool paneInline: page.sidePane !== null && !page.sideBySide && !page.paneAbove
 
     // Title bar settings reach the desktop only while CustardBars is loaded.
     readonly property bool pluginAbsent: page.titlebars && !App.barsLoaded
@@ -288,19 +292,32 @@ Item {
     GridLayout {
         anchors.fill: parent
         columns: page.sideBySide ? 2 : 1
-        columnSpacing: Theme.pad
-        rowSpacing: Theme.pad
+        columnSpacing: Theme.paneGap
+        rowSpacing: Theme.paneGap
 
+        // Under a pane it clips, so the settings end below the pane's shadow
+        // rather than scroll behind it. Its box then reaches out past the
+        // cards on the other sides, for their own shadows to fade out in.
         PageScroll {
             id: scroll
+            readonly property int room: page.paneAbove ? Theme.pageMargin : 0
+            readonly property int roomAbove: page.paneAbove ? Theme.shadowReach(Theme.depth) : 0
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.row: page.sideBySide || page.sidePane === null ? 0 : 1
+            Layout.row: page.paneAbove ? 1 : 0
             Layout.column: 0
+            Layout.leftMargin: -scroll.room
+            Layout.rightMargin: -scroll.room
+            Layout.bottomMargin: -scroll.room
+            Layout.topMargin: -scroll.roomAbove
+            clip: page.paneAbove
+            contentHeight: cards.implicitHeight + scroll.room + scroll.roomAbove
 
             ColumnLayout {
-                width: Math.min(scroll.availableWidth, Theme.contentMax)
+                id: cards
+                width: Math.min(scroll.availableWidth - scroll.room * 2, Theme.contentMax)
                 x: Math.round((scroll.availableWidth - width) / 2)
+                y: scroll.roomAbove
                 spacing: Theme.pad
 
                 Card {
@@ -385,7 +402,6 @@ Item {
                     }
 
                     ButtonRow {
-                        spacing: Theme.gap
 
                         PillButton {
                             text: "Discard changes"
@@ -421,6 +437,15 @@ Item {
                                     function () { App.run("look.resetAll", { pages: ["look", "behavior"] }) })
                         }
                     }
+                }
+
+                Item {
+                    id: inlineSlot
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: paneLoader.implicitHeight
+                    Layout.topMargin: Math.max(0, (Theme.cardGap - Theme.pad) / 2)
+                    Layout.bottomMargin: Layout.topMargin
+                    visible: page.paneInline
                 }
 
                 Loader {
@@ -475,16 +500,27 @@ Item {
             }
         }
 
-        Loader {
+        Item {
+            id: pinnedSlot
             Layout.row: 0
             Layout.column: page.sideBySide ? 1 : 0
+            Layout.alignment: Qt.AlignTop
             Layout.fillWidth: !page.sideBySide
-            Layout.fillHeight: page.sideBySide
             Layout.preferredWidth: page.sideBySide ? 420 : -1
-            Layout.preferredHeight: page.sideBySide ? -1 : 280
-            active: page.sidePane !== null
-            visible: active
-            sourceComponent: page.sidePane
+            Layout.preferredHeight: Math.min(paneLoader.implicitHeight, page.height - Layout.topMargin)
+            // Level with the first card.
+            Layout.topMargin: Math.max(0, (Theme.cardGap - Theme.pad) / 2)
+            visible: page.sidePane !== null && !page.paneInline
         }
+    }
+
+    // One pane, moved between the two places, so a resize does not stop what
+    // it is running.
+    Loader {
+        id: paneLoader
+        parent: page.paneInline ? inlineSlot : pinnedSlot
+        anchors.fill: parent
+        active: page.sidePane !== null
+        sourceComponent: page.sidePane
     }
 }

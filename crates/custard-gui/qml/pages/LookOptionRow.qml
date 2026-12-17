@@ -259,7 +259,7 @@ Item {
 
             RowLayout {
                 width: parent.width
-                spacing: Theme.gapSmall
+                spacing: Theme.controlGap
 
                 Text {
                     Layout.preferredWidth: 150 + Theme.gap - Theme.gapSmall
@@ -556,7 +556,7 @@ Item {
         id: pathControl
 
         RowLayout {
-            spacing: Theme.gap
+            spacing: Theme.controlGap
             enabled: row.switchedOn
 
             Text {

@@ -104,7 +104,7 @@ Item {
                 Flow {
                     width: parent.width
                     visible: page.values(page.current.icons).length > 1
-                    spacing: Theme.gapSmall
+                    spacing: Theme.controlGap
 
                     Text {
                         height: 32

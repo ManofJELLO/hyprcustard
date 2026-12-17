@@ -139,6 +139,9 @@ Singleton {
     // How far a shadow reaches past its shape before it is under half a
     // level: room to leave around a shape, and half the space between two.
     function reach(d) { return Config.brutal ? d + 2 : d + Math.ceil(d * blurShare * 2); }
+    // Between two buttons in a panel: enough plain ground that their shadows
+    // do not run into each other, as in hyprcustard's window.
+    readonly property int controlGap: !Config.shaped ? 8 : Config.brutal ? 10 : 14
     // Neumorphic, a shape on the wallpaper casts one plain shadow instead
     // (Neu.floating); it reaches this far, most of it to the bottom right.
     readonly property bool floats: !Config.acrylic && !Config.brutal

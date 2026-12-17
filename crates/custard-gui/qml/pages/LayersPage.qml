@@ -41,7 +41,7 @@ Item {
 
                 RowLayout {
                     width: parent.width
-                    spacing: Theme.gapSmall
+                    spacing: Theme.controlGap
 
                     Dropdown {
                         id: nsPicker
@@ -68,7 +68,7 @@ Item {
 
                 RowLayout {
                     width: parent.width
-                    spacing: Theme.gapSmall
+                    spacing: Theme.gap
 
                     LineEdit {
                         id: customNs

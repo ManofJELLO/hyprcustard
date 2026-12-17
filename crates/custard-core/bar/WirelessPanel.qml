@@ -94,8 +94,11 @@ PanelWindow {
 
     readonly property int pad: Theme.panelRoom
     readonly property int gap: 14
-    readonly property int rowHeight: Math.round(Theme.fontSize * 2.5)
-    readonly property int labelHeight: Math.round(Theme.fontSize * 2.4)
+    // Every row has buttons, so the soft styles' rows are taller: the buttons'
+    // shadows then clear the row above and the one below.
+    readonly property int softRoom: Config.shaped && !Config.brutal ? 4 : 0
+    readonly property int rowHeight: Math.round(Theme.fontSize * 2.5) + root.softRoom
+    readonly property int labelHeight: Math.round(Theme.fontSize * 2.4) + 2 * root.softRoom
     readonly property int sectionGap: 10
     readonly property int nearbyRows: 3
     readonly property int innerWidth: Math.round(Theme.fontSize * 30)
@@ -327,7 +330,7 @@ PanelWindow {
         Row {
             id: toolRow
             anchors { right: parent.right; bottom: parent.bottom; bottomMargin: 4 }
-            spacing: 14
+            spacing: Theme.controlGap
         }
     }
 
@@ -476,7 +479,7 @@ PanelWindow {
             Row {
                 id: netTools
                 anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                spacing: 8
+                spacing: Theme.controlGap
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !net.asking && (net.busy || (!net.gone && net.kept.known && !net.kept.connected)
@@ -567,7 +570,7 @@ PanelWindow {
         Row {
             id: devTools
             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-            spacing: 8
+            spacing: Theme.controlGap
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: dev.busy

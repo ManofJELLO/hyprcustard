@@ -370,7 +370,7 @@ Item {
 
                     RowLayout {
                         width: parent.width
-                        spacing: Theme.gapSmall
+                        spacing: Theme.controlGap
 
                         Dropdown {
                             Layout.fillWidth: true
@@ -397,7 +397,6 @@ Item {
 
                 ButtonRow {
                     width: parent.width
-                    spacing: Theme.gapSmall
 
                     PillButton {
                         text: "Write an example theme"
@@ -498,7 +497,7 @@ Item {
                 readonly property var plan: App.state.removal || null
 
                 Row {
-                    spacing: Theme.gap
+                    spacing: Theme.controlGap
 
                     PillButton {
                         text: removal.plan ? "Look again" : "See what it would change"
@@ -584,7 +583,7 @@ Item {
                           + "are written from ~, and nothing else about you is in them."
 
                 Row {
-                    spacing: Theme.gap
+                    spacing: Theme.controlGap
 
                     PillButton {
                         text: App.state.report ? "Look again" : "Show the details"

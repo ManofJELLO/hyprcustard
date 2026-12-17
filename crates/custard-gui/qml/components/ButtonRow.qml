@@ -10,7 +10,7 @@ import dev.hyprcustard.gui
 // asks a layout for more: a long row must not widen the card around it.
 Flow {
     width: parent ? parent.width : implicitWidth
-    spacing: Theme.gapSmall
+    spacing: Theme.controlGap
     Layout.fillWidth: true
     Layout.minimumWidth: 0
     Layout.preferredWidth: 0

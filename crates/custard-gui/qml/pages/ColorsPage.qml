@@ -119,7 +119,7 @@ Item {
                 // with each pick, and a wrap would move everything below.
                 RowLayout {
                     width: parent.width
-                    spacing: Theme.gap
+                    spacing: Theme.controlGap
 
                     PillButton {
                         text: page.scheme ? "Apply " + page.scheme.name : "Apply"
@@ -268,7 +268,7 @@ Item {
                     hint: "The wallpaper's strongest colors, best first. Click one to build "
                           + "the scheme from it instead."
                     Row {
-                        spacing: Theme.gapSmall
+                        spacing: Theme.controlGap
                         Repeater {
                             model: (page.built && page.built.candidates) || []
                             ColorButton {
@@ -426,7 +426,7 @@ Item {
                               + "Takes the primary's hue even when surfaces follow the wallpaper."
                             : "Near black, tinted, with light text."
                     Row {
-                        spacing: Theme.gapSmall
+                        spacing: Theme.controlGap
                         Repeater {
                             model: [
                                 { id: "light", label: "Light", dark: false, mid: false },

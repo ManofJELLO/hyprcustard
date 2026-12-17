@@ -66,7 +66,6 @@ Item {
 
                 ButtonRow {
                     width: parent.width
-                    spacing: Theme.gapSmall
 
                     PillButton {
                         text: "Save to config"
@@ -115,7 +114,6 @@ Item {
 
                 ButtonRow {
                     width: parent.width
-                    spacing: Theme.gapSmall
 
                     PillButton {
                         text: "Look for rules"

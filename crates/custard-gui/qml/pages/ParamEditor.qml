@@ -105,70 +105,86 @@ Item {
         spacing: 4
 
         // Header: name, GLSL type, and whether the range was declared or guessed.
-        RowLayout {
+        // The badges have a line of their own in a narrow card.
+        GridLayout {
             width: parent.width
-            spacing: Theme.gapSmall
+            columns: editor.width >= 440 ? 2 : 1
+            columnSpacing: Theme.gap
+            rowSpacing: 4
 
-            Text {
-                text: editor.param ? editor.param.label : ""
-                color: Theme.fg
-                font.pixelSize: Theme.fontSize
-                font.weight: Font.DemiBold
-            }
-
-            Text {
-                text: editor.param ? editor.param.name : ""
-                color: Theme.muted
-                font.family: Theme.monoFamily
-                font.pixelSize: Theme.fontSizeSmall
-            }
-
-            Item {
+            RowLayout {
                 Layout.fillWidth: true
-            }
+                spacing: Theme.gap
 
-            Badge {
-                visible: editor.staged
-                text: "was " + editor.savedText
-                tint: Theme.warn
-
-                HoverHandler {
-                    id: stagedHover
+                Text {
+                    text: editor.param ? editor.param.label : ""
+                    color: Theme.fg
+                    font.pixelSize: Theme.fontSize
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 60
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
                 }
-                Tip {
-                    visible: stagedHover.hovered
-                    delay: 400
-                    text: "Staged, not written. The file still says " + editor.savedText
-                          + ", which is where the tick on the slider is."
+
+                // Takes what is left, so the badges stay at the right edge.
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 20
+                    elide: Text.ElideRight
+                    text: editor.param ? editor.param.name : ""
+                    color: Theme.muted
+                    font.family: Theme.monoFamily
+                    font.pixelSize: Theme.fontSizeSmall
                 }
             }
 
-            PillButton {
-                visible: editor.staged
-                compact: true
-                text: "Revert"
-                tooltip: "Put this one value back to " + editor.savedText
-                onClicked: editor.revert()
-            }
+            RowLayout {
+                spacing: Theme.gap
 
-            Badge {
-                text: editor.param ? editor.param.glsl_type : ""
-                tint: Theme.muted
-            }
+                Badge {
+                    visible: editor.staged
+                    text: "was " + editor.savedText
+                    tint: Theme.warn
 
-            Badge {
-                visible: !editor.annotated && editor.kindName !== "bool"
-                text: "guessed range"
-                tint: Theme.warn
-
-                HoverHandler {
-                    id: guessHover
+                    HoverHandler {
+                        id: stagedHover
+                    }
+                    Tip {
+                        visible: stagedHover.hovered
+                        delay: 400
+                        text: "Staged, not written. The file still says " + editor.savedText
+                              + ", which is where the tick on the slider is."
+                    }
                 }
-                Tip {
-                    visible: guessHover.hovered
-                    delay: 400
-                    text: "No // @param annotation, so the range was inferred from the " +
-                          "current value. Add one to set a real range and label."
+
+                PillButton {
+                    visible: editor.staged
+                    compact: true
+                    text: "Revert"
+                    tooltip: "Put this one value back to " + editor.savedText
+                    onClicked: editor.revert()
+                }
+
+                Badge {
+                    text: editor.param ? editor.param.glsl_type : ""
+                    tint: Theme.muted
+                }
+
+                Badge {
+                    visible: !editor.annotated && editor.kindName !== "bool"
+                    text: "guessed range"
+                    tint: Theme.warn
+
+                    HoverHandler {
+                        id: guessHover
+                    }
+                    Tip {
+                        visible: guessHover.hovered
+                        delay: 400
+                        text: "No // @param annotation, so the range was inferred from the " +
+                              "current value. Add one to set a real range and label."
+                    }
                 }
             }
         }

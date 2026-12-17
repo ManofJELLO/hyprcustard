@@ -247,7 +247,6 @@ Item {
                     readonly property var group: page.groups[groupCard.index] || ({ label: "", parts: [] })
                     Layout.fillWidth: true
                     title: groupCard.group.label
-                    spacing: Theme.gapSmall
 
                     Repeater {
                         model: groupCard.group.parts.length

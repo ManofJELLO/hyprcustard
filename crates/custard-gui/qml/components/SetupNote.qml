@@ -78,7 +78,6 @@ Card {
     }
 
     ButtonRow {
-        spacing: Theme.gap
         PillButton {
             visible: !note.ready && note.setup.example === true
             text: "Start from Hyprland's example config"

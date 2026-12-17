@@ -153,7 +153,6 @@ Item {
                 }
 
                 ButtonRow {
-                    spacing: Theme.gapSmall
                     PillButton {
                         visible: notesCard.on && (notesCard.lines.length > 0 || notesCard.others.length > 0)
                         enabled: !notesCard.stuck

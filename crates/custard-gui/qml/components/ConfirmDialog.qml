@@ -126,7 +126,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.gapSmall
-                spacing: Theme.gapSmall
+                spacing: Theme.controlGap
 
                 Item {
                     Layout.fillWidth: true

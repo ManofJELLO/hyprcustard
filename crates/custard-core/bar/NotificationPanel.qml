@@ -249,7 +249,7 @@ PanelWindow {
                 }
                 Row {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    spacing: 10
+                    spacing: Theme.controlGap
                     // Lit while it is on; its words stay, so it keeps its size.
                     PanelButton {
                         panel: root

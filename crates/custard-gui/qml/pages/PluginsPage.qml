@@ -196,7 +196,7 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: Theme.gapSmall
+                        spacing: Theme.controlGap
 
                         Text {
                             text: page.busy ? App.hyprpmLabel : "Output"

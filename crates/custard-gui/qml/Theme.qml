@@ -326,8 +326,17 @@ QtObject {
     // The least space between two cards: room for both their shadows, so
     // one card's shadow never falls on the next card.
     readonly property int cardGap: shadowReach(depth) * 2
+    // Between the columns of a page, and between a pinned pane and what
+    // scrolls beside or under it.
+    readonly property int paneGap: Math.max(pad, cardGap)
     // The same for small raised tiles laid out in a section.
     readonly property int tileGap: shadowReach(depthSmall) * 2
+
+    // Between two buttons, dropdowns or other small raised controls, side by
+    // side or stacked: enough plain ground that their shadows do not run
+    // into each other. The last of a shadow is too faint to see, so it is a
+    // little less than tileGap. Neubrutalism's hard shadows need less.
+    readonly property int controlGap: brutal ? gap : 14
 
     // Metrics. One place, so spacing stays consistent across pages.
     readonly property int pad: 16
@@ -358,6 +367,14 @@ QtObject {
     // otherwise the desktop's monospace. Main.qml sets it from
     // Backend.monoFamily(); fixed for the run, as the app's font is.
     property string monoFamily: "monospace"
+
+    // A list row's text color `c`, on RowFace: neubrutalism's chosen row is a
+    // block of the accent, so its text is black there, softer for a quiet one.
+    function onRow(chosen, c) {
+        if (!brutal || !chosen)
+            return c
+        return Qt.colorEqual(c, muted) || Qt.colorEqual(c, fgDim) ? wash(ink, 0.72) : ink
+    }
 
     // A translucent wash of a color, for badges and hover states.
     function wash(c, amount) {

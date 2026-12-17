@@ -77,7 +77,6 @@ Item {
 
                     // Wraps when the card is too narrow for it all.
                     ButtonRow {
-                        spacing: Theme.gap
 
                         LineEdit {
                             width: Math.min(200, parent.width)
@@ -150,7 +149,6 @@ Item {
                     Layout.fillWidth: true
 
                     ButtonRow {
-                        spacing: Theme.gap
 
                         Toggle {
                             height: Theme.rowHeight

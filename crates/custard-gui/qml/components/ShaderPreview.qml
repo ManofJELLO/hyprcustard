@@ -49,14 +49,19 @@ Item {
     // Stand the window on the user's own wallpaper, or on the pane's color.
     property bool desktopBackdrop: true
 
+    // The screen keeps the frame's shape, up to this tall: a page that
+    // stacks the pane over its settings leaves them room.
+    property real frameMax: 100000
+    readonly property color _ground: Theme.opaque(Theme.well)
+
     implicitWidth: 380
-    implicitHeight: 300
+    implicitHeight: column.implicitHeight + Theme.pad * 2
 
     function start() {
-        // The pane's own color, so the frame's empty space and the pane it is
-        // drawn on are the same shade and the seam disappears.
+        // The screen's own color, so the frame's empty space and the screen
+        // it is drawn on are the same shade and the seam disappears.
         App.previewStart(pane.shaderPath, pane.captureWidth, pane.captureHeight,
-                         Theme.bgAlt, pane.desktopBackdrop)
+                         pane._ground, pane.desktopBackdrop)
     }
 
     // Anything that means "you are not looking at this any more" has to take
@@ -80,7 +85,10 @@ Item {
     // Which is why visibility matters: a hidden page is still a live object
     // with a live timer, and without this the preview would go on running —
     // and grabbing ten frames a second — behind whatever page you switched to.
-    onVisibleChanged: {
+    // Looked at a moment later, as a resize moves the pane between two places
+    // on its page, and it may be hidden for an instant on the way.
+    onVisibleChanged: Qt.callLater(pane.stopIfHidden)
+    function stopIfHidden() {
         if (!pane.visible) {
             pane.stopIfMine()
             frame.source = ""
@@ -115,8 +123,14 @@ Item {
         }
     }
 
-    ColumnLayout {
+    Raised {
         anchors.fill: parent
+    }
+
+    ColumnLayout {
+        id: column
+        anchors.fill: parent
+        anchors.margins: Theme.pad
         spacing: Theme.gap
 
         ButtonRow {
@@ -125,11 +139,9 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: "Preview"
                 color: Theme.fg
-                font.pixelSize: Theme.fontSize
-                font.weight: Font.DemiBold
+                font.pixelSize: Theme.fontSizeLarge
+                font.weight: Theme.brutal ? Font.Black : Font.DemiBold
             }
-
-            Item { width: Theme.gap; height: 1 }
 
             PillButton {
                 compact: true
@@ -173,20 +185,23 @@ Item {
             }
         }
 
-        Rectangle {
+        Raised {
+            id: screen
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 180
-            color: Theme.bgAlt
+            Layout.minimumHeight: 120
+            // Tall enough for the words in it, in a narrow pane.
+            Layout.preferredHeight: Math.min(pane.frameMax, Math.max(180,
+                Math.round(screen.width * pane.captureHeight / pane.captureWidth)))
+            sunk: true
+            fill: pane._ground
             radius: Theme.radiusSmall
-            border.width: 1
-            border.color: Theme.border
-            clip: true
 
             Image {
                 id: frame
                 anchors.fill: parent
-                anchors.margins: 1
+                // Clear of the screen's shaded rim and its round corners.
+                anchors.margins: Theme.gapSmall
                 fillMode: Image.PreserveAspectFit
                 // The file keeps its name and changes underneath us, so Qt has
                 // to be told not to trust what it already read.
@@ -231,9 +246,9 @@ Item {
             }
         }
 
+        // Always there, so starting the preview moves nothing.
         Text {
             Layout.fillWidth: true
-            visible: pane.showingThis
             text: pane.bars
                   ? "Changes show here as you make them, buttons too; nothing is written to "
                     + "your config until you save. Buttons shown only under the pointer stay "

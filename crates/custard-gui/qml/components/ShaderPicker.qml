@@ -22,7 +22,7 @@ RowLayout {
 
     signal picked(string path, var duration, bool isDefault)
 
-    spacing: Theme.gapSmall
+    spacing: Theme.gap
 
     readonly property var _options: {
         var out = [{ path: "", label: picker.placeholder }]

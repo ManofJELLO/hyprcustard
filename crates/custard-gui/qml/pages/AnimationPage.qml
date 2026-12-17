@@ -132,7 +132,7 @@ Item {
 
     RowLayout {
         anchors.fill: parent
-        spacing: Theme.pad
+        spacing: Theme.paneGap
 
         // ------------------------------------------------------------------
         // The tree
@@ -174,9 +174,14 @@ Item {
                     width: list.width - 6
                     height: 40
                     radius: Theme.radiusSmall
-                    color: leafRow.current ? Theme.selection
-                                           : (rowHover.hovered ? Theme.surfaceHi : "transparent")
+                    color: "transparent"
 
+                    RowFace {
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        chosen: leafRow.current
+                        hovered: rowHover.hovered
+                    }
                     HoverHandler {
                         id: rowHover
                     }
@@ -191,7 +196,7 @@ Item {
                         height: 24
                         radius: 1.5
                         anchors.verticalCenter: parent.verticalCenter
-                        color: leafRow.l.changed ? Theme.warn : Theme.accent
+                        color: Theme.onRow(leafRow.current, leafRow.l.changed ? Theme.warn : Theme.accent)
                     }
 
                     Column {
@@ -211,8 +216,9 @@ Item {
                                 font.family: Theme.monoFamily
                                 font.pixelSize: Theme.fontSize
                                 font.strikeout: leafRow.l.setting.enabled === false
-                                color: leafRow.l.source === "inherited" || leafRow.l.source === "default"
-                                       ? Theme.fgDim : Theme.fg
+                                color: Theme.onRow(leafRow.current,
+                                                   leafRow.l.source === "inherited" || leafRow.l.source === "default"
+                                                   ? Theme.fgDim : Theme.fg)
                             }
                         }
                         FitText {
@@ -221,7 +227,7 @@ Item {
                             text: leafRow.l.source === "inherited"
                                   ? "from " + leafRow.l.from + " · " + page.summary(leafRow.l.setting)
                                   : page.summary(leafRow.l.setting)
-                            color: Theme.muted
+                            color: Theme.onRow(leafRow.current, Theme.muted)
                             font.pixelSize: Theme.fontSizeSmall
                         }
                     }
@@ -418,7 +424,7 @@ Item {
                         enabled: page.setting.enabled === true
 
                         Row {
-                            spacing: Theme.gap
+                            spacing: Theme.controlGap
 
                             Dropdown {
                                 id: stylePick
@@ -609,7 +615,6 @@ Item {
                     }
 
                     ButtonRow {
-                        spacing: Theme.gap
 
                         LineEdit {
                             id: newName

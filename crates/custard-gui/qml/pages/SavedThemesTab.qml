@@ -187,7 +187,7 @@ Item {
 
                 Flow {
                     width: parent.width
-                    spacing: Theme.gap
+                    spacing: Theme.controlGap
                     // Always here, so nothing moves when there is something
                     // to put back.
                     PillButton {
@@ -359,7 +359,7 @@ Item {
 
                             Flow {
                                 width: parent.width
-                                spacing: Theme.gapSmall
+                                spacing: Theme.controlGap
 
                                 PillButton {
                                     text: "Apply…"

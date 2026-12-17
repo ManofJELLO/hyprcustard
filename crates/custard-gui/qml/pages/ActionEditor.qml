@@ -98,7 +98,7 @@ Item {
     Column {
         id: column
         width: parent.width
-        spacing: Theme.gapSmall
+        spacing: Theme.controlGap
 
         Dropdown {
             width: parent.width
@@ -118,7 +118,7 @@ Item {
         RowLayout {
             width: parent.width
             visible: editor.wantsClass
-            spacing: Theme.gapSmall
+            spacing: Theme.gap
 
             LineEdit {
                 Layout.fillWidth: true
@@ -147,7 +147,7 @@ Item {
         RowLayout {
             width: parent.width
             visible: editor.wantsNamespace
-            spacing: Theme.gapSmall
+            spacing: Theme.gap
 
             LineEdit {
                 Layout.fillWidth: true

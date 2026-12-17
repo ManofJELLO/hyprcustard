@@ -10,7 +10,8 @@ Rectangle {
     property string title: ""
     property string subtitle: ""
     default property alias content: column.data
-    property int spacing: Theme.gap
+    // The rows in a card hold buttons and dropdowns, one over the other.
+    property int spacing: Theme.controlGap
     property alias columnItem: column
 
     color: "transparent"

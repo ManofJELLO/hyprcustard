@@ -25,6 +25,9 @@ Item {
     // to be useful, underneath when there is not — a 300px column of sliders
     // next to a 300px pane serves neither.
     property bool sideBySide: true
+    // With one column the preview stays put under the parameters while there
+    // is height for both, and scrolls along with them when there is not.
+    readonly property bool paneInline: !page.sideBySide && page.height < 700
     readonly property int selectedStaged: page.selected ? (page.selected.staged || 0) : 0
 
     function revert(item) {
@@ -66,7 +69,7 @@ Item {
 
     RowLayout {
         anchors.fill: parent
-        spacing: Theme.pageMargin
+        spacing: Theme.paneGap
 
         // ------------------------------------------------------------------
         // The list
@@ -82,7 +85,7 @@ Item {
             // grows past its own width.
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: Theme.gap
+            spacing: Theme.pad
 
             LineEdit {
                 Layout.fillWidth: true
@@ -126,23 +129,20 @@ Item {
 
                         width: ListView.view.width
                         height: 58
-                        color: shaderRow.modelData.path === page.selectedPath
-                               ? Theme.selection
-                               : (shaderHover.hovered ? Theme.surfaceHi : "transparent")
+                        color: "transparent"
+                        readonly property bool chosen: shaderRow.modelData.path === page.selectedPath
 
+                        RowFace {
+                            anchors.fill: parent
+                            chosen: shaderRow.chosen
+                            hovered: shaderHover.hovered
+                        }
                         HoverHandler {
                             id: shaderHover
                         }
                         MouseArea {
                             anchors.fill: parent
                             onClicked: page.selectedPath = shaderRow.modelData.path
-                        }
-
-                        Rectangle {
-                            width: 3
-                            height: parent.height
-                            color: Theme.accent
-                            visible: shaderRow.modelData.path === page.selectedPath
                         }
 
                         ColumnLayout {
@@ -158,7 +158,7 @@ Item {
                                 FitText {
                                     Layout.fillWidth: true
                                     text: shaderRow.modelData.name
-                                    color: Theme.fg
+                                    color: Theme.onRow(shaderRow.chosen, Theme.fg)
                                     font.pixelSize: Theme.fontSize
                                     font.weight: Font.DemiBold
                                     elide: Text.ElideRight
@@ -188,7 +188,7 @@ Item {
                                 Text {
                                     Layout.fillWidth: true
                                     text: App.fileName(shaderRow.modelData.path)
-                                    color: Theme.muted
+                                    color: Theme.onRow(shaderRow.chosen, Theme.muted)
                                     font.pixelSize: Theme.fontSizeSmall
                                     font.family: Theme.monoFamily
                                     elide: Text.ElideMiddle
@@ -197,7 +197,7 @@ Item {
                                 Text {
                                     visible: shaderRow.modelData.params.length > 0
                                     text: shaderRow.modelData.params.length + " ●"
-                                    color: Theme.accent
+                                    color: Theme.onRow(shaderRow.chosen, Theme.accent)
                                     font.pixelSize: Theme.fontSizeSmall
                                 }
                             }
@@ -210,7 +210,6 @@ Item {
 
             ButtonRow {
                 Layout.fillWidth: true
-                spacing: Theme.gapSmall
 
                 PillButton {
                     text: "Rescan"
@@ -251,7 +250,7 @@ Item {
                 id: detailColumn
                 anchors.fill: parent
                 visible: page.selected !== null
-                spacing: Theme.gap
+                spacing: Theme.paneGap
 
                 onWidthChanged: page.sideBySide = width > 760
 
@@ -262,8 +261,8 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     columns: page.sideBySide ? 2 : 1
-                    columnSpacing: Theme.pageMargin
-                    rowSpacing: Theme.gap
+                    columnSpacing: Theme.paneGap
+                    rowSpacing: Theme.paneGap
 
                     // It clips, as the pane sits beside or under it, so its
                     // box reaches out past the cards by a shadow's room on
@@ -332,6 +331,15 @@ Item {
                                         tint: Theme.warn
                                     }
                                 }
+                            }
+
+                            Item {
+                                id: inlineSlot
+                                visible: page.paneInline
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: preview.implicitHeight
+                                Layout.topMargin: Math.max(0, (Theme.cardGap - Theme.pad) / 2)
+                                Layout.bottomMargin: Layout.topMargin
                             }
 
                             // --- notes ---
@@ -580,15 +588,16 @@ Item {
                         }
                     }
 
-                    ShaderPreview {
-                        shaderPath: page.selectedPath
-                        shaderName: page.selected ? page.selected.name : ""
-
+                    Item {
+                        id: pinnedSlot
+                        visible: !page.paneInline
+                        Layout.alignment: Qt.AlignTop
                         Layout.fillWidth: !page.sideBySide
-                        Layout.fillHeight: page.sideBySide
                         Layout.preferredWidth: page.sideBySide ? 380 : -1
-                        Layout.preferredHeight: page.sideBySide ? -1 : 300
                         Layout.minimumWidth: page.sideBySide ? 300 : 0
+                        Layout.preferredHeight: Math.min(preview.implicitHeight, page.height - Theme.cardGap)
+                        // Level with the first card.
+                        Layout.topMargin: page.sideBySide ? Math.max(0, (Theme.cardGap - Theme.pad) / 2) : 0
                     }
                 }
 
@@ -617,7 +626,7 @@ Item {
                         anchors.fill: parent
                         anchors.leftMargin: Theme.pad
                         anchors.rightMargin: Theme.gap
-                        spacing: Theme.gap
+                        spacing: Theme.controlGap
 
                         FitText {
                             Layout.fillWidth: true
@@ -651,5 +660,16 @@ Item {
                 }
             }
         }
+    }
+
+    // One pane, moved between its two places, so a resize does not stop what
+    // it is running.
+    ShaderPreview {
+        id: preview
+        parent: page.paneInline ? inlineSlot : pinnedSlot
+        anchors.fill: parent
+        frameMax: page.sideBySide ? 100000 : 200
+        shaderPath: page.selectedPath
+        shaderName: page.selected ? page.selected.name : ""
     }
 }

@@ -32,7 +32,7 @@ Item {
 
     RowLayout {
         anchors.fill: parent
-        spacing: Theme.pad
+        spacing: Theme.paneGap
 
         // ------------------------------------------------------------------
         // The list
@@ -48,11 +48,10 @@ Item {
             // grows past its own width.
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: Theme.gap
+            spacing: Theme.pad
 
             ButtonRow {
                 Layout.fillWidth: true
-                spacing: Theme.gapSmall
 
                 PillButton {
                     text: "Add rule"
@@ -118,10 +117,14 @@ Item {
 
                         width: ListView.view.width
                         height: 68
-                        color: row.modelData.id === page.selectedId
-                               ? Theme.selection
-                               : (hover.hovered ? Theme.surfaceHi : "transparent")
+                        color: "transparent"
+                        readonly property bool chosen: row.modelData.id === page.selectedId
 
+                        RowFace {
+                            anchors.fill: parent
+                            chosen: row.chosen
+                            hovered: hover.hovered
+                        }
                         HoverHandler {
                             id: hover
                         }
@@ -129,13 +132,6 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             onClicked: page.selectedId = row.modelData.id
-                        }
-
-                        Rectangle {
-                            width: 3
-                            height: parent.height
-                            color: Theme.accent
-                            visible: row.modelData.id === page.selectedId
                         }
 
                         ColumnLayout {
@@ -153,7 +149,7 @@ Item {
                                     text: row.modelData.name !== ""
                                           ? row.modelData.name
                                           : row.modelData.matchSummary
-                                    color: row.modelData.enabled ? Theme.fg : Theme.muted
+                                    color: Theme.onRow(row.chosen, row.modelData.enabled ? Theme.fg : Theme.muted)
                                     font.pixelSize: Theme.fontSize
                                     font.weight: Font.DemiBold
                                     elide: Text.ElideRight
@@ -169,7 +165,7 @@ Item {
                             FitText {
                                 Layout.fillWidth: true
                                 text: row.modelData.matchSummary
-                                color: Theme.muted
+                                color: Theme.onRow(row.chosen, Theme.muted)
                                 font.pixelSize: Theme.fontSizeSmall
                                 elide: Text.ElideRight
                             }
@@ -210,7 +206,6 @@ Item {
             ButtonRow {
                 Layout.fillWidth: true
                 visible: App.rules.length > 1
-                spacing: Theme.gapSmall
 
                 PillButton {
                     text: "Move up"
@@ -298,7 +293,7 @@ Item {
 
                             RowLayout {
                                 width: parent.width
-                                spacing: Theme.gapSmall
+                                spacing: Theme.gap
 
                                 LineEdit {
                                     id: classField
@@ -431,7 +426,7 @@ Item {
 
                                         RowLayout {
                                             width: parent.width
-                                            spacing: Theme.gapSmall
+                                            spacing: Theme.gap
 
                                             FitText {
                                                 Layout.preferredWidth: 150

@@ -369,7 +369,7 @@ ApplicationWindow {
             anchors.fill: parent
             anchors.leftMargin: Theme.pad
             anchors.rightMargin: Theme.pageMargin
-            spacing: Theme.gap
+            spacing: Theme.controlGap
 
             ColumnLayout {
                 spacing: 0

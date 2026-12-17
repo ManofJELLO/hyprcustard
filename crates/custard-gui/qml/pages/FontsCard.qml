@@ -68,7 +68,7 @@ Card {
 
         RowLayout {
             width: parent.width
-            spacing: Theme.gapSmall
+            spacing: Theme.gap
             Dropdown {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -103,7 +103,7 @@ Card {
 
         RowLayout {
             width: parent.width
-            spacing: Theme.gapSmall
+            spacing: Theme.gap
             Dropdown {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0

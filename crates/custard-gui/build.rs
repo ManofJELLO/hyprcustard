@@ -25,6 +25,7 @@ fn main() {
         "qml/components/PartsDialog.qml",
         "qml/components/PillButton.qml",
         "qml/components/Raised.qml",
+        "qml/components/RowFace.qml",
         "qml/components/SaveNote.qml",
         "qml/components/ShaderPicker.qml",
         "qml/components/ShaderPreview.qml",

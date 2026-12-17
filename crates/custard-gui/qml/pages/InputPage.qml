@@ -98,7 +98,7 @@ LookPage {
                         readonly property var layout: inputPage.kb.layouts[layoutRow.index] || ({ layout: "", variant: "" })
                         readonly property var variants: inputPage.variantsOf(layoutRow.layout.layout)
                         width: parent ? parent.width : 0
-                        spacing: Theme.gap
+                        spacing: Theme.controlGap
 
                         Dropdown {
                             id: layoutPick
@@ -184,7 +184,7 @@ LookPage {
                 RowLayout {
                     visible: inputPage.adding && inputPage.haveList
                     width: parent.width
-                    spacing: Theme.gap
+                    spacing: Theme.controlGap
 
                     Dropdown {
                         id: addPick
@@ -212,7 +212,6 @@ LookPage {
                 }
 
                 ButtonRow {
-                    spacing: Theme.gap
                     PillButton {
                         text: "Add a layout"
                         enabled: !inputPage.adding
@@ -240,7 +239,7 @@ LookPage {
                     width: parent.width
                     columns: 2
                     columnSpacing: Theme.pad
-                    rowSpacing: Theme.gap
+                    rowSpacing: Theme.controlGap
                     visible: inputPage.haveList
 
                     Text {

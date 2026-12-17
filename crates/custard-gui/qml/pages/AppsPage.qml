@@ -54,7 +54,7 @@ Item {
             hint: (row.kind.notes || []).join(" ")
 
             Row {
-                spacing: Theme.gap
+                spacing: Theme.controlGap
 
                 Choice {
                     width: 320

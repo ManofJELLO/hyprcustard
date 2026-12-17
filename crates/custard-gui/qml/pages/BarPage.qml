@@ -135,7 +135,6 @@ Item {
                 }
 
                 ButtonRow {
-                    spacing: Theme.gapSmall
 
                     // Every button keeps its place: one that does not apply
                     // now is disabled rather than hidden, so a second click
@@ -261,7 +260,6 @@ Item {
                 }
 
                 ButtonRow {
-                    spacing: Theme.gapSmall
 
                     PillButton {
                         visible: page.lines.length > 0
@@ -885,7 +883,6 @@ Item {
 
                             ButtonRow {
                                 visible: page.installed && (keyRow.lines.length > 0 || keyRow.moved.length > 0)
-                                spacing: Theme.gapSmall
                                 PillButton {
                                     visible: keyRow.moved.length === 0
                                     enabled: !keyRow.stuck

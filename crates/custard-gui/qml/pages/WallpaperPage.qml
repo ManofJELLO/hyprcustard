@@ -440,7 +440,6 @@ Item {
                     hint: "Without a timer, mpv decides: each video plays to its end, and your "
                           + "loop options may keep one playing. Your other mpvpaper options stay as they are."
                     ButtonRow {
-                        spacing: Theme.gap
                         Toggle {
                             id: timerSwitch
                             height: Theme.rowHeight
@@ -591,7 +590,6 @@ Item {
                 }
 
                 ButtonRow {
-                    spacing: Theme.gapSmall
                     PillButton {
                         visible: !page.startup.managed
                         text: (page.startup.lines || []).length > 0 ? "Start what is on screen instead" : "Start it at login"
@@ -623,7 +621,7 @@ Item {
 
                 Flow {
                     width: parent.width
-                    spacing: Theme.gapSmall
+                    spacing: Theme.controlGap
 
                     Repeater {
                         model: page.wall.folders || []
@@ -712,7 +710,7 @@ Item {
                                                                      : group.modelData.files.slice(0, page.perGroup)
                         readonly property var playingOn: page.shownOn(group.modelData.dir)
                         width: parent.width
-                        spacing: Theme.gapSmall
+                        spacing: Theme.controlGap
 
                         RowLayout {
                             width: parent.width

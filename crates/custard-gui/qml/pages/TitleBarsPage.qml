@@ -48,6 +48,7 @@ LookPage {
     sidePane: Component {
         ShaderPreview {
             bars: true
+            frameMax: barsPage.sideBySide ? 100000 : 200
             shaderPath: barsPage.bars.previewPath || ""
             shaderName: "title bars"
             ready: barsPage.bars.built === true
@@ -80,7 +81,6 @@ LookPage {
                 }
 
                 ButtonRow {
-                    spacing: Theme.gap
                     visible: barsPage.bars.oldEnabled === true
                     PillButton {
                         primary: true
@@ -149,7 +149,6 @@ LookPage {
                 }
 
                 ButtonRow {
-                    spacing: Theme.gap
                     PillButton {
                         visible: !barsPage.bars.loadAtLogin
                         primary: true
@@ -205,7 +204,6 @@ LookPage {
                 }
 
                 ButtonRow {
-                    spacing: Theme.gap
                     PillButton {
                         visible: !barsPage.follow
                         primary: barsPage.fresh
@@ -312,7 +310,6 @@ LookPage {
 
                 ButtonRow {
                     visible: !barsPage.managed
-                    spacing: Theme.gap
 
                     PillButton {
                         visible: barsPage.hand.some(h => h.button !== null)
@@ -376,7 +373,7 @@ LookPage {
 
                             RowLayout {
                                 width: parent.width
-                                spacing: Theme.gap
+                                spacing: Theme.controlGap
 
                                 // The button as the bar draws it, near enough.
                                 Rectangle {
@@ -577,7 +574,6 @@ LookPage {
 
                 ButtonRow {
                     visible: barsPage.managed
-                    spacing: Theme.gap
 
                     PillButton {
                         text: "Add a button"

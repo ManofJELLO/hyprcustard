@@ -247,7 +247,7 @@ Item {
 
                 Flow {
                     width: parent.width
-                    spacing: Theme.gapSmall
+                    spacing: Theme.controlGap
 
                     PillButton {
                         visible: !page.installed
@@ -501,7 +501,7 @@ Item {
 
                 RowLayout {
                     width: parent.width
-                    spacing: Theme.gapSmall
+                    spacing: Theme.controlGap
 
                     Text {
                         Layout.fillWidth: true

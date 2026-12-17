@@ -3,6 +3,18 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.34.1
+
+- Buttons, dropdowns and the rows they are in have room between them, so in
+  the neumorphic style one's shadow no longer runs into the next: on every
+  page, in the dialogs and in the bar's panels.
+- The title bar and shader previews are cards in the app's style. In a narrow
+  window the settings no longer scroll behind the preview, and in one too
+  short for both it scrolls along with them.
+- The chosen row in a list is drawn as the sidebar's is, so its text is
+  readable in every color scheme: shaders, effects, window rules, animations.
+- A shader parameter's labels stay inside their card in a narrow window.
+
 ## 0.34.0
 
 - **Keys for your default apps.** The Keys page can put your terminal, browser,
