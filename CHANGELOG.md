@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.38.0
 
 - **The bar's blur matches your windows'.** Hyprland blurs only the wallpaper
   behind a tiled window, but behind the bar it blurred the windows beside it
