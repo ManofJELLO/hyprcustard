@@ -605,21 +605,14 @@ Item {
                                 has.push("the night light")
                             if (laptop.profiles)
                                 has.push("the power profile")
-                            var list = page.choice.notifications === true
-                            out.push("Notifications and power: "
-                                     + (has.length > 0 || list
-                                        ? "click it for " + (has.length > 1 ? has.slice(0, -1).join(", ") + " and " + has[has.length - 1]
-                                                             : has.join(""))
-                                          + (has.length > 0 && list ? ", with " : "")
-                                          + (list ? "the notification list and do not disturb" : "")
-                                          + ". Right-click it for the power menu."
-                                        : "click it for the power menu.")
+                            has.push("a list of what every hotkey you have does")
+                            if (page.choice.notifications === true)
+                                has.push("your notifications")
+                            out.push("Notifications, stats and power: click it for CPU load, memory and "
+                                     + "temperatures, " + has.slice(0, -1).map(function (h) { return h + ", " }).join("")
+                                     + "and " + has[has.length - 1] + ". Right-click it for the power menu."
                                      + (laptop.sunset === false ? " Install hyprsunset for a night light there." : ""))
                         }
-                        if (page.hasModule("system"))
-                            out.push("System stats and hotkeys: one reading of your choice, below. Click it for "
-                                     + "CPU load, memory, both temperatures, and a list of what every "
-                                     + "hotkey you have does.")
                         if (page.hasModule("wireless"))
                             out.push("Wireless: Wi-Fi and Bluetooth in one mark, the network's signal in "
                                      + "its arcs and Bluetooth in its corner star, blue while a device is connected. Click it for a panel that joins "
@@ -639,17 +632,17 @@ Item {
 
                 FieldRow {
                     width: parent.width
-                    visible: page.hasModule("system")
-                    label: "Beside the system icon"
-                    hint: "The icon's heartbeat turns red at 90°C, or with 90% of memory in use."
+                    visible: page.hasModule("notifications")
+                    label: "Beside the notification icon"
+                    hint: "One of the system's readings. It turns red at 90°C, or with 90% of memory in use."
                           + " A laptop's GPU that is asleep shows \"off\" and is not woken to be read. "
                           + "Hover over a temperature to see which sensor it is from."
                     Dropdown {
                         width: 260
-                        readonly property var ids: (page.bar.systemStats || []).map(function (s) { return s.id })
-                        model: (page.bar.systemStats || []).map(function (s) { return s.label })
-                        currentIndex: ids.indexOf(page.choice.system_stat)
-                        onActivated: function (index) { page.set({ system_stat: ids[index] }) }
+                        readonly property var ids: (page.bar.stats || []).map(function (s) { return s.id })
+                        model: (page.bar.stats || []).map(function (s) { return s.label })
+                        currentIndex: Math.max(0, ids.indexOf(page.choice.stat))
+                        onActivated: function (index) { page.set({ stat: ids[index] }) }
                     }
                 }
                 LabeledSlider {

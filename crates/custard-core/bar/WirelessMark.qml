@@ -3,7 +3,7 @@ import QtQuick.Shapes
 
 // The wireless mark, drawn rather than taken from a font: the usual Wi-Fi
 // fan, a dot and three arcs, with a four-pointed star in the top right
-// corner for Bluetooth. Drawn on a 28 × 20 grid and scaled to `size`.
+// corner for Bluetooth. Drawn on a 26 × 20 grid and scaled to `size`.
 //  - mode: "wifi" (lit by `level`), "wired" (all lit), "offline" (none lit),
 //    or "off" (Wi-Fi turned off: fainter still);
 //  - level: 0 to 3, the arcs lit, from the dot out;
@@ -51,11 +51,15 @@ Item {
              + " L " + n(cx - w) + " " + n(cy - w) + " Z";
     }
 
-    implicitWidth: Math.ceil(28 * mark.k)
+    // How far the star's corner reaches past the fan. With no star it is
+    // blank, so the module takes it as part of the room beside the mark.
+    readonly property int overhang: Math.round(3.8 * mark.k)
+
+    implicitWidth: Math.ceil(26 * mark.k)
     implicitHeight: mark.size
 
     Shape {
-        width: 28
+        width: 26
         height: 20
         preferredRendererType: Shape.CurveRenderer
         transform: Scale { xScale: mark.k; yScale: mark.k }
@@ -96,7 +100,7 @@ Item {
                        : mark.bluetooth === "on" ? Theme.wash(Theme.foreground, 0.55) : "transparent"
             fillColor: mark.bluetooth === "connected" ? mark.btBlue : "transparent"
             joinStyle: ShapePath.MiterJoin
-            PathSvg { path: mark.star(24.6, 3.6, 3.3, 0.8) }
+            PathSvg { path: mark.star(22.6, 3.4, 3.3, 0.8) }
         }
     }
 }

@@ -1,6 +1,6 @@
 import QtQuick
 
-// The machine's own settings at the top of the notification panel: the
+// The machine's own settings in the notification panel, under its readings: the
 // screen's brightness, the night light and the power profile, each where
 // the machine has it. Which are there is settled when the panel opens
 // (take), so nothing in it moves while it is open.
@@ -10,9 +10,6 @@ Column {
     property var panel: null
     // While the panel is open, what is shown is kept up to date.
     property bool live: false
-
-    // Any of them, as the machine is known so far.
-    readonly property bool any: Backlight.folder !== "" || NightLight.found || Profiles.found
 
     property bool hasLight: false
     property bool hasNight: false

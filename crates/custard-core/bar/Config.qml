@@ -85,9 +85,9 @@ Singleton {
     // The volume's drawing: the tiger, "orange" or "mono" (black and white),
     // or "boombox" or "boombox-mono".
     readonly property string volumeMark: get("volume_tiger", "orange")
-    // The reading the System module shows: "cpu_temp", "gpu_temp", "cpu",
-    // "memory", or "none".
-    readonly property string systemStat: get("system_stat", "cpu_temp")
+    // The reading beside the notification mark: "cpu_temp", "gpu_temp",
+    // "cpu", "memory", or "none".
+    readonly property string stat: get("stat", "none")
     // Whether the volume and the brightness pop up when a key changes them.
     readonly property bool levelPopup: get("level_popup", true)
     // The screen edges a menu is held to: none is the middle of the screen,
@@ -107,7 +107,7 @@ Singleton {
             ?? Quickshell.screens[0] ?? null;
     }
     readonly property var modules: get("modules", ["launcher", "clock", "workspaces", "window", "media",
-                                                   "tray", "volume", "wireless", "system", "battery",
+                                                   "tray", "volume", "wireless", "battery",
                                                    "notifications"])
     readonly property string clockFormat: get("clock_format", "ddd MM/dd  h:mm AP")
     readonly property bool workspacesPerMonitor: get("workspaces_per_monitor", false)

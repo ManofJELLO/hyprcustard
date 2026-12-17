@@ -595,11 +595,18 @@ impl Session {
             }
         }
         if let Some(b) = &theme.bar {
-            let known: Map<String, Value> = b
+            let mut known: Map<String, Value> = b
                 .iter()
                 .filter(|(k, _)| preset::BAR_KEYS.contains(&k.as_str()))
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
+            // A theme from 0.36 or before names its reading the old way.
+            if let (false, Some(m)) = (known.contains_key("stat"), known.get("modules")) {
+                let modules: Vec<String> = serde_json::from_value(m.clone()).unwrap_or_default();
+                let was = b.get("system_stat").and_then(Value::as_str);
+                let stat = crate::bar::old_stat(&modules, was).unwrap_or_else(|| "none".into());
+                known.insert("stat".into(), json!(stat));
+            }
             if !crate::bar::installed(&paths::apps_config_home()) {
                 problems.push("the bar's layout: hyprcustard's bar is not set up".into());
             } else if let Err(e) = self.run_command("bar.set", &Value::Object(known)) {

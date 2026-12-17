@@ -179,7 +179,7 @@ Card {
         text: (card.view.block ? "They are in a block of their own at line " + card.view.block.line
                                  + " of your config. " : "")
               + "Keys are written as Hyprland names them: SUPER + SHIFT + S, Print, "
-              + "XF86AudioPlay. The bar's stats button lists every hotkey you have."
+              + "XF86AudioPlay. The bar's notification panel lists every hotkey you have."
         color: Theme.muted
         font.pixelSize: Theme.fontSizeSmall
     }

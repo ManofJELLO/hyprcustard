@@ -36,6 +36,8 @@ Module {
     minText: Config.glyphs ? "" : "Offline · BT 9"
     icon: Config.glyphs ? dust : null
     iconGap: 0
+    // As far from the next mark as the volume is from this one.
+    padRight: Theme.modulePad - (wl.iconItem?.overhang ?? 0)
 
     Component {
         id: dust

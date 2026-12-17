@@ -21,7 +21,6 @@ ShellRoot {
             notes: noteCenter
             sound: soundWindow
             wireless: wirelessWindow
-            system: systemWindow
         }
     }
 
@@ -36,8 +35,6 @@ ShellRoot {
     // Wi-Fi and Bluetooth, under the wireless mark.
     WirelessPanel { id: wirelessWindow }
 
-    // System stats and hotkeys, under the system mark.
-    SystemPanel { id: systemWindow }
     // The volume or the brightness, for a moment, as a key changes it.
     LevelPopup {
         id: levelWindow
@@ -79,12 +76,13 @@ ShellRoot {
         function open(): void { wirelessWindow.showAt(Config.menuScreen(), -1); }
         function close(): void { wirelessWindow.hide(); }
     }
-    // `... call system toggle`: system stats and hotkeys.
+    // `... call system toggle`: the same panel with the hotkeys unfolded,
+    // under the system stats.
     IpcHandler {
         target: "system"
-        function toggle(): void { systemWindow.toggleAt(Config.menuScreen(), -1); }
-        function open(): void { systemWindow.showAt(Config.menuScreen(), -1); }
-        function close(): void { systemWindow.hide(); }
+        function toggle(): void { noteCenter.toggleHotkeys(); }
+        function open(): void { noteCenter.openHotkeys(); }
+        function close(): void { noteCenter.closePanel(); }
     }
     // `... call brightness up` or `down`: the backlight, a step.
     IpcHandler {

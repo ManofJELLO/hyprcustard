@@ -47,6 +47,7 @@ Item {
     // A drawn icon after the text (AlertMark), in place of a font glyph.
     property Component icon: null
     property real iconGap: 5
+    readonly property alias iconItem: iconBox.item
     readonly property real _iconSpace: iconBox.item
         ? iconBox.item.implicitWidth + (labelBox.width > 0 ? m.iconGap : 0) : 0
     property bool tooltipRich: false

@@ -310,18 +310,19 @@ fn the_bar_loads_sits_where_it_is_told_and_follows_its_settings() {
 
         // Words instead of icons, and fewer modules: still no errors.
         settings.icons = "text".into();
-        settings.modules = vec!["clock".into(), "system".into(), "notifications".into()];
+        settings.modules = vec!["clock".into(), "notifications".into()];
+        settings.stat = "cpu_temp".into();
         bar::write_settings(&home, &settings, &Machine { nerd_font: false, ..machine.clone() })
             .unwrap();
         std::thread::sleep(Duration::from_millis(1500));
         shot(&nested.socket, "bar-text");
 
-        // No line before the readings: the bar is kept narrow.
+        // No line before the reading: the bar is kept narrow.
         let edge_row = (bottom.1 + bottom.3 / 2) as usize;
         let green = scheme.base(0xB).to_string();
         let greens = row(&nested.socket, edge_row).iter().filter(|p| **p == green).count();
-        assert_eq!(greens, 0, "a green edge before the readings");
-        settings.modules = vec!["clock".into(), "system".into()];
+        assert_eq!(greens, 0, "a green edge before the reading");
+        settings.modules = vec!["clock".into(), "volume".into()];
         bar::write_settings(&home, &settings, &Machine { nerd_font: false, ..machine.clone() })
             .unwrap();
         std::thread::sleep(Duration::from_millis(1500));
@@ -1166,12 +1167,13 @@ ShellRoot {
 }
 "##;
 
-/// The system panel opens with the readings and the hotkeys custard-watch
-/// tells it of, follows a config read again without moving while it is open,
-/// and the level popup comes and goes by itself.
+/// The notification panel has the hotkeys custard-watch tells it of, folded
+/// away until asked for. Unfolding them grows it away from the screen's edge
+/// it is at, a config read again while it is open does not move it, and the
+/// level popup comes and goes by itself.
 #[test]
 #[ignore = "starts a nested Hyprland and Quickshell"]
-fn the_system_panel_lists_the_hotkeys_and_the_level_popup_goes_by_itself() {
+fn the_panel_unfolds_the_hotkeys_and_the_level_popup_goes_by_itself() {
     use std::os::unix::fs::PermissionsExt;
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let program = bar::program().expect("Quickshell is installed");
@@ -1221,7 +1223,6 @@ cat > /dev/null
     for style in ["neumorphic", "acrylic", "neubrutalism", "flat"] {
         let settings =
             BarSettings { style: style.into(), notifications: true, ..Default::default() };
-        assert!(settings.modules.iter().any(|m| m == "system"), "a new bar has it");
         std::fs::write(&keys, group(3)).unwrap();
         bar::install(&home, &settings, &machine, &scheme).unwrap();
         let d = bar::dir(&home);
@@ -1274,26 +1275,65 @@ cat > /dev/null
                         panic!("{style}: {:?}, not {n} layers", bar_layers(&nested.sig))
                     })
             };
-            let tallest = |l: &[(i64, i64, i64, i64)]| l.iter().map(|l| l.3).max().unwrap();
+            let list = || layers_named(&nested.sig, "notifications");
+            // The panel once it has settled at a size.
+            let panel = || {
+                std::thread::sleep(Duration::from_millis(700));
+                wait_for(6, || list().first().copied())
+                    .unwrap_or_else(|| panic!("{style}: the panel is not open"))
+            };
+            let shut = || {
+                wait_for(5, || list().is_empty().then_some(()))
+                    .unwrap_or_else(|| panic!("{style}: the panel does not close"));
+                std::thread::sleep(Duration::from_millis(400));
+            };
             layers(1);
             std::thread::sleep(Duration::from_millis(1500));
-            call(&["system", "toggle"]);
-            let short = tallest(&layers(2));
+            call(&["notifications", "open"]);
+            let folded = panel();
+            shot(&nested.socket, &format!("folded-{style}"));
+            call(&["system", "open"]);
+            let short = panel();
+            assert!(short.3 > folded.3 + 3 * 20, "{style}: {folded:?} then {short:?}");
+            assert_eq!(short.1, folded.1, "{style}: it grows down, from where it was");
             // The config is read again with more keys while it is open: it
             // stays as it is.
             std::fs::write(&keys, group(9)).unwrap();
             hyprctl::on_instance(&nested.sig, &["reload"]).unwrap();
-            std::thread::sleep(Duration::from_millis(1500));
-            assert_eq!(tallest(&layers(2)), short, "{style}: the open panel keeps its height");
+            std::thread::sleep(Duration::from_millis(800));
+            assert_eq!(panel(), short, "{style}: the open panel keeps its height");
             shot(&nested.socket, &format!("system-{style}"));
+            call(&["system", "toggle"]);
+            shut();
+            call(&["system", "toggle"]);
+            let tall = panel();
+            assert!(tall.3 > short.3 + 5 * 20, "{style}: {short:?} then {tall:?}: six more keys");
             call(&["system", "close"]);
-            layers(1);
-            std::thread::sleep(Duration::from_millis(400));
+            shut();
+            // More than fit, in a panel at the bottom: it grows up, and its
+            // foot, where the row that folds them is, stays.
+            std::fs::write(&keys, group(60)).unwrap();
+            hyprctl::on_instance(&nested.sig, &["reload"]).unwrap();
+            let place = |at: &str| {
+                edit("bar.json", &|t| {
+                    let mut v: serde_json::Value = serde_json::from_str(&t).unwrap();
+                    v["notify_position"] = serde_json::json!(at);
+                    v.to_string()
+                });
+                std::thread::sleep(Duration::from_millis(700));
+            };
+            place("bottom-right");
+            call(&["notifications", "open"]);
+            let folded = panel();
+            shot(&nested.socket, &format!("folded-bottom-{style}"));
             call(&["system", "open"]);
-            let tall = tallest(&layers(2));
-            assert!(tall > short + 5 * 20, "{style}: {short} then {tall}: six more keys");
+            let full = panel();
+            shot(&nested.socket, &format!("system-bottom-{style}"));
+            assert_eq!(full.1 + full.3, folded.1 + folded.3, "{style}: its foot stays");
+            assert_eq!(full.3, 675, "{style}: three quarters of the screen at most");
             call(&["system", "close"]);
-            layers(1);
+            shut();
+            place("top-right");
 
             call(&["test", "pop", "volume"]);
             layers(2);
@@ -1301,7 +1341,6 @@ cat > /dev/null
             layers(1);
             // The print job is in the notification list, and keeps its place
             // once it has been canceled.
-            let list = || layers_named(&nested.sig, "notifications");
             call(&["notifications", "toggle"]);
             let up = wait_for(6, || list().first().copied()).expect("the list opens");
             std::thread::sleep(Duration::from_millis(500));

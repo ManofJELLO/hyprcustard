@@ -3,6 +3,19 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **One icon for notifications, stats and hotkeys.** The system icon is gone.
+  CPU load, memory and both temperatures are at the top of the notification
+  panel, and the list of your hotkeys unfolds in it when you click Hotkeys.
+  The key for system stats and hotkeys opens the panel with them unfolded.
+- A reading can stand beside the notification icon: choose which, or nothing,
+  on the Bar page. It turns red when it runs high. A bar that had the system
+  icon keeps the reading it showed.
+- The boom box fills its room, and the jagged lines around it are gone. The
+  red line on its dial reaches further the louder it is.
+- Wi-Fi is as far from the icon after it as it is from the volume.
+
 ## 0.36.0
 
 - **No more tray icon.** Right-click hyprcustard's mark on the bar to open the

@@ -12,7 +12,6 @@ PanelWindow {
     required property var notes
     required property var sound
     required property var wireless
-    required property var system
     screen: modelData
 
     // The buttons call these; say so at once if either is missing, rather
@@ -158,12 +157,6 @@ PanelWindow {
             WirelessModule {
                 shown: Config.has("wireless")
                 panel: bar.wireless
-                barLeft: bar.margins.left
-                barScreen: bar.screen
-            }
-            SystemModule {
-                shown: Config.has("system")
-                panel: bar.system
                 barLeft: bar.margins.left
                 barScreen: bar.screen
             }

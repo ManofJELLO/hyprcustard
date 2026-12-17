@@ -5,7 +5,7 @@ import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 
 // The system tray. Right-click an icon for its menu. The icons are as big as
-// the bar's own marks, the system one (SystemModule) in particular.
+// the bar's own marks.
 RowLayout {
     id: tray
     required property var bar

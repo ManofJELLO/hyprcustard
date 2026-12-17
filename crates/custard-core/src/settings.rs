@@ -316,13 +316,22 @@ mod tests {
     }
 
     #[test]
-    fn a_bar_with_readings_shows_the_first_in_the_system_module() {
+    fn a_bar_with_readings_shows_the_first_beside_the_notification_mark() {
         let of = |text: &str| Settings::parse(text).unwrap().bar;
         let one = of("[bar]\nmodules = [\"clock\", \"gpu_temp\", \"power\"]\n");
-        assert_eq!(one.modules, ["clock", "system", "notifications"]);
-        assert_eq!(one.system_stat, "gpu_temp");
+        assert_eq!(one.modules, ["clock", "notifications"]);
+        assert_eq!(one.stat, "gpu_temp");
         let two = of("[bar]\nmodules = [\"cpu\", \"memory\"]\n");
-        assert_eq!((two.modules, two.system_stat), (vec!["system".to_string()], "cpu".into()));
+        assert_eq!((two.modules, two.stat), (vec!["notifications".to_string()], "cpu".into()));
+        // As 0.36 wrote it, with the System module on the bar and off it.
+        let on = of("[bar]\nmodules = [\"system\"]\nsystem_stat = \"memory\"\n");
+        assert_eq!(on.stat, "memory");
+        let off = of("[bar]\nmodules = [\"notifications\"]\nsystem_stat = \"memory\"\n");
+        assert_eq!(off.stat, "none");
+        // Once chosen, it is kept.
+        let text = toml::to_string(&Settings { bar: on, ..Settings::default() }).unwrap();
+        assert!(!text.contains("system_stat"));
+        assert_eq!(Settings::parse(&text).unwrap().bar.stat, "memory");
     }
 
     #[test]

@@ -62,7 +62,7 @@ pub const BAR_KEYS: &[&str] = &[
     "icons",
     "modules",
     "volume_tiger",
-    "system_stat",
+    "stat",
     "mode",
     "notify_position",
     "notify_width",

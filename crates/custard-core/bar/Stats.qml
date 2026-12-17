@@ -5,7 +5,7 @@ import Quickshell
 import Quickshell.Io
 
 // The machine's readings: CPU load, memory in use, and the CPU's and GPU's
-// temperatures. One reader for every bar and the system panel, and each
+// temperatures. One reader for every bar and the notification panel, and each
 // reads only while something shows it (Need).
 Singleton {
     id: root

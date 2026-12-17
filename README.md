@@ -613,9 +613,9 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
 ![The Bar page](docs/bar.png)
 
 A bar for the top or bottom of the screen: a clock (with a month calendar on hover),
-workspaces, the window title, what is playing, the tray, volume, Wi-Fi and Bluetooth, system
-stats with a list of your hotkeys, and a laptop's battery; with an app launcher, a power menu,
-and notifications of its own, with the screen's brightness, a night light and the power
+workspaces, the window title, what is playing, the tray, volume, Wi-Fi and Bluetooth, and a
+laptop's battery; with an app launcher, a power menu, and notifications of its own, with
+system stats, a list of your hotkeys, the screen's brightness, a night light and the power
 profile in the same panel. It runs in
 [Quickshell](https://quickshell.org), which you install yourself; the page says when it is
 missing.
@@ -652,17 +652,20 @@ missing.
   new one and pair it. Wi-Fi goes through NetworkManager or iwd, whichever runs it; a network
   that wants more than a password (WPA Enterprise) opens your Wi-Fi app. Like
   the sound panel it keeps still while open. Also `... call wireless toggle`.
-* **System stats and hotkeys**: one reading, such as the CPU's temperature, beside a small chip
-  with a heartbeat in it that turns red when that reading runs high. Choose which reading, or only
-  the icon. Click it for a panel with CPU load, memory and both temperatures, and under them every
-  hotkey you have and what it does, read from the running Hyprland: your own as well as the app's.
-  Also `... call system toggle`.
-* **Notifications and power**: click the notification mark for the list, do not disturb, and
-  above them the screen's brightness (on a laptop, through `brightnessctl` or your login session),
-  a night light (with `hyprsunset`; a schedule of your own in `hyprsunset.conf` carries on) and the
-  power profile (with `power-profiles-daemon` or `tuned-ppd`), each where the machine has it.
-  Right-click it for the power menu. It is there for those too where another program shows the
-  notifications.
+* **Notifications, stats and power**: one mark for all of them. Click it for a panel with, from
+  the top:
+  * CPU load, memory and both temperatures;
+  * the screen's brightness (on a laptop, through `brightnessctl` or your login session), a night
+    light (with `hyprsunset`; a schedule of your own in `hyprsunset.conf` carries on) and the power
+    profile (with `power-profiles-daemon` or `tuned-ppd`), each where the machine has it;
+  * **Hotkeys**, which unfolds into every hotkey you have and what it does, read from the running
+    Hyprland: your own as well as the app's. `... call system toggle` opens the panel with them
+    unfolded;
+  * the notification list and do not disturb.
+
+  Right-click it for the power menu. It is there for the rest too where another program shows the
+  notifications. One of the readings, such as the CPU's temperature, can stand beside it on the
+  bar, and turns red when it runs high.
 * **Level popup**: the volume, the microphone's mute or the brightness shows for a moment near the
   bottom of the screen when a key changes it. The pointer goes through it, and it can be turned
   off. `... call brightness up` (or `down`) and `... call media toggle` (or `next`, `previous`) are

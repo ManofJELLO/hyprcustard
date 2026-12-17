@@ -78,9 +78,8 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Stats.qml", include_str!("../bar/Stats.qml").as_bytes()),
     ("Need.qml", include_str!("../bar/Need.qml").as_bytes()),
     ("TempReader.qml", include_str!("../bar/TempReader.qml").as_bytes()),
-    ("SystemMark.qml", include_str!("../bar/SystemMark.qml").as_bytes()),
-    ("SystemModule.qml", include_str!("../bar/SystemModule.qml").as_bytes()),
-    ("SystemPanel.qml", include_str!("../bar/SystemPanel.qml").as_bytes()),
+    ("StatTiles.qml", include_str!("../bar/StatTiles.qml").as_bytes()),
+    ("Hotkeys.qml", include_str!("../bar/Hotkeys.qml").as_bytes()),
     ("Meter.qml", include_str!("../bar/Meter.qml").as_bytes()),
     ("LevelPopup.qml", include_str!("../bar/LevelPopup.qml").as_bytes()),
     ("Quiet.qml", include_str!("../bar/Quiet.qml").as_bytes()),
@@ -131,20 +130,21 @@ pub const MODULES: &[(&str, &str)] = &[
     ("tray", "Tray"),
     ("volume", "Volume"),
     ("wireless", "Wireless"),
-    ("system", "System stats and hotkeys"),
     ("battery", "Battery"),
-    ("notifications", "Notifications and power"),
+    ("notifications", "Notifications, stats and power"),
 ];
 
-/// Modules there were once, with the one that does what each did: the
-/// readings are the System module's, one beside its mark and all of them in
-/// its panel, Wi-Fi and Bluetooth share the Wireless mark, and the brightness, night light and power profile are in the
-/// notification panel, whose mark opens the power menu on a right-click.
+/// Modules there were once, with the one that does what each did: Wi-Fi and
+/// Bluetooth share the Wireless mark, and the readings, the hotkeys, the
+/// brightness, night light and power profile are in the notification panel,
+/// whose mark can have a reading beside it and opens the power menu on a
+/// right-click.
 const NOW_IN: &[(&str, &str)] = &[
-    ("cpu", "system"),
-    ("memory", "system"),
-    ("cpu_temp", "system"),
-    ("gpu_temp", "system"),
+    ("cpu", "notifications"),
+    ("memory", "notifications"),
+    ("cpu_temp", "notifications"),
+    ("gpu_temp", "notifications"),
+    ("system", "notifications"),
     ("brightness", "notifications"),
     ("night_light", "notifications"),
     ("power_profile", "notifications"),
@@ -164,13 +164,13 @@ pub const VOLUME_MARKS: &[(&str, &str)] = &[
     ("boombox-mono", "Boom box, black and white"),
 ];
 
-/// What the System module can show on the bar, with what the page calls it.
-pub const SYSTEM_STATS: &[(&str, &str)] = &[
+/// What can stand beside the notification mark, with what the page calls it.
+pub const STATS: &[(&str, &str)] = &[
+    ("none", "Nothing"),
     ("cpu_temp", "CPU temperature"),
     ("gpu_temp", "GPU temperature"),
     ("cpu", "CPU load"),
     ("memory", "Memory in use"),
-    ("none", "Only the icon"),
 ];
 
 /// Wi-Fi apps with a window of their own, best first: NetworkManager's
@@ -247,8 +247,13 @@ pub struct BarSettings {
     /// The volume's drawing, one of [`VOLUME_MARKS`]. Named for the first
     /// there was, the tiger, as settings and themes have it.
     pub volume_tiger: String,
-    /// The reading the System module shows: an id from [`SYSTEM_STATS`].
-    pub system_stat: String,
+    /// The reading beside the notification mark: an id from [`STATS`].
+    pub stat: String,
+    /// The reading beside the mark of the System module there was up to
+    /// 0.36, in files from then. [`BarSettings::sanitized`] makes it
+    /// [`BarSettings::stat`], where that module was on the bar.
+    #[serde(skip_serializing)]
+    pub system_stat: Option<String>,
     /// Whether the bar pops up the volume and the brightness for a moment
     /// when a key changes them.
     pub level_popup: bool,
@@ -388,7 +393,8 @@ impl Default for BarSettings {
             sound_panel: true,
             mixer: String::new(),
             volume_tiger: "orange".into(),
-            system_stat: "cpu_temp".into(),
+            stat: "none".into(),
+            system_stat: None,
             level_popup: true,
             bluetooth: String::new(),
             night_light_temperature: 4000,
@@ -489,8 +495,8 @@ impl BarSettings {
         if self.power_layout != "column" {
             self.power_layout = "row".into();
         }
-        if !SYSTEM_STATS.iter().any(|(id, _)| *id == self.system_stat) {
-            self.system_stat = "cpu_temp".into();
+        if !STATS.iter().any(|(id, _)| *id == self.stat) {
+            self.stat = "none".into();
         }
         if !VOLUME_MARKS.iter().any(|(id, _)| *id == self.volume_tiger) {
             self.volume_tiger = "orange".into();
@@ -500,15 +506,13 @@ impl BarSettings {
 }
 
 impl BarSettings {
-    /// For settings, or a theme, from when there were more modules: each is
-    /// now the one in [`NOW_IN`]. A bar with readings and no System module
-    /// keeps the first of them beside its mark.
+    /// For settings from when there were more modules: each is now the one in
+    /// [`NOW_IN`], and the reading the bar had is beside the notification
+    /// mark.
     fn move_modules(&mut self) {
-        if !self.modules.iter().any(|m| m == "system") {
-            if let Some(m) = self.modules.iter().find(|m| NOW_IN.contains(&(m.as_str(), "system")))
-            {
-                self.system_stat = m.clone();
-            }
+        let was = self.system_stat.take();
+        if let Some(stat) = old_stat(&self.modules, was.as_deref()) {
+            self.stat = stat;
         }
         for m in &mut self.modules {
             if let Some((_, now)) = NOW_IN.iter().find(|(was, _)| was == m) {
@@ -530,6 +534,16 @@ impl BarSettings {
         }
         out
     }
+}
+
+/// The reading a bar from before [`BarSettings::stat`] showed: its System
+/// module's, else the first that was a module of its own. `None` for a bar
+/// that had neither, which shows none now.
+pub fn old_stat(modules: &[String], system_stat: Option<&str>) -> Option<String> {
+    if modules.iter().any(|m| m == "system") {
+        return Some(system_stat.unwrap_or("cpu_temp").to_string());
+    }
+    modules.iter().find(|m| STATS.iter().any(|(id, _)| id == m)).cloned()
 }
 
 /// What the bar needs that depends on the machine: worked out when its
@@ -863,7 +877,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["print_status"] = json!(settings.print_status);
     out["print_done"] = json!(settings.print_done);
     out["volume_tiger"] = json!(settings.volume_tiger);
-    out["system_stat"] = json!(settings.system_stat);
+    out["stat"] = json!(settings.stat);
     out["level_popup"] = json!(settings.level_popup);
     out["sound_panel"] = json!(settings.sound_panel);
     out["profile_tools"] = json!(machine.profiles);
@@ -1305,22 +1319,25 @@ mod control_tests {
 
     #[test]
     fn a_module_there_is_no_more_becomes_the_one_that_does_what_it_did() {
-        let of = |modules: &[&str], stat: &str| {
+        let of = |modules: &[&str], stat: Option<&str>| {
             let s = BarSettings {
                 modules: modules.iter().map(|m| m.to_string()).collect(),
-                system_stat: stat.into(),
+                system_stat: stat.map(String::from),
                 ..Default::default()
             }
             .sanitized();
-            (s.modules, s.system_stat)
+            assert_eq!(s.system_stat, None, "asked once");
+            (s.modules, s.stat)
         };
-        let (modules, stat) = of(&["clock", "gpu_temp", "cpu", "power"], "cpu_temp");
-        assert_eq!(modules, ["clock", "system", "notifications"], "the power menu is kept too");
+        let (modules, stat) = of(&["clock", "gpu_temp", "cpu", "power"], None);
+        assert_eq!(modules, ["clock", "notifications"], "the power menu is kept too");
         assert_eq!(stat, "gpu_temp", "the first reading there was");
-        let (modules, stat) = of(&["system", "cpu", "brightness", "notifications"], "memory");
-        assert_eq!(modules, ["system", "notifications"]);
-        assert_eq!(stat, "memory", "what the System module shows was chosen");
-        assert_eq!(of(&["bluetooth", "network"], "cpu").0, ["wireless"]);
+        let (modules, stat) = of(&["system", "cpu", "brightness"], Some("memory"));
+        assert_eq!(modules, ["notifications"]);
+        assert_eq!(stat, "memory", "what the System module showed was chosen");
+        assert_eq!(of(&["system"], Some("none")).1, "none", "only its icon");
+        assert_eq!(of(&["clock", "notifications"], Some("cpu_temp")).1, "none", "it was off");
+        assert_eq!(of(&["bluetooth", "network"], None).0, ["wireless"]);
         for (was, now) in NOW_IN {
             assert!(!MODULES.iter().any(|(id, _)| id == was), "{was} is still a module");
             assert!(MODULES.iter().any(|(id, _)| id == now), "{now} is not one");
