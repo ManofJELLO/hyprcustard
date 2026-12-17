@@ -1148,6 +1148,8 @@ pub const FIELDS: &[Field] = &[
     f("voice", "end_silence_ms", "Pause that ends a sentence", "Milliseconds", Kind::Int(100, 5000), "1500"),
     f("voice", "no_speech_timeout_ms", "Give up listening after", "Milliseconds with no speech", Kind::Int(1000, 60000), "6000"),
     f("voice", "max_utterance_secs", "Longest question", "Seconds", Kind::Int(1, 300), "30"),
+    f("voice", "cancel_echo", "Talk over a reply", "Takes its own voice out of what the mic hears, so it hears you over its reply on speakers", Kind::Bool, "true"),
+    f("voice", "ignore_quieter_by", "Ignore quieter voices", "In a conversation, a voice this many decibels quieter than yours is ignored: a TV, or someone across the room. Lower it if a TV still gets through, raise it if you are ignored; 0 ignores nobody", Kind::Float(0.0, 40.0), "9"),
     f("voice", "hold_mic_while_speaking", "Keep the mic open while speaking", "Needed for Bluetooth headsets", Kind::Bool, "true"),
     f("voice", "conversation", "Conversation mode", "After a spoken reply, listen again until the popup closes", Kind::Bool, "true"),
     f("voice", "hang_up_after_secs", "Hang up after", "Seconds of silence in a conversation; 0 waits for the popup to close", Kind::Int(0, 3600), "60"),

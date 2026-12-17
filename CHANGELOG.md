@@ -14,6 +14,8 @@ workflow puts each version's section on its GitHub release.
 - The chosen row in a list is drawn as the sidebar's is, so its text is
   readable in every color scheme: shaders, effects, window rules, animations.
 - A shader parameter's labels stay inside their card in a narrow window.
+- The Fishsticks page has the two voice settings new in Fishsticks & Custard
+  0.20: talking over a reply, and ignoring quieter voices such as a TV's.
 
 ## 0.34.0
 
