@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.37.0
 
 - **One icon for notifications, stats and hotkeys.** The system icon is gone.
   CPU load, memory and both temperatures are at the top of the notification
