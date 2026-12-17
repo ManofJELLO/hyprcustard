@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.36.0
 
 - **No more tray icon.** Right-click hyprcustard's mark on the bar to open the
   app, or start it from any launcher. Closing the window now quits it, asking
