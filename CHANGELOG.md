@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.35.0
 
 - **A simpler bar.** The screen's brightness, the night light and the power
   profile moved into the notification panel, each where the machine has it.
