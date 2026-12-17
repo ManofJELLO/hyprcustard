@@ -2,9 +2,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
 
-// The default output's volume, by the shouting tiger (TigerMark): its speed
-// lines show the level, and go when muted; hovering gives the number. Click mutes, scroll changes it
-// by 1%, right-click opens the bar's sound panel under it, or the mixer the
+// The default output's volume, as a drawing (VolumeMark), a shouting tiger
+// or a boom box, that shows the level and the mute; hovering gives the
+// number. Click mutes, scroll changes it by 1%, right-click opens the bar's sound panel under it, or the mixer the
 // Bar page names when it has the panel off.
 Module {
     id: vol
@@ -26,14 +26,13 @@ Module {
     text: Config.glyphs ? ""
           : (!ready ? "No audio" : muted ? "Muted" : "Vol " + percent + "%")
     minText: Config.glyphs ? "" : "Vol 100%"
-    icon: Config.glyphs ? tigerIcon : null
+    icon: Config.glyphs ? markIcon : null
 
     Component {
-        id: tigerIcon
-        TigerMark {
+        id: markIcon
+        VolumeMark {
             muted: vol.muted || !vol.ready
-            mono: Config.volumeTiger === "mono"
-            waves: vol.percent === 0 ? 0 : Math.min(3, Math.ceil(vol.percent / 34))
+            level: vol.percent / 100
             size: Math.min(Math.round(Theme.fontSize * 1.65), Config.height - 8)
         }
     }

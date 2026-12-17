@@ -15,6 +15,9 @@ workflow puts each version's section on its GitHub release.
   over, with the first of the readings it had.
 - The separate Bluetooth and Network modules are gone: Wireless shows both in
   one mark, and takes their place on a bar that had either.
+- **A boom box for the volume.** Another icon beside the shouting tiger, in
+  color or black and white: a jagged explosion around it reaches further the
+  louder it is. Choose it under Volume icon on the Bar page.
 - The launcher's button is hyprcustard's mark: click it for your apps,
   right-click it for hyprcustard.
 

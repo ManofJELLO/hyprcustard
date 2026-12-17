@@ -82,8 +82,9 @@ Singleton {
     readonly property var powerItems: get("power_items", ["lock", "logout", "suspend", "reboot", "shutdown"])
     readonly property bool powerColumn: get("power_layout", "row") === "column"
     readonly property bool powerIcons: get("power_icons", true)
-    // "orange", or "mono": the volume's tiger in black and white.
-    readonly property string volumeTiger: get("volume_tiger", "orange")
+    // The volume's drawing: the tiger, "orange" or "mono" (black and white),
+    // or "boombox" or "boombox-mono".
+    readonly property string volumeMark: get("volume_tiger", "orange")
     // The reading the System module shows: "cpu_temp", "gpu_temp", "cpu",
     // "memory", or "none".
     readonly property string systemStat: get("system_stat", "cpu_temp")

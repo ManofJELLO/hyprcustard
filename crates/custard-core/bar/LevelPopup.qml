@@ -113,13 +113,12 @@ PanelWindow {
             width: Math.ceil(mark.size * 1.3)
             height: mark.size
 
-            TigerMark {
+            VolumeMark {
                 visible: root.kind === "volume"
                 anchors.centerIn: parent
                 size: mark.size
-                mono: Config.volumeTiger === "mono"
                 muted: root.muted
-                waves: root.volume <= 0 ? 0 : Math.min(3, Math.ceil(root.volume * 100 / 34))
+                level: root.volume
             }
             Text {
                 visible: root.kind !== "volume"

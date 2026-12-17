@@ -65,6 +65,8 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Caret.qml", include_str!("../bar/Caret.qml").as_bytes()),
     ("AlertMark.qml", include_str!("../bar/AlertMark.qml").as_bytes()),
     ("TigerMark.qml", include_str!("../bar/TigerMark.qml").as_bytes()),
+    ("BoomMark.qml", include_str!("../bar/BoomMark.qml").as_bytes()),
+    ("VolumeMark.qml", include_str!("../bar/VolumeMark.qml").as_bytes()),
     ("CustardMark.qml", include_str!("../bar/CustardMark.qml").as_bytes()),
     ("ClockModule.qml", include_str!("../bar/ClockModule.qml").as_bytes()),
     ("WorkspacesModule.qml", include_str!("../bar/WorkspacesModule.qml").as_bytes()),
@@ -154,6 +156,14 @@ const NOW_IN: &[(&str, &str)] = &[
 /// Mixers the volume module can open, best first.
 const MIXERS: &[&str] = &["pwvucontrol", "pavucontrol", "pavucontrol-qt", "hyprpwcenter"];
 
+/// What the volume can be drawn as, with what the page calls it.
+pub const VOLUME_MARKS: &[(&str, &str)] = &[
+    ("orange", "Shouting tiger"),
+    ("mono", "Shouting tiger, black and white"),
+    ("boombox", "Boom box"),
+    ("boombox-mono", "Boom box, black and white"),
+];
+
 /// What the System module can show on the bar, with what the page calls it.
 pub const SYSTEM_STATS: &[(&str, &str)] = &[
     ("cpu_temp", "CPU temperature"),
@@ -234,8 +244,8 @@ pub struct BarSettings {
     /// What right-clicking the volume runs when the sound panel is off, and
     /// what the panel's link opens. Empty: a mixer that is installed.
     pub mixer: String,
-    /// The volume's tiger: `orange`, or `mono` (black and white, its tongue
-    /// still red).
+    /// The volume's drawing, one of [`VOLUME_MARKS`]. Named for the first
+    /// there was, the tiger, as settings and themes have it.
     pub volume_tiger: String,
     /// The reading the System module shows: an id from [`SYSTEM_STATS`].
     pub system_stat: String,
@@ -482,7 +492,7 @@ impl BarSettings {
         if !SYSTEM_STATS.iter().any(|(id, _)| *id == self.system_stat) {
             self.system_stat = "cpu_temp".into();
         }
-        if self.volume_tiger != "mono" {
+        if !VOLUME_MARKS.iter().any(|(id, _)| *id == self.volume_tiger) {
             self.volume_tiger = "orange".into();
         }
         self
@@ -1253,6 +1263,10 @@ mod control_tests {
         assert_eq!(s.power_items, ["lock", "shutdown"]);
         assert_eq!(s.power_layout, "row");
         assert_eq!(s.volume_tiger, "orange");
+        for (id, _) in VOLUME_MARKS {
+            let s = BarSettings { volume_tiger: id.to_string(), ..Default::default() }.sanitized();
+            assert_eq!(s.volume_tiger, *id);
+        }
         for style in BAR_STYLES {
             let s = BarSettings { style: style.to_string(), ..Default::default() }.sanitized();
             assert_eq!(s.style, *style);

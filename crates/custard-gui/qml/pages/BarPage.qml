@@ -765,14 +765,15 @@ Item {
                 FieldRow {
                     width: parent.width
                     visible: page.hasModule("volume")
-                    label: "Volume's tiger"
+                    label: "Volume icon"
                     hint: page.choice.icons === "glyphs" || (page.choice.icons !== "text" && page.bar.nerdFont)
                           ? "" : "Shown when the bar shows icons (Icons, above); with words it shows Vol."
                     Dropdown {
                         width: 260
-                        model: ["Orange", "Black and white"]
-                        currentIndex: page.choice.volume_tiger === "mono" ? 1 : 0
-                        onActivated: function (index) { page.set({ volume_tiger: index === 1 ? "mono" : "orange" }) }
+                        readonly property var ids: (page.bar.volumeMarks || []).map(function (m) { return m.id })
+                        model: (page.bar.volumeMarks || []).map(function (m) { return m.label })
+                        currentIndex: ids.indexOf(page.choice.volume_tiger)
+                        onActivated: function (index) { page.set({ volume_tiger: ids[index] }) }
                     }
                 }
                 FieldRow {

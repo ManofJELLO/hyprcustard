@@ -657,6 +657,10 @@ impl Session {
             })).collect::<Vec<_>>(),
             // Where print jobs would come from.
             "cups": std::path::Path::new("/run/cups/cups.sock").exists(),
+            "volumeMarks": bar::VOLUME_MARKS.iter().map(|(id, label)| json!({
+                "id": id,
+                "label": label,
+            })).collect::<Vec<_>>(),
             "systemStats": bar::SYSTEM_STATS.iter().map(|(id, label)| json!({
                 "id": id,
                 "label": label,
