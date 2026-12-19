@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.39.1
 
 - A saved theme again keeps what its colors were made from (the wallpaper or
   scheme, the style, the contrast) when the Colors page has not been opened,
