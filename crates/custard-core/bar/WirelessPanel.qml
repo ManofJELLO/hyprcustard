@@ -34,7 +34,7 @@ PanelWindow {
     WifiBackend {
         id: wifiBackend
         active: root.open || root.visible
-        wanted: Config.has("wireless")
+        onListed: root.arrive()
     }
 
     readonly property var adapter: Bluetooth.defaultAdapter
@@ -119,11 +119,29 @@ PanelWindow {
             showAt(screen, x);
     }
 
+    // The networks are read when the panel is asked for, and it opens once
+    // they are in, a few hundredths of a second later: its rows are the ones
+    // it opens with. It does not wait long for a service that is slow.
     function showAt(screen, x) {
-        if (open || Date.now() - clearedAt < 300)
+        if (open || opening.running || Date.now() - clearedAt < 300)
             return;
         root.screen = screen ?? Config.menuScreen();
         root.atX = x;
+        opening.start();
+        root.wifi.read();
+    }
+    Timer {
+        id: opening
+        interval: 300
+        onTriggered: root.appear()
+    }
+    function arrive() {
+        if (!opening.running)
+            return;
+        opening.stop();
+        root.appear();
+    }
+    function appear() {
         root.take();
         open = true;
         keys.forceActiveFocus();
@@ -148,6 +166,7 @@ PanelWindow {
     readonly property int slotWidth: Math.ceil(wideWord.advanceWidth) + 24
 
     function hide() {
+        opening.stop();
         open = false;
     }
 

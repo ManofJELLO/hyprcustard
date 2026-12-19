@@ -17,10 +17,12 @@ Scope {
     id: wifi
 
     // While the wireless panel is open: scan, and keep the list fresh.
+    // Closed, nothing here runs but for the one read that finds out what
+    // runs the Wi-Fi and whether it is on, and that again when the network
+    // goes.
     property bool active: false
-    // While the wireless mark is on the bar at all: read now and then, so
-    // the panel opens with the list.
-    property bool wanted: true
+    // The list was read, or could not be.
+    signal listed()
 
     readonly property bool nmHere: !!wifi.nm && wifi.nm.here
     readonly property string kind: nmHere ? "networkmanager" : iwd.found ? "iwd" : ""
@@ -41,6 +43,14 @@ Scope {
         else
             iwd.run(["busctl", "set-property", "net.connman.iwd", iwd.device, "net.connman.iwd.Device",
                      "Powered", "b", on ? "true" : "false"]);
+    }
+    // Read the list now; `listed` says when it is in. NetworkManager's is
+    // kept up to date by Quickshell.
+    function read() {
+        if (wifi.nmHere)
+            wifi.listed();
+        else
+            iwd.refresh();
     }
     function scan() {
         if (!wifi.nmHere && iwd.device !== "")
@@ -123,7 +133,18 @@ Scope {
                   "NameHasOwner", "s", "org.freedesktop.NetworkManager"]
         stdout: StdioCollector { onStreamFinished: wifi.nmRunning = text.trim() === "b true" }
     }
-    Component.onCompleted: nmProbe.running = true
+    Component.onCompleted: {
+        nmProbe.running = true;
+        iwd.refresh();
+    }
+    // Off the network: because its radio was turned off, or not.
+    Connections {
+        target: Link
+        function onChecked() {
+            if (Link.kind === "none")
+                iwd.refresh();
+        }
+    }
 
     // --- iwd ------------------------------------------------------------------
     QtObject {
@@ -177,6 +198,7 @@ Scope {
                 all = JSON.parse(text).data[0];
             } catch (e) {
                 iwd.found = false;
+                wifi.listed();
                 return;
             }
             const v = (o, k) => o && o[k] ? o[k].data : undefined;
@@ -222,6 +244,7 @@ Scope {
                 signals.running = true;
             } else {
                 iwd.list = [];
+                wifi.listed();
             }
         }
 
@@ -241,6 +264,7 @@ Scope {
                 signal: by[n.key] === undefined ? 0 : Math.max(0, Math.min(1, (by[n.key] + 90) / 45)),
                 busy: n.key === wifi.pending && !n.connected
             })));
+            wifi.listed();
         }
 
         function refresh() {
@@ -288,13 +312,11 @@ Scope {
             Qt.callLater(iwd.next);
         }
     }
-    // Fresh every few seconds while the panel is open, and now and then
-    // while it is closed, so it opens with the list already there.
+    // Fresh every few seconds, while the panel is open.
     Timer {
-        interval: wifi.active ? 3000 : 30000
-        running: !wifi.nmHere && (wifi.wanted || wifi.active)
+        interval: 3000
+        running: !wifi.nmHere && wifi.active
         repeat: true
-        triggeredOnStart: true
         onTriggered: iwd.refresh()
     }
     onActiveChanged: {

@@ -4540,13 +4540,19 @@ pub fn eval(code: &str) -> Result<()> {
 
 /// Read every option the page offers from the running compositor.
 ///
-/// One `hyprctl repl` call, answering a line per option. An option the
-/// compositor does not know (an older Hyprland) is simply missing from the
-/// result.
+/// An option the compositor does not know (an older Hyprland) is simply
+/// missing from the result.
 pub fn read_live() -> Result<BTreeMap<String, LookValue>> {
+    live_from(&crate::hyprctl::ask(&live_questions())?)
+}
+
+/// What [`read_live`] asks, for [`crate::hyprctl::ask`]: one piece of Lua,
+/// answering a line per option, then whether each option that follows
+/// another was set.
+pub fn live_questions() -> Vec<String> {
     let keys: Vec<String> = OPTIONS.iter().map(|o| lua_quote(o.key)).collect();
     let code = format!(
-        "local function n(x) return string.format('%.6g', x) end \
+        "repl local function n(x) return string.format('%.6g', x) end \
          local function hex(s) return string.format('%08x', tonumber(s)) end \
          local out = {{}} \
          for _, k in ipairs({{ {keys} }}) do \
@@ -4568,13 +4574,29 @@ pub fn read_live() -> Result<BTreeMap<String, LookValue>> {
          return table.concat(out, '\\n')",
         keys = keys.join(", ")
     );
-    let mut live = parse_live(&hyprctl_lua("repl", &code)?);
+    let follows = follow_keys().map(|k| format!("getoption {}", k.replace('.', ":")));
+    std::iter::once(code).chain(follows).collect()
+}
+
+/// The options that show another's value until they are set.
+fn follow_keys() -> impl Iterator<Item = &'static str> {
+    OPTIONS.iter().filter(|o| !o.follows.is_empty()).map(|o| o.key)
+}
+
+/// The look, from the replies to [`live_questions`].
+pub fn live_from(replies: &[String]) -> Result<BTreeMap<String, LookValue>> {
+    let (values, follows) =
+        replies.split_first().ok_or_else(|| Error::Hyprctl("no reply".into()))?;
+    if values.starts_with("error:") {
+        return Err(Error::Hyprctl(clean_lua_error(values)));
+    }
+    let mut live = parse_live(values);
 
     // An unset "follows" option reads back as white, not as the value it is
     // actually using. Only `getoption` says whether it was set.
-    for o in OPTIONS.iter().filter(|o| !o.follows.is_empty()) {
-        if !crate::hyprctl::option_is_set(&o.key.replace('.', ":")).unwrap_or(true) {
-            live.remove(o.key);
+    for (key, reply) in follow_keys().zip(follows) {
+        if crate::hyprctl::option_is_set_in(reply) == Some(false) {
+            live.remove(key);
         }
     }
     Ok(live)

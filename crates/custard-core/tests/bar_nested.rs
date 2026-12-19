@@ -1561,3 +1561,182 @@ cat > /dev/null
         wait_for(5, || bar_layers(&nested.sig).is_empty().then_some(()));
     }
 }
+
+/// The network is read when it changes, not on a timer, and the list of
+/// networks when the wireless panel is opened: it opens with the ones there
+/// now. Stand-ins for `ip`, `busctl` and `iwctl` play the network and iwd, so
+/// the machine's own is neither read nor told to scan.
+#[test]
+#[ignore = "starts a nested Hyprland and Quickshell"]
+fn the_wifi_list_is_read_when_the_panel_opens() {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    let home = at("config");
+    let config = at("nested.lua");
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x900\", position = \"0x0\", scale = 1 })\n",
+    )
+    .unwrap();
+
+    std::fs::create_dir(at("bin")).unwrap();
+    let stand_in = |name: &str, body: &str| {
+        let body = body.replace("DIR", &dir.path().display().to_string());
+        std::fs::write(at("bin").join(name), format!("#!/bin/sh\n{body}")).unwrap();
+        std::fs::set_permissions(at("bin").join(name), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+    };
+    stand_in(
+        "ip",
+        "echo \"ip $*\" >> DIR/log\ncase \"$*\" in\n\
+         monitor*) exec tail -n0 -F DIR/events 2>/dev/null ;;\n\
+         'route show default') cat DIR/route ;;\n\
+         *addr*) echo '9: eth9    inet 10.0.0.5/24 scope global eth9' ;;\nesac\n",
+    );
+    stand_in(
+        "busctl",
+        "echo \"busctl $*\" >> DIR/log\ncase \"$*\" in\n\
+         *NameHasOwner*) echo 'b false' ;;\n\
+         *GetManagedObjects*) sleep \"$(cat DIR/wait)\"; cat DIR/objects ;;\n\
+         *GetOrderedNetworks*) echo '{\"data\":[[]]}' ;;\nesac\n",
+    );
+    stand_in("iwctl", "");
+    stand_in("nmcli", "");
+    let networks = |n: usize| {
+        let mut all = serde_json::json!({ "/d": {
+            "net.connman.iwd.Device": { "Mode": { "data": "station" }, "Powered": { "data": true },
+                                        "Name": { "data": "wlan9" } },
+            "net.connman.iwd.Station": { "Scanning": { "data": false } },
+        } });
+        for i in 0..n {
+            all[format!("/d/{i}")] = serde_json::json!({ "net.connman.iwd.Network": {
+                "Device": { "data": "/d" }, "Name": { "data": format!("Net {i}") },
+                "Type": { "data": "psk" }, "Connected": { "data": false },
+            } });
+        }
+        std::fs::write(at("objects"), serde_json::json!({ "data": [all] }).to_string()).unwrap();
+    };
+    let wait = |s: &str| std::fs::write(at("wait"), s).unwrap();
+    networks(1);
+    wait("0");
+    std::fs::write(at("events"), "").unwrap();
+    std::fs::write(at("route"), "default via 10.0.0.1 dev eth9 proto dhcp\n").unwrap();
+
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, ..Default::default() };
+    let bus = private_bus();
+    let nested = start_hyprland(&config);
+    bar::install(&home, &BarSettings::default(), &machine, &scheme).unwrap();
+    let d = bar::dir(&home);
+    let shell = std::fs::read_to_string(d.join("shell.qml")).unwrap();
+    let end = shell.rfind('}').unwrap();
+    std::fs::write(
+        d.join("shell.qml"),
+        format!(
+            "{}    IpcHandler {{ target: \"test\"; function link(): string \
+             {{ return Link.kind + \" \" + Link.address; }} }}\n}}\n",
+            &shell[..end]
+        ),
+    )
+    .unwrap();
+    let log_path = at("qs.log");
+    let log = std::fs::File::create(&log_path).unwrap();
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut qs = Command::new(&program)
+        .arg("-p")
+        .arg(&d)
+        .env("PATH", format!("{}:{path}", at("bin").display()))
+        .env("WAYLAND_DISPLAY", &nested.socket)
+        .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .env("QT_QPA_PLATFORM", "wayland")
+        .stdin(Stdio::null())
+        .stdout(log.try_clone().unwrap())
+        .stderr(log)
+        .spawn()
+        .expect("start Quickshell");
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let call = |args: &[&str]| {
+            let out = Command::new(&program)
+                .args(["ipc", "--pid", &qs.id().to_string(), "call"])
+                .args(args)
+                .env("WAYLAND_DISPLAY", &nested.socket)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {out:?}");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let asked = |what: &str| {
+            let text = std::fs::read_to_string(at("log")).unwrap_or_default();
+            text.lines().filter(|l| l.contains(what)).count()
+        };
+        let menus = || layers_named(&nested.sig, bar::MENU_LAYER);
+        let opened = |how_long: f32| {
+            let start = Instant::now();
+            call(&["wireless", "open"]);
+            let panel = wait_for(6, || menus().first().copied()).expect("the panel opens");
+            let took = start.elapsed().as_secs_f32();
+            assert!(took < how_long, "it took {took} s to open");
+            panel.3
+        };
+        let shut = || {
+            call(&["wireless", "close"]);
+            wait_for(5, || menus().is_empty().then_some(())).expect("the panel closes");
+            std::thread::sleep(Duration::from_millis(400));
+        };
+
+        wait_for(6, || (bar_layers(&nested.sig).len() == 1).then_some(())).expect("the bar");
+        wait_for(5, || (call(&["test", "link"]) == "ethernet 10.0.0.5/24").then_some(()))
+            .unwrap_or_else(|| panic!("the network: {}", call(&["test", "link"])));
+        std::thread::sleep(Duration::from_millis(1000));
+
+        // Nothing changes, so nothing is asked.
+        let before = std::fs::read_to_string(at("log")).unwrap();
+        std::thread::sleep(Duration::from_secs(12));
+        assert_eq!(std::fs::read_to_string(at("log")).unwrap(), before);
+        assert_eq!(asked("GetManagedObjects"), 1, "{before}");
+
+        // The network goes: several lines at once are one read of it.
+        let reads = asked("ip route");
+        std::fs::write(at("route"), "").unwrap();
+        let mut events = std::fs::File::options().append(true).open(at("events")).unwrap();
+        for _ in 0..5 {
+            writeln!(events, "Deleted default via 10.0.0.1 dev eth9").unwrap();
+        }
+        wait_for(5, || (call(&["test", "link"]) == "none").then_some(())).expect("it is seen");
+        assert_eq!(asked("ip route"), reads + 1);
+
+        // The panel opens with the networks there are now.
+        let one = opened(1.5);
+        shut();
+        networks(4);
+        let four = opened(1.5);
+        shot(&nested.socket, "wireless-four");
+        assert!(four > one + 60, "{one} with one network, {four} with four");
+        shut();
+        // Closed again, it asks no more; a slow service does not keep it.
+        std::thread::sleep(Duration::from_millis(500));
+        let lists = asked("GetManagedObjects");
+        std::thread::sleep(Duration::from_secs(4));
+        assert_eq!(asked("GetManagedObjects"), lists);
+        wait("3");
+        opened(1.5);
+    }));
+    let _ = qs.kill();
+    let _ = qs.wait();
+    let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+    if let Err(e) = result {
+        eprintln!("{text}\n{}", std::fs::read_to_string(at("log")).unwrap_or_default());
+        std::panic::resume_unwind(e);
+    }
+    let bad: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains("Link.qml") || l.contains("Wireless") || l.contains("WifiBackend"))
+        .collect();
+    assert!(bad.is_empty(), "{bad:#?}");
+}

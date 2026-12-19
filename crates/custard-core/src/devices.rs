@@ -38,13 +38,14 @@ impl Present {
 
 /// What is connected now: udev's database, and Hyprland's list when it is
 /// running.
-pub fn detect() -> Present {
+///
+/// `hyprland` is what `hyprctl -j devices` says, or nothing when it is not
+/// running.
+pub fn detect(hyprland: &str) -> Present {
     let mut p = from_udev(Path::new("/run/udev/data"));
-    if let Ok(text) = crate::hyprctl::run_args(&["-j", "devices"]) {
-        let found = from_hyprland(&text);
-        p.tablet |= found.tablet;
-        p.touch |= found.touch;
-    }
+    let found = from_hyprland(hyprland);
+    p.tablet |= found.tablet;
+    p.touch |= found.touch;
     p
 }
 

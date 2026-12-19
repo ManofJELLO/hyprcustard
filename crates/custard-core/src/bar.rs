@@ -115,6 +115,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("WirelessMark.qml", include_str!("../bar/WirelessMark.qml").as_bytes()),
     ("WifiBackend.qml", include_str!("../bar/WifiBackend.qml").as_bytes()),
     ("WifiNm.qml", include_str!("../bar/WifiNm.qml").as_bytes()),
+    ("Link.qml", include_str!("../bar/Link.qml").as_bytes()),
     ("WirelessModule.qml", include_str!("../bar/WirelessModule.qml").as_bytes()),
     ("WirelessPanel.qml", include_str!("../bar/WirelessPanel.qml").as_bytes()),
     ("SoundPanel.qml", include_str!("../bar/SoundPanel.qml").as_bytes()),

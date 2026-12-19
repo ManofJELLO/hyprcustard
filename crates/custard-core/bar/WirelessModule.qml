@@ -1,15 +1,11 @@
 import QtQuick
 import Quickshell
 import Quickshell.Bluetooth
-import Quickshell.Io
 
 // Wi-Fi (or the wired network) and Bluetooth in one mark (WirelessMark):
 // the arcs are the network's signal, the corner star Bluetooth, blue while
 // a device is connected. Click opens the wireless panel under it.
-//
-// The network is read from the default
-// route, so it works whatever runs the network: NetworkManager, iwd,
-// systemd-networkd.
+// The network is read by Link.
 Module {
     id: wl
 
@@ -18,11 +14,11 @@ Module {
     property real barLeft: 0
     property var barScreen: null
 
-    property string kind: "none"
-    property string ifname: ""
-    property string ssid: ""
-    property int strength: 0
-    property string address: ""
+    readonly property string kind: Link.kind
+    readonly property string ifname: Link.ifname
+    readonly property string ssid: Link.ssid
+    readonly property int strength: Link.strength
+    readonly property string address: Link.address
 
     readonly property var adapter: Bluetooth.defaultAdapter
     readonly property bool btOn: adapter !== null && adapter.enabled
@@ -65,53 +61,5 @@ Module {
             return;
         wl.dismissTooltip();
         wl.panel.toggleAt(wl.barScreen, wl.barLeft + wl.mapToItem(null, wl.width / 2, 0).x);
-    }
-
-    Process {
-        id: probe
-        command: ["sh", "-c", `
-            dev=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
-            [ -z "$dev" ] && { echo none; exit; }
-            addr=$(ip -4 -o addr show "$dev" 2>/dev/null | awk '{print $4; exit}')
-            if [ -d "/sys/class/net/$dev/wireless" ]; then
-                ssid=""
-                if command -v nmcli >/dev/null 2>&1; then
-                    ssid=$(nmcli -t -f active,ssid dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -n1)
-                fi
-                if [ -z "$ssid" ] && command -v iwctl >/dev/null 2>&1; then
-                    ssid=$(iwctl station "$dev" show 2>/dev/null | sed 's/\\x1b\\[[0-9;]*m//g' \\
-                        | sed -n 's/^ *Connected network  *//p' | sed 's/ *$//')
-                fi
-                if [ -z "$ssid" ] && command -v iw >/dev/null 2>&1; then
-                    ssid=$(iw dev "$dev" link 2>/dev/null | sed -n 's/^[[:space:]]*SSID: //p')
-                fi
-                level=$(awk -v d="$dev:" '$1 == d { gsub(/\\./, "", $4); print $4 }' /proc/net/wireless)
-                printf 'wifi\\t%s\\t%s\\t%s\\t%s\\n' "$dev" "$addr" "$ssid" "$level"
-            else
-                printf 'ethernet\\t%s\\t%s\\n' "$dev" "$addr"
-            fi
-        `]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const f = text.trim().split("\t");
-                wl.kind = f[0] || "none";
-                wl.ifname = f[1] ?? "";
-                wl.address = f[2] ?? "";
-                wl.ssid = f[3] ?? "";
-                // -90 dBm is 0%, -45 dBm is 100%.
-                const dbm = Number(f[4]);
-                wl.strength = isNaN(dbm) || f[4] === undefined || f[4] === "" ? 0
-                    : Math.max(0, Math.min(100, Math.round((dbm + 90) / 45 * 100)));
-            }
-        }
-    }
-
-    Timer {
-        // Sooner while the panel is open, so a new connection shows.
-        interval: wl.panel && wl.panel.open ? 2000 : 5000
-        running: wl.shown
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: probe.running = true
     }
 }

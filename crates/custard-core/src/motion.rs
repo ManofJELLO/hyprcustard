@@ -207,8 +207,18 @@ pub struct LiveMotion {
 
 /// Read the running animation setup.
 pub fn read_live() -> Result<LiveMotion> {
-    let (animations, curves) = crate::hyprctl::animations()?;
-    Ok(LiveMotion {
+    Ok(live_of(crate::hyprctl::animations()?))
+}
+
+/// The same, from `hyprctl -j animations`.
+pub fn live_in(json: &str) -> Result<LiveMotion> {
+    Ok(live_of(crate::hyprctl::animations_in(json)?))
+}
+
+fn live_of(
+    (animations, curves): (Vec<crate::preview::look::Animation>, Vec<crate::preview::look::Curve>),
+) -> LiveMotion {
+    LiveMotion {
         set: animations
             .into_iter()
             .filter(|a| a.overridden && find(&a.name).is_some())
@@ -232,7 +242,7 @@ pub fn read_live() -> Result<LiveMotion> {
                 (c.name, points)
             })
             .collect(),
-    })
+    }
 }
 
 /// The curves the user's own config defines, read from its text, with their

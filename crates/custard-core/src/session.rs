@@ -3430,12 +3430,22 @@ impl Session {
 
 /// Ask the compositor what is on screen.
 ///
-/// Free of `Session`, and so free of anything the UI thread owns: three
-/// `hyprctl` processes are roughly a dropped frame's worth of work, which is
-/// no business of a thread that is meant to be drawing.
+/// Free of `Session`, and so free of anything the UI thread owns: starting
+/// programs and waiting for them is no business of a thread that is meant to
+/// be drawing.
 pub fn probe_live() -> Live {
     let running = hyprctl::is_running();
-    let loaded = if running { hyprctl::loaded_plugins().unwrap_or_default() } else { Vec::new() };
+    // One `hyprctl` for all of it: this is asked every five seconds for as
+    // long as the window is open.
+    let mut questions: Vec<String> =
+        ["plugin list", "clients", "layers", "animations", "devices", "monitors all", "version"]
+            .map(String::from)
+            .to_vec();
+    let look_at = questions.len();
+    questions.extend(look::live_questions());
+    let replies = if running { hyprctl::ask(&questions).unwrap_or_default() } else { Vec::new() };
+    let reply = |i: usize| replies.get(i).map(String::as_str).unwrap_or_default();
+    let loaded = hyprctl::plugins_in(reply(0));
     Live {
         running,
         plugin_loaded: loaded.iter().any(|n| n == "HyprWindowShade"),
@@ -3443,17 +3453,13 @@ pub fn probe_live() -> Live {
         old_bars_loaded: loaded.iter().any(|n| n == titlebars::OLD_PLUGIN),
         old_bars_enabled: crate::hyprpm::list()
             .is_ok_and(|l| l.iter().any(|p| p.name == titlebars::OLD_PLUGIN && p.enabled)),
-        classes: if running { hyprctl::classes().unwrap_or_default() } else { Vec::new() },
-        namespaces: if running {
-            hyprctl::layer_namespaces().unwrap_or_default()
-        } else {
-            Vec::new()
-        },
-        look: if running { look::read_live().unwrap_or_default() } else { BTreeMap::new() },
-        motion: if running { motion::read_live().unwrap_or_default() } else { Default::default() },
-        devices: crate::devices::detect(),
-        displays: if running { crate::displays::read().unwrap_or_default() } else { Vec::new() },
-        version: if running { crate::setup::running_version() } else { None },
+        classes: hyprctl::classes_in(reply(1)).unwrap_or_default(),
+        namespaces: hyprctl::layer_namespaces_in(reply(2)).unwrap_or_default(),
+        look: look::live_from(replies.get(look_at..).unwrap_or_default()).unwrap_or_default(),
+        motion: motion::live_in(reply(3)).unwrap_or_default(),
+        devices: crate::devices::detect(reply(4)),
+        displays: crate::displays::parse(reply(5)).unwrap_or_default(),
+        version: crate::setup::version_of(reply(6)),
         watch_running: !colors::follow::running_pids().is_empty(),
         watch_status: colors::follow::read_status(),
     }

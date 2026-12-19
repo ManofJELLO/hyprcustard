@@ -35,6 +35,33 @@ fn run(args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Ask several questions at once, with one `hyprctl`: the reply to each, in
+/// order, as `hyprctl -j` gives it. One it does not know is answered in
+/// words, where its reply would be.
+///
+/// For what is asked over and over: a process for each question is most of
+/// what asking costs.
+pub fn ask(questions: &[String]) -> Result<Vec<String>> {
+    // `;` is what ends one question and starts the next.
+    if let Some(q) = questions.iter().find(|q| q.contains(';')) {
+        return Err(Error::Hyprctl(format!("`{q}` cannot be asked among others")));
+    }
+    let replies = split_replies(&run(&["--batch", "-j", &questions.join(" ; ")])?);
+    if replies.len() != questions.len() {
+        return Err(Error::Hyprctl(format!(
+            "{} replies to {} questions",
+            replies.len(),
+            questions.len()
+        )));
+    }
+    Ok(replies)
+}
+
+/// A batch's replies: hyprctl puts two empty lines between one and the next.
+fn split_replies(out: &str) -> Vec<String> {
+    out.split("\n\n\n").map(|r| r.trim().to_string()).collect()
+}
+
 // ---------------------------------------------------------------------------
 // Clients
 // ---------------------------------------------------------------------------
@@ -62,18 +89,21 @@ pub struct Client {
 
 /// List open windows.
 pub fn clients() -> Result<Vec<Client>> {
-    let json = run(&["-j", "clients"])?;
+    parse_clients(&run(&["-j", "clients"])?)
+}
+
+fn parse_clients(json: &str) -> Result<Vec<Client>> {
     let raw: Vec<RawClient> =
-        serde_json::from_str(&json).map_err(|e| Error::Hyprctl(format!("clients: {e}")))?;
+        serde_json::from_str(json).map_err(|e| Error::Hyprctl(format!("clients: {e}")))?;
     Ok(raw
         .into_iter()
         .map(|c| Client { class: c.class, title: c.title, initial_class: c.initial_class })
         .collect())
 }
 
-/// Distinct window classes currently on screen, sorted.
-pub fn classes() -> Result<Vec<String>> {
-    let set: BTreeSet<String> = clients()?
+/// Distinct window classes on screen, sorted, from `hyprctl -j clients`.
+pub fn classes_in(json: &str) -> Result<Vec<String>> {
+    let set: BTreeSet<String> = parse_clients(json)?
         .into_iter()
         .flat_map(|c| [c.class, c.initial_class])
         .filter(|s| !s.is_empty())
@@ -97,13 +127,12 @@ struct RawLayer {
     namespace: String,
 }
 
-/// Distinct layer namespaces currently mapped, sorted.
+/// Distinct layer namespaces mapped, sorted, from `hyprctl -j layers`.
 ///
 /// These are what `layershader` and the layer animations take.
-pub fn layer_namespaces() -> Result<Vec<String>> {
-    let json = run(&["-j", "layers"])?;
+pub fn layer_namespaces_in(json: &str) -> Result<Vec<String>> {
     let raw: std::collections::HashMap<String, RawMonitorLayers> =
-        serde_json::from_str(&json).map_err(|e| Error::Hyprctl(format!("layers: {e}")))?;
+        serde_json::from_str(json).map_err(|e| Error::Hyprctl(format!("layers: {e}")))?;
 
     let set: BTreeSet<String> = raw
         .into_values()
@@ -220,14 +249,18 @@ pub fn plugin_loaded() -> Result<bool> {
 
 /// The names of the plugins loaded into the running compositor.
 pub fn loaded_plugins() -> Result<Vec<String>> {
+    Ok(plugins_in(&run(&["-j", "plugin", "list"])?))
+}
+
+/// The same, from `hyprctl -j plugin list`.
+pub fn plugins_in(json: &str) -> Vec<String> {
     #[derive(Deserialize)]
     struct Loaded {
         name: String,
     }
-    let json = run(&["-j", "plugin", "list"])?;
     // With nothing loaded, hyprctl answers in words rather than with `[]`.
     let list: Vec<Loaded> = serde_json::from_str(json.trim()).unwrap_or_default();
-    Ok(list.into_iter().map(|p| p.name).collect())
+    list.into_iter().map(|p| p.name).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -342,11 +375,10 @@ fn option(name: &str) -> Option<RawOption> {
 }
 
 /// Whether the config set an option at all, as opposed to it holding
-/// Hyprland's default. `None` when Hyprland cannot be asked.
-pub fn option_is_set(name: &str) -> Option<bool> {
-    let out = run(&["getoption", name, "-j"]).ok()?;
-    let parsed: RawOption = serde_json::from_str(&out).ok()?;
-    Some(parsed.set)
+/// Hyprland's default, from `hyprctl -j getoption`. `None` when the reply
+/// does not say.
+pub fn option_is_set_in(json: &str) -> Option<bool> {
+    serde_json::from_str::<RawOption>(json).ok().map(|o| o.set)
 }
 
 /// An integer option, or `None` when it is missing or another type.
@@ -402,8 +434,14 @@ pub fn option_bool(name: &str) -> Option<bool> {
 /// the curves.
 pub fn animations(
 ) -> Result<(Vec<crate::preview::look::Animation>, Vec<crate::preview::look::Curve>)> {
-    let out = run(&["animations", "-j"])?;
-    let (animations, curves) = serde_json::from_str(&out)
+    animations_in(&run(&["animations", "-j"])?)
+}
+
+/// The same, from `hyprctl -j animations`.
+pub fn animations_in(
+    json: &str,
+) -> Result<(Vec<crate::preview::look::Animation>, Vec<crate::preview::look::Curve>)> {
+    let (animations, curves) = serde_json::from_str(json)
         .map_err(|e| Error::Hyprctl(format!("could not read the animation list: {e}")))?;
     Ok((animations, curves))
 }
@@ -420,6 +458,22 @@ mod tests {
         let raw: Vec<RawClient> = serde_json::from_str(json).unwrap();
         assert_eq!(raw.len(), 2);
         assert_eq!(raw[1].initial_class, "chrome");
+    }
+
+    /// Verbatim from hyprctl 0.57.2: what it does not know, and a plugin
+    /// list with nothing in it, are answered in words.
+    #[test]
+    fn a_batch_is_one_reply_for_each_question() {
+        let out = "no plugins loaded\n\n\n[{\n    \"class\": \"kitty\",\n\n    \"title\": \"a\\n\\n\\nb\"\n}]\n\n\n\
+                   unknown request\n\n\n{\"option\": \"misc:vrr\", \"int\": 1, \"set\": true }\n";
+        let r = split_replies(out);
+        assert_eq!(r.len(), 4, "{r:?}");
+        assert!(plugins_in(&r[0]).is_empty());
+        assert_eq!(classes_in(&r[1]).unwrap(), ["kitty"]);
+        assert!(layer_namespaces_in(&r[2]).is_err());
+        assert_eq!(option_is_set_in(&r[3]), Some(true));
+        assert_eq!(option_is_set_in(&r[2]), None);
+        assert!(ask(&["repl return 1; return 2".into()]).is_err());
     }
 
     #[test]
