@@ -48,12 +48,21 @@ Item {
     // it is in use. A new scheme from the Colors page draws it again.
     property string custardFor: ""
 
-    Component.onCompleted: App.run("toolkits.refresh")
+    // Set once the Connections below are listening: a preview drawn before is
+    // answered at once, and one asked for while the page is being built would
+    // be waited for forever.
+    property bool built: false
+    Component.onCompleted: {
+        App.run("toolkits.refresh")
+        page.built = true
+        page.showCurrent()
+    }
     onVisibleChanged: if (visible) App.run("toolkits.refresh")
 
     // Once the lists are in, show what is in use.
-    onViewChanged: {
-        if (!page.view.scanned)
+    onViewChanged: page.showCurrent()
+    function showCurrent() {
+        if (!page.built || !page.view.scanned)
             return
         if (page.gtkPick === "" && page.found.gtk && page.gtk.now)
             page.previewGtk(page.gtk.now)

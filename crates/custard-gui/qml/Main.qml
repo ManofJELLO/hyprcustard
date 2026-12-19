@@ -628,144 +628,102 @@ ApplicationWindow {
                 }
                 currentIndex: window.currentPage
 
-                Item {
-                    OverviewPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    OverviewPage {}
                 }
-                Item {
-                    ThemesPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    ThemesPage {}
                 }
-                Item {
-                    WallpaperPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    WallpaperPage {}
                 }
-                Item {
-                    ColorsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    ColorsPage {}
                 }
-                Item {
-                    LookPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    LookPage {}
                 }
-                Item {
-                    AnimationPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    AnimationPage {}
                 }
-                Item {
-                    LookRulesPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    LookRulesPage {}
                 }
-                Item {
-                    TitleBarsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    TitleBarsPage {}
                 }
-                Item {
-                    EffectsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    EffectsPage {}
                 }
-                Item {
-                    ShadersPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    ShadersPage {}
                 }
-                Item {
-                    IconsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    IconsPage {}
                 }
-                Item {
-                    ToolkitsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    ToolkitsPage {}
                 }
-                Item {
-                    BarPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    BarPage {}
                 }
-                Item {
-                    NotificationsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    NotificationsPage {}
                 }
-                Item {
-                    LockPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    LockPage {}
                 }
-                Item {
-                    BindsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    BindsPage {}
                 }
-                Item {
-                    AppsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    AppsPage {}
                 }
-                Item {
-                    FscPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    FscPage {}
                 }
-                Item {
-                    DisplaysPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    DisplaysPage {}
                 }
-                Item {
+                LazyPage {
+                    margins: Theme.pageMargin
                     LookPage {
                         section: "behavior"
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
                     }
                 }
-                Item {
-                    InputPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    InputPage {}
                 }
-                Item {
-                    PluginsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    // It keeps the output of every hyprpm job, and the Title
+                    // bars page starts them too.
+                    needed: App.jobOwner === "hyprpm"
+                    PluginsPage {}
                 }
-                Item {
-                    SettingsPage {
-                        anchors.fill: parent
-                        anchors.margins: Theme.pageMargin
-                    }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    SettingsPage {}
                 }
             }
 

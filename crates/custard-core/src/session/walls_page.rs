@@ -175,17 +175,16 @@ impl Session {
 
     /// Take a scan made away from the UI thread.
     pub fn set_wall_scan(&mut self, scan: walls::Scan) {
+        self.remember_mpvpaper(&scan.procs);
         self.wall_scan = Some(scan);
-        self.remember_mpvpaper();
         // The found folders come from it.
         self.refresh_desk();
     }
 
-    /// Keep the user's own mpvpaper command when the scan shows one running,
+    /// Keep the user's own mpvpaper command when it is among the processes,
     /// for a pick made after another program has taken over.
-    fn remember_mpvpaper(&mut self) {
-        let Some(seen) = self.wall_scan.as_ref().and_then(|s| setter::users_mpvpaper(&s.procs))
-        else {
+    fn remember_mpvpaper(&mut self, procs: &[(u32, Vec<String>)]) {
+        let Some(seen) = setter::users_mpvpaper(procs) else {
             return;
         };
         if seen != self.settings.wallpaper.mpvpaper {
@@ -232,6 +231,9 @@ impl Session {
             .filter(|m| !m.is_empty())
             .map(String::from);
         let procs = session_processes(true);
+        // This pick may end it, and a theme can make one with the Wallpaper
+        // page, which scans, never opened.
+        self.remember_mpvpaper(&procs);
         let running = setter::running(&procs);
         let program =
             walls::pick_program(&self.settings.wallpaper.program, &running).ok_or_else(|| {
@@ -302,8 +304,8 @@ impl Session {
 
     fn finish_wall(&mut self, job: &WallJob, outcome: WallOutcome) -> Result<Option<String>> {
         self.wall_busy = false;
+        self.remember_mpvpaper(&outcome.scan.procs);
         self.wall_scan = Some(outcome.scan);
-        self.remember_mpvpaper();
         if let Err(e) = outcome.result {
             return Err(Error::other(e));
         }

@@ -18,6 +18,7 @@ fn main() {
         "qml/components/FitText.qml",
         "qml/components/Inset.qml",
         "qml/components/LabeledSlider.qml",
+        "qml/components/LazyPage.qml",
         "qml/components/OpacityNote.qml",
         "qml/components/LineEdit.qml",
         "qml/components/PageScroll.qml",

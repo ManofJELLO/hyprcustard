@@ -21,8 +21,6 @@ Card {
         if (card.visible && App.ready)
             App.run("keys.refresh", {})
     }
-    readonly property bool ready: App.ready
-    onReadyChanged: card.look()
     onVisibleChanged: card.look()
     Component.onCompleted: card.look()
 

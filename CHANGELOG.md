@@ -3,6 +3,17 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Changing a setting no longer makes the window stutter.** Each change made
+  the app start about ten small programs to ask the desktop the same questions
+  again, with the window frozen meanwhile. It now remembers the answers and
+  asks again only when they can have changed.
+- **The app opens sooner and uses about half the memory.** A page is built the
+  first time you open it, not all 23 at the start. That first time, the biggest
+  pages take about a quarter of a second to appear.
+- The moving picture on the Animation page stops while another page is open.
+
 ## 0.38.0
 
 - **The bar's blur matches your windows'.** Hyprland blurs only the wallpaper

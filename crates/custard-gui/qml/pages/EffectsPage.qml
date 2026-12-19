@@ -35,9 +35,9 @@ Item {
             }
             currentIndex: tabs.current
 
-            RulesPage {}
-            LayersPage {}
-            PreviewPage {}
+            LazyPage { RulesPage {} }
+            LazyPage { LayersPage {} }
+            LazyPage { PreviewPage {} }
         }
     }
 }

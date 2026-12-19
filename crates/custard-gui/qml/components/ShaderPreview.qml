@@ -77,8 +77,8 @@ Item {
             App.previewStop()
     }
 
-    // Pages live in a StackLayout and are all built at startup, so this fires
-    // at window teardown and not a moment before. Leaving the page is
+    // A page once built is kept (see LazyPage), so this fires at window
+    // teardown and not a moment before. Leaving the page is
     // `onVisibleChanged` below; this is the app closing.
     Component.onDestruction: pane.stopIfMine()
 

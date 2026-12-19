@@ -34,8 +34,8 @@ Item {
             }
             currentIndex: tabs.current
 
-            YourLookTab {}
-            SavedThemesTab {}
+            LazyPage { YourLookTab {} }
+            LazyPage { SavedThemesTab {} }
         }
     }
 }

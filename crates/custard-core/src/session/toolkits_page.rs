@@ -75,6 +75,11 @@ impl Session {
         name: &str,
         payload: &Value,
     ) -> Result<Option<String>> {
+        // A theme sets GTK's too, with the page perhaps never opened.
+        // `refresh` scans below.
+        if name != "toolkits.refresh" && self.desk.toolkit_scan.is_none() {
+            self.scan_toolkits();
+        }
         let home = paths::apps_config_home();
         let keep = self.settings.backups_to_keep;
         let theme = || {
@@ -440,7 +445,9 @@ impl Session {
 
     pub(super) fn scan_toolkits(&mut self) {
         self.desk.toolkits_found = installed();
-        self.desk.toolkit_scan = Some(self.read_toolkits());
+        let scan = self.read_toolkits();
+        self.desk.qt_custard = scan.qt_now.uses_custard();
+        self.desk.toolkit_scan = Some(scan);
     }
 
     /// What GTK and Qt are set to now, and what is installed for them.

@@ -36,8 +36,6 @@ Item {
         App.run("desktop.refresh", {})
         Backend.lockPicture()
     }
-    readonly property bool ready: App.ready
-    onReadyChanged: page.look()
     Component.onCompleted: page.look()
     onVisibleChanged: page.look()
 

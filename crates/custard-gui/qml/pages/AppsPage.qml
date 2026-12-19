@@ -18,8 +18,6 @@ Item {
         if (page.visible && App.ready)
             App.run("apps.refresh", {})
     }
-    readonly property bool ready: App.ready
-    onReadyChanged: page.look()
     Component.onCompleted: page.look()
     onVisibleChanged: page.look()
 

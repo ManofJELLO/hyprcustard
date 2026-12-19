@@ -66,14 +66,7 @@ impl Session {
         match id {
             "bar" => crate::bar::installed(&paths::apps_config_home()),
             "titlebars" => self.titlebars_here(),
-            "qt" => {
-                tt::custard_conf(&paths::apps_config_home()).is_file()
-                    || self
-                        .desk
-                        .toolkit_scan
-                        .as_ref()
-                        .is_some_and(|scan| scan.qt_now.uses_custard())
-            }
+            "qt" => tt::custard_conf(&paths::apps_config_home()).is_file() || self.desk.qt_custard,
             "fsc" => {
                 fsc::config_path().is_file() || (!cfg!(test) && paths::which("fscd").is_some())
             }

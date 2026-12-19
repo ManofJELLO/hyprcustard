@@ -98,6 +98,8 @@ struct Desk {
     targets: Vec<colors::targets::Target>,
     /// The desktop's fonts and icons, for showing the app's look.
     system: colors::hyprtoolkit::System,
+    /// Whether Qt apps draw with the Custard style.
+    qt_custard: bool,
     ffmpeg: bool,
     watch_installed: bool,
     following: Option<colors::ColorSettings>,
@@ -1328,6 +1330,7 @@ impl Session {
         self.desk = Desk {
             targets: colors::targets::all_in(&home, &config, &desktop),
             system: colors::hyprtoolkit::System::read_with(&home, &gsettings, &desktop),
+            qt_custard: crate::toolkit_themes::qt_now(&home, &desktop).uses_custard(),
             ffmpeg: colors::extract::have_ffmpeg(),
             watch_installed: colors::follow::binary().is_some(),
             following: colors::follow::following(),
@@ -4333,6 +4336,22 @@ mod tests {
         s.config_values = read_config_values(&cfg_path);
         s.config_buttons = read_config_buttons(&cfg_path);
         (dir, cfg_path, s)
+    }
+
+    /// The Icons page is built when it is first opened, and a saved theme
+    /// sets the cursor without it: what the theme is made of is still read.
+    #[test]
+    fn a_cursor_set_before_the_icons_page_was_opened_gets_all_its_lines() {
+        let (_dir, cfg, mut s) = rule_session("");
+        let theme = crate::icons::Places::session().user_themes.join("never-scanned-cursor");
+        std::fs::create_dir_all(&theme).unwrap();
+        std::fs::write(theme.join("manifest.hl"), "name = never-scanned-cursor\n").unwrap();
+        assert!(s.desk.icon_scan.is_none());
+        s.command("icons.setCursor", &json!({ "theme": "never-scanned-cursor", "size": 24 }))
+            .unwrap();
+        let text = std::fs::read_to_string(&cfg).unwrap();
+        assert!(text.contains("hl.env(\"HYPRCURSOR_THEME\", \"never-scanned-cursor\")"), "{text}");
+        std::fs::remove_dir_all(&theme).unwrap();
     }
 
     /// A command that only holds an edit skips the look at the desktop, so

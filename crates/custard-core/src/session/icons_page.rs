@@ -33,15 +33,17 @@ impl Session {
                 .map(str::to_string)
                 .ok_or_else(|| Error::other(format!("{name} needs a theme")))
         };
+        // A theme sets icons and cursors too, with the page perhaps never
+        // opened, and what it writes depends on what is installed.
+        if name == "icons.refresh" || self.desk.icon_scan.is_none() {
+            self.desk.icon_scan = Some(IconScan {
+                icons: icons::icon_themes(&places),
+                cursors: icons::cursor_themes(&places),
+                current: icons::current(&places),
+            });
+        }
         let result = match name {
-            "icons.refresh" => {
-                self.desk.icon_scan = Some(IconScan {
-                    icons: icons::icon_themes(&places),
-                    cursors: icons::cursor_themes(&places),
-                    current: icons::current(&places),
-                });
-                return Ok(None);
-            }
+            "icons.refresh" => return Ok(None),
             "icons.setIcons" => {
                 let theme = theme()?;
                 let changed = icons::set_icon_theme(&places, &theme, keep)?;
