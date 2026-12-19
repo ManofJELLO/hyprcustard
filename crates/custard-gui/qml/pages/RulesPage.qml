@@ -61,7 +61,8 @@ Item {
                 }
 
                 PillButton {
-                    text: "⧉"
+                    mark: "duplicate"
+                    Accessible.name: "Duplicate the selected rule"
                     tooltip: "Duplicate the selected rule"
                     enabled: page.selectedId !== ""
                     implicitWidth: Theme.rowHeight
@@ -70,7 +71,8 @@ Item {
                 }
 
                 PillButton {
-                    text: "✕"
+                    mark: "close"
+                    Accessible.name: "Delete the selected rule"
                     tooltip: "Delete the selected rule"
                     danger: true
                     enabled: page.selectedId !== ""
@@ -240,300 +242,309 @@ Item {
                 body: "Pick a rule on the left, or add one."
             }
 
-            PageScroll {
-                id: editorScroll
+            WhenNeeded {
+                when: page.selected !== null
                 anchors.fill: parent
-                visible: page.selected !== null
 
-                ColumnLayout {
-                    width: Math.min(editorScroll.availableWidth, Theme.contentMax)
-                    x: Math.round((editorScroll.availableWidth - width) / 2)
-                    spacing: Theme.pad
+                PageScroll {
+                    id: editorScroll
 
-                    // --- identity and match ---
-                    Card {
-                        Layout.fillWidth: true
-                        title: "Matches"
-                        subtitle: "Hyprland matches these as regular expressions. " +
-                                  "Leave a field empty to ignore it."
+                    ColumnLayout {
+                        width: Math.min(editorScroll.availableWidth, Theme.contentMax)
+                        x: Math.round((editorScroll.availableWidth - width) / 2)
+                        spacing: Theme.pad
 
-                        FieldRow {
-                            width: parent.width
-                            label: "Enabled"
-                            hint: "A disabled rule is kept here but not written to the config."
+                        // --- identity and match ---
+                        Card {
+                            Layout.fillWidth: true
+                            title: "Matches"
+                            subtitle: "Hyprland matches these as regular expressions. " +
+                                      "Leave a field empty to ignore it."
 
-                            Toggle {
-                                checked: page.selected ? page.selected.enabled : true
-                                onToggled: App.run("rule.setEnabled",
-                                                   { id: page.selectedId, enabled: checked })
-                            }
-                        }
-
-                        FieldRow {
-                            width: parent.width
-                            label: "Name"
-                            hint: "Shown in hyprctl's rule listing. Optional."
-
-                            LineEdit {
+                            FieldRow {
                                 width: parent.width
-                                text: page.selected ? page.selected.name : ""
-                                placeholderText: "kitty-reading-mode"
-                                onCommit: function (v) {
-                                    App.run("rule.setName", { id: page.selectedId, name: v })
+                                label: "Enabled"
+                                hint: "A disabled rule is kept here but not written to the config."
+
+                                Toggle {
+                                    checked: page.selected ? page.selected.enabled : true
+                                    onToggled: App.run("rule.setEnabled",
+                                                       { id: page.selectedId, enabled: checked })
                                 }
                             }
-                        }
 
-                        FieldRow {
-                            width: parent.width
-                            label: "class"
-                            hint: App.hyprlandRunning
-                                  ? "Open windows are offered in the list."
-                                  : "Hyprland is not running, so there is nothing to offer."
-
-                            RowLayout {
+                            FieldRow {
                                 width: parent.width
-                                spacing: Theme.gap
+                                label: "Name"
+                                hint: "Shown in hyprctl's rule listing. Optional."
 
                                 LineEdit {
-                                    id: classField
-                                    Layout.fillWidth: true
-                                    mono: true
-                                    text: page.selected && page.selected.match["class"]
-                                          ? page.selected.match["class"] : ""
-                                    placeholderText: "^(kitty)$"
-                                    onCommit: function (v) {
-                                        App.run("rule.setMatch", { id: page.selectedId, "class": v })
-                                    }
-                                }
-
-                                Dropdown {
-                                    Layout.preferredWidth: 150
-                                    visible: App.liveClasses.length > 0
-                                    model: ["open windows…"].concat(App.liveClasses)
-                                    currentIndex: 0
-                                    onActivated: function (index) {
-                                        if (index === 0)
-                                            return
-                                        var v = App.liveClasses[index - 1]
-                                        App.run("rule.setMatch", { id: page.selectedId, "class": v })
-                                        currentIndex = 0
-                                    }
-                                }
-                            }
-                        }
-
-                        FieldRow {
-                            width: parent.width
-                            label: "title"
-
-                            LineEdit {
-                                width: parent.width
-                                mono: true
-                                text: page.selected && page.selected.match["title"]
-                                      ? page.selected.match["title"] : ""
-                                onCommit: function (v) {
-                                    App.run("rule.setMatch", { id: page.selectedId, title: v })
-                                }
-                            }
-                        }
-
-                        FieldRow {
-                            width: parent.width
-                            label: "initial_class"
-
-                            LineEdit {
-                                width: parent.width
-                                mono: true
-                                text: page.selected && page.selected.match["initial_class"]
-                                      ? page.selected.match["initial_class"] : ""
-                                onCommit: function (v) {
-                                    App.run("rule.setMatch",
-                                            { id: page.selectedId, initialClass: v })
-                                }
-                            }
-                        }
-
-                        FieldRow {
-                            width: parent.width
-                            label: "initial_title"
-
-                            LineEdit {
-                                width: parent.width
-                                mono: true
-                                text: page.selected && page.selected.match["initial_title"]
-                                      ? page.selected.match["initial_title"] : ""
-                                onCommit: function (v) {
-                                    App.run("rule.setMatch",
-                                            { id: page.selectedId, initialTitle: v })
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            width: parent.width
-                            height: warnText.implicitHeight + Theme.gap * 2
-                            visible: page.selected !== null && page.selected.matchesEverything
-                            radius: Theme.radiusSmall
-                            color: Theme.wash(Theme.warn, 0.14)
-
-                            Text {
-                                id: warnText
-                                anchors.fill: parent
-                                anchors.margins: Theme.gap
-                                wrapMode: Text.WordWrap
-                                color: Theme.warn
-                                font.pixelSize: Theme.fontSizeSmall
-                                text: "Nothing is set, so this rule is written as class \".*\" and " +
-                                      "applies to every window. If that is not what you want, " +
-                                      "fill in a class."
-                            }
-                        }
-                    }
-
-                    // --- tags ---
-                    Repeater {
-                        model: App.tagGroups
-
-                        Card {
-                            id: groupCard
-
-                            required property var modelData
-
-                            Layout.fillWidth: true
-                            title: groupCard.modelData.label
-                            spacing: Theme.gap
-
-                            Repeater {
-                                model: groupCard.modelData.tags
-
-                                Item {
-                                    id: tagRow
-
-                                    required property var modelData
-
-                                    readonly property var tag: App.tagOf(page.selected,
-                                                                         tagRow.modelData.key)
-                                    readonly property bool isSet: tagRow.tag !== null
-
                                     width: parent.width
-                                    implicitHeight: tagColumn.implicitHeight
+                                    text: page.selected ? page.selected.name : ""
+                                    placeholderText: "kitty-reading-mode"
+                                    onCommit: function (v) {
+                                        App.run("rule.setName", { id: page.selectedId, name: v })
+                                    }
+                                }
+                            }
 
-                                    Column {
-                                        id: tagColumn
+                            FieldRow {
+                                width: parent.width
+                                label: "class"
+                                hint: App.hyprlandRunning
+                                      ? "Open windows are offered in the list."
+                                      : "Hyprland is not running, so there is nothing to offer."
+
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: Theme.gap
+
+                                    LineEdit {
+                                        id: classField
+                                        Layout.fillWidth: true
+                                        mono: true
+                                        text: page.selected && page.selected.match["class"]
+                                              ? page.selected.match["class"] : ""
+                                        placeholderText: "^(kitty)$"
+                                        onCommit: function (v) {
+                                            App.run("rule.setMatch", { id: page.selectedId, "class": v })
+                                        }
+                                    }
+
+                                    Dropdown {
+                                        Layout.preferredWidth: 150
+                                        visible: App.liveClasses.length > 0
+                                        model: ["open windows…"].concat(App.liveClasses)
+                                        currentIndex: 0
+                                        onActivated: function (index) {
+                                            if (index === 0)
+                                                return
+                                            var v = App.liveClasses[index - 1]
+                                            App.run("rule.setMatch", { id: page.selectedId, "class": v })
+                                            currentIndex = 0
+                                        }
+                                    }
+                                }
+                            }
+
+                            FieldRow {
+                                width: parent.width
+                                label: "title"
+
+                                LineEdit {
+                                    width: parent.width
+                                    mono: true
+                                    text: page.selected && page.selected.match["title"]
+                                          ? page.selected.match["title"] : ""
+                                    onCommit: function (v) {
+                                        App.run("rule.setMatch", { id: page.selectedId, title: v })
+                                    }
+                                }
+                            }
+
+                            FieldRow {
+                                width: parent.width
+                                label: "initial_class"
+
+                                LineEdit {
+                                    width: parent.width
+                                    mono: true
+                                    text: page.selected && page.selected.match["initial_class"]
+                                          ? page.selected.match["initial_class"] : ""
+                                    onCommit: function (v) {
+                                        App.run("rule.setMatch",
+                                                { id: page.selectedId, initialClass: v })
+                                    }
+                                }
+                            }
+
+                            FieldRow {
+                                width: parent.width
+                                label: "initial_title"
+
+                                LineEdit {
+                                    width: parent.width
+                                    mono: true
+                                    text: page.selected && page.selected.match["initial_title"]
+                                          ? page.selected.match["initial_title"] : ""
+                                    onCommit: function (v) {
+                                        App.run("rule.setMatch",
+                                                { id: page.selectedId, initialTitle: v })
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: warnText.implicitHeight + Theme.gap * 2
+                                visible: page.selected !== null && page.selected.matchesEverything
+                                radius: Theme.radiusSmall
+                                color: Theme.wash(Theme.warn, 0.14)
+
+                                Text {
+                                    id: warnText
+                                    anchors.fill: parent
+                                    anchors.margins: Theme.gap
+                                    wrapMode: Text.WordWrap
+                                    color: Theme.warn
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    text: "Nothing is set, so this rule is written as class \".*\" and " +
+                                          "applies to every window. If that is not what you want, " +
+                                          "fill in a class."
+                                }
+                            }
+                        }
+
+                        // --- tags ---
+                        Repeater {
+                            model: App.tagGroups
+
+                            Card {
+                                id: groupCard
+
+                                required property var modelData
+
+                                Layout.fillWidth: true
+                                title: groupCard.modelData.label
+                                spacing: Theme.gap
+
+                                Repeater {
+                                    model: groupCard.modelData.tags
+
+                                    Item {
+                                        id: tagRow
+
+                                        required property var modelData
+
+                                        readonly property var tag: App.tagOf(page.selected,
+                                                                             tagRow.modelData.key)
+                                        readonly property bool isSet: tagRow.tag !== null
+
                                         width: parent.width
-                                        spacing: 3
+                                        implicitHeight: tagColumn.implicitHeight
 
-                                        RowLayout {
+                                        Column {
+                                            id: tagColumn
                                             width: parent.width
-                                            spacing: Theme.gap
+                                            spacing: 3
 
-                                            FitText {
-                                                Layout.preferredWidth: 150
-                                                text: tagRow.modelData.label
-                                                color: tagRow.isSet ? Theme.fg : Theme.fgDim
-                                                font.pixelSize: Theme.fontSize
-                                                font.weight: tagRow.isSet ? Font.DemiBold : Font.Normal
-                                                elide: Text.ElideRight
+                                            RowLayout {
+                                                width: parent.width
+                                                spacing: Theme.gap
 
-                                                HoverHandler {
-                                                    id: tagHover
-                                                }
-                                                Tip {
-                                                    visible: tagHover.hovered
-                                                    delay: 400
-                                                    text: tagRow.modelData.help
-                                                }
-                                            }
+                                                FitText {
+                                                    Layout.preferredWidth: 150
+                                                    text: tagRow.modelData.label
+                                                    color: tagRow.isSet ? Theme.fg : Theme.fgDim
+                                                    font.pixelSize: Theme.fontSize
+                                                    font.weight: tagRow.isSet ? Font.DemiBold : Font.Normal
+                                                    elide: Text.ElideRight
 
-                                            // Flag-valued tags are a switch.
-                                            Toggle {
-                                                Layout.fillWidth: true
-                                                visible: tagRow.modelData.kind === "flag"
-                                                checked: tagRow.isSet
-                                                onToggled: {
-                                                    App.run("rule.setTag", {
-                                                        id: page.selectedId,
-                                                        slot: tagRow.modelData.key,
-                                                        flag: checked
-                                                    })
-                                                }
-                                            }
-
-                                            // Path-valued tags are a shader picker.
-                                            ShaderPicker {
-                                                Layout.fillWidth: true
-                                                visible: tagRow.modelData.kind === "path"
-                                                path: tagRow.tag && tagRow.tag.path
-                                                      ? tagRow.tag.path : ""
-                                                duration: tagRow.tag ? tagRow.tag.duration : null
-                                                isDefault: tagRow.tag
-                                                           ? tagRow.tag.isDefault === true : false
-                                                showDuration: tagRow.modelData.takesDuration
-                                                secondsMeaning: tagRow.modelData.seconds
-                                                showDefault: tagRow.modelData.supportsDefault
-                                                onPicked: function (path, duration, isDefault) {
-                                                    if (path === "") {
-                                                        App.run("rule.clearTag", {
-                                                            id: page.selectedId,
-                                                            slot: tagRow.modelData.key
-                                                        })
-                                                        return
+                                                    HoverHandler {
+                                                        id: tagHover
                                                     }
-                                                    App.run("rule.setTag", {
-                                                        id: page.selectedId,
-                                                        slot: tagRow.modelData.key,
-                                                        path: path,
-                                                        duration: duration,
-                                                        isDefault: isDefault
-                                                    })
+                                                    Tip {
+                                                        visible: tagHover.hovered
+                                                        delay: 400
+                                                        text: tagRow.modelData.help
+                                                    }
+                                                }
+
+                                                // Flag-valued tags are a switch.
+                                                WhenNeeded {
+                                                    when: tagRow.modelData.kind === "flag"
+                                                    Layout.fillWidth: true
+
+                                                    Toggle {
+                                                        checked: tagRow.isSet
+                                                        onToggled: {
+                                                            App.run("rule.setTag", {
+                                                                id: page.selectedId,
+                                                                slot: tagRow.modelData.key,
+                                                                flag: checked
+                                                            })
+                                                        }
+                                                    }
+                                                }
+
+                                                // Path-valued tags are a shader picker.
+                                                WhenNeeded {
+                                                    when: tagRow.modelData.kind === "path"
+                                                    Layout.fillWidth: true
+
+                                                    ShaderPicker {
+                                                        path: tagRow.tag && tagRow.tag.path
+                                                              ? tagRow.tag.path : ""
+                                                        duration: tagRow.tag ? tagRow.tag.duration : null
+                                                        isDefault: tagRow.tag
+                                                                   ? tagRow.tag.isDefault === true : false
+                                                        showDuration: tagRow.modelData.takesDuration
+                                                        secondsMeaning: tagRow.modelData.seconds
+                                                        showDefault: tagRow.modelData.supportsDefault
+                                                        onPicked: function (path, duration, isDefault) {
+                                                            if (path === "") {
+                                                                App.run("rule.clearTag", {
+                                                                    id: page.selectedId,
+                                                                    slot: tagRow.modelData.key
+                                                                })
+                                                                return
+                                                            }
+                                                            App.run("rule.setTag", {
+                                                                id: page.selectedId,
+                                                                slot: tagRow.modelData.key,
+                                                                path: path,
+                                                                duration: duration,
+                                                                isDefault: isDefault
+                                                            })
+                                                        }
+                                                    }
                                                 }
                                             }
-                                        }
 
-                                        // Warnings that only matter once the tag is set.
-                                        Text {
-                                            width: parent.width
-                                            visible: tagRow.isSet
-                                                     && tagRow.tag.isDefault === true
-                                                     && tagRow.modelData.supportsDefault
-                                                     && !tagRow.modelData.defaultDocumented
-                                            leftPadding: 158
-                                            wrapMode: Text.WordWrap
-                                            color: Theme.warn
-                                            font.pixelSize: Theme.fontSizeSmall
-                                            text: "The plugin documents _default for the eight core " +
-                                                  "tags; this one is not among them. Test it before " +
-                                                  "relying on it."
-                                        }
-
-                                        Text {
-                                            width: parent.width
-                                            visible: {
-                                                if (!tagRow.isSet || !tagRow.tag.path)
-                                                    return false
-                                                var s = App.shaderByPath(tagRow.tag.path)
-                                                return s !== null && s.isAnimation
-                                                       && s.duration === null
-                                                       && (tagRow.tag.duration === null
-                                                           || tagRow.tag.duration === undefined)
+                                            // Warnings that only matter once the tag is set.
+                                            Text {
+                                                width: parent.width
+                                                visible: tagRow.isSet
+                                                         && tagRow.tag.isDefault === true
+                                                         && tagRow.modelData.supportsDefault
+                                                         && !tagRow.modelData.defaultDocumented
+                                                leftPadding: 158
+                                                wrapMode: Text.WordWrap
+                                                color: Theme.warn
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                text: "The plugin documents _default for the eight core " +
+                                                      "tags; this one is not among them. Test it before " +
+                                                      "relying on it."
                                             }
-                                            leftPadding: 158
-                                            wrapMode: Text.WordWrap
-                                            color: Theme.warn
-                                            font.pixelSize: Theme.fontSizeSmall
-                                            text: "This shader animates on progress but declares no " +
-                                                  "duration, so the plugin uses 0.3s and warns once " +
-                                                  "per edit. Set one here or in the shader."
+
+                                            Text {
+                                                width: parent.width
+                                                visible: {
+                                                    if (!tagRow.isSet || !tagRow.tag.path)
+                                                        return false
+                                                    var s = App.shaderByPath(tagRow.tag.path)
+                                                    return s !== null && s.isAnimation
+                                                           && s.duration === null
+                                                           && (tagRow.tag.duration === null
+                                                               || tagRow.tag.duration === undefined)
+                                                }
+                                                leftPadding: 158
+                                                wrapMode: Text.WordWrap
+                                                color: Theme.warn
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                text: "This shader animates on progress but declares no " +
+                                                      "duration, so the plugin uses 0.3s and warns once " +
+                                                      "per edit. Set one here or in the shader."
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Item {
-                        Layout.preferredHeight: Theme.pad
+                        Item {
+                            Layout.preferredHeight: Theme.pad
+                        }
                     }
                 }
             }

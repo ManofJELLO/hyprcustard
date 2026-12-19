@@ -41,7 +41,49 @@ Item {
     property int logLines: 0
     property bool lastTransient: false
 
-    Component.onCompleted: App.run("fsc.refresh")
+    // FSC's settings, a card for each part of its config. An agent's card
+    // shows while that agent is the one chosen.
+    readonly property var sections: [
+        { section: "agent", title: "Agent" },
+        { section: "claude", title: "Claude", agent: "claude" },
+        { section: "codex", title: "Codex", agent: "codex" },
+        { section: "antigravity", title: "Antigravity", agent: "antigravity" },
+        { section: "opencode", title: "OpenCode", agent: "opencode" },
+        { section: "acp", title: "Custom agent", agent: "acp" },
+        { section: "ui", title: "Window" },
+        { section: "voice", title: "Voice" },
+        { section: "context", title: "What it can see" },
+        { section: "history", title: "Saved conversations" }
+    ]
+
+    // How many of those cards have their rows, from the top, as on the Look
+    // page: the ones that can be in view at once, the rest a card a frame.
+    // Those grow below what is there, so nothing in view moves.
+    property int sectionsBuilt: 0
+    function buildSections() {
+        // No row is shorter than this with its spacing, and the cards above
+        // hold the keys' rows and more than eight besides, so it is never
+        // too few.
+        var room = Math.max(page.height, 600) / 40 - (page.fsc.actions || []).length - 8
+        var n = 0
+        while (n < page.sections.length && room > 0) {
+            var s = page.sections[n]
+            room -= s.agent && s.agent !== page.backend ? 0 : page.fieldsIn(s.section).length
+            n += 1
+        }
+        page.sectionsBuilt = n
+    }
+    Timer {
+        interval: 16
+        repeat: true
+        running: page.sectionsBuilt < page.sections.length
+        onTriggered: page.sectionsBuilt += 1
+    }
+
+    Component.onCompleted: {
+        App.run("fsc.refresh")
+        page.buildSections()
+    }
     onVisibleChanged: if (visible) App.run("fsc.refresh")
 
     function setKeys(change) {
@@ -539,30 +581,26 @@ Item {
             }
 
             Repeater {
-                model: [
-                    { section: "agent", title: "Agent" },
-                    { section: "claude", title: "Claude", agent: "claude" },
-                    { section: "codex", title: "Codex", agent: "codex" },
-                    { section: "antigravity", title: "Antigravity", agent: "antigravity" },
-                    { section: "opencode", title: "OpenCode", agent: "opencode" },
-                    { section: "acp", title: "Custom agent", agent: "acp" },
-                    { section: "ui", title: "Window" },
-                    { section: "voice", title: "Voice" },
-                    { section: "context", title: "What it can see" },
-                    { section: "history", title: "Saved conversations" }
-                ]
+                model: page.sections
 
                 Card {
                     id: sectionCard
 
                     required property var modelData
+                    required property int index
 
                     Layout.fillWidth: true
-                    visible: !sectionCard.modelData.agent || sectionCard.modelData.agent === page.backend
+                    // Another agent's settings are made when it is picked.
+                    readonly property bool wanted: !sectionCard.modelData.agent
+                                                   || sectionCard.modelData.agent === page.backend
+                    readonly property bool due: sectionCard.wanted && sectionCard.index < page.sectionsBuilt
+                    property bool seen: false
+                    onDueChanged: if (sectionCard.due) sectionCard.seen = true
+                    visible: sectionCard.wanted
                     title: sectionCard.modelData.title
 
                     Repeater {
-                        model: page.fieldsIn(sectionCard.modelData.section)
+                        model: sectionCard.seen ? page.fieldsIn(sectionCard.modelData.section) : []
 
                         FieldRow {
                             id: row
@@ -589,20 +627,26 @@ Item {
                                 width: parent.width
                                 implicitHeight: Theme.rowHeight
 
-                                Toggle {
-                                    visible: row.modelData.kind === "bool"
+                                WhenNeeded {
+                                    when: row.modelData.kind === "bool"
                                     anchors.verticalCenter: parent.verticalCenter
-                                    checked: row.current === true
-                                    onToggled: page.stage(row.modelData.name, checked)
+
+                                    Toggle {
+                                        checked: row.current === true
+                                        onToggled: page.stage(row.modelData.name, checked)
+                                    }
                                 }
 
-                                Dropdown {
-                                    visible: row.modelData.kind === "choice"
+                                WhenNeeded {
+                                    when: row.modelData.kind === "choice"
                                     width: Math.min(parent.width, 260)
-                                    model: row.modelData.choices || []
-                                    currentIndex: (row.modelData.choices || []).indexOf(row.current)
-                                    onActivated: function (index) {
-                                        page.stage(row.modelData.name, row.modelData.choices[index])
+
+                                    Dropdown {
+                                        model: row.modelData.choices || []
+                                        currentIndex: (row.modelData.choices || []).indexOf(row.current)
+                                        onActivated: function (index) {
+                                            page.stage(row.modelData.name, row.modelData.choices[index])
+                                        }
                                     }
                                 }
 
@@ -610,84 +654,91 @@ Item {
                                 // first entry leaves FSC on its default; a font
                                 // set but not installed stays listed, so the
                                 // box says what is set.
-                                Dropdown {
-                                    id: fontPick
-                                    readonly property bool forFont: row.modelData.kind === "font"
-                                    readonly property string fallback: String(row.modelData["default"] || "")
-                                    readonly property string chosen: !fontPick.forFont || row.current === null
-                                                                     || row.current === undefined
-                                                                     || row.current === fontPick.fallback
-                                                                     ? "" : String(row.current)
-                                    readonly property bool missing: fontPick.chosen !== ""
-                                                                    && page.families.indexOf(fontPick.chosen) < 0
-                                    readonly property var values: !fontPick.forFont ? []
-                                        : [""].concat(fontPick.missing ? [fontPick.chosen] : [])
-                                              .concat(page.families)
-                                    visible: fontPick.forFont
+                                WhenNeeded {
+                                    when: row.modelData.kind === "font"
                                     width: Math.min(parent.width, 360)
-                                    model: fontPick.values.map(function (f) {
-                                        if (f === "")
-                                            return "FSC's default, " + fontPick.fallback
-                                                   + (page.families.indexOf(fontPick.fallback) < 0
-                                                      ? " (not installed)" : "")
-                                        return f === fontPick.chosen && fontPick.missing
-                                               ? f + " (not installed)" : f
-                                    })
-                                    currentIndex: fontPick.values.indexOf(fontPick.chosen)
-                                    onActivated: function (index) {
-                                        var v = fontPick.values[index]
-                                        if (v === "" ? (row.modelData.value === null && !row.changed)
-                                                     : v === row.current)
-                                            return
-                                        page.stage(row.modelData.name, v === "" ? null : v)
+
+                                    Dropdown {
+                                        id: fontPick
+                                        readonly property string fallback: String(row.modelData["default"] || "")
+                                        readonly property string chosen: row.current === null
+                                                                         || row.current === undefined
+                                                                         || row.current === fontPick.fallback
+                                                                         ? "" : String(row.current)
+                                        readonly property bool missing: fontPick.chosen !== ""
+                                                                        && page.families.indexOf(fontPick.chosen) < 0
+                                        readonly property var values: [""].concat(fontPick.missing ? [fontPick.chosen] : [])
+                                            .concat(page.families)
+                                        model: fontPick.values.map(function (f) {
+                                            if (f === "")
+                                                return "FSC's default, " + fontPick.fallback
+                                                       + (page.families.indexOf(fontPick.fallback) < 0
+                                                          ? " (not installed)" : "")
+                                            return f === fontPick.chosen && fontPick.missing
+                                                   ? f + " (not installed)" : f
+                                        })
+                                        currentIndex: fontPick.values.indexOf(fontPick.chosen)
+                                        onActivated: function (index) {
+                                            var v = fontPick.values[index]
+                                            if (v === "" ? (row.modelData.value === null && !row.changed)
+                                                         : v === row.current)
+                                                return
+                                            page.stage(row.modelData.name, v === "" ? null : v)
+                                        }
                                     }
                                 }
 
-                                LineEdit {
-                                    visible: row.modelData.kind === "list"
+                                WhenNeeded {
+                                    when: row.modelData.kind === "list"
                                     width: parent.width
-                                    text: page.sameList(row.current, row.modelData["default"])
-                                          ? "" : page.listText(row.current)
-                                    placeholderText: page.listText(row.modelData["default"])
-                                    onCommit: function (v) {
-                                        var t = v.trim()
-                                        var value = t === "" ? null : t.split(",").map(function (w) {
-                                            return w.trim()
-                                        }).filter(function (w) { return w !== "" })
-                                        if (value === null ? (row.modelData.value === null && !row.changed)
-                                                           : page.sameList(value, row.current))
-                                            return
-                                        page.stage(row.modelData.name, value)
+
+                                    LineEdit {
+                                        text: page.sameList(row.current, row.modelData["default"])
+                                              ? "" : page.listText(row.current)
+                                        placeholderText: page.listText(row.modelData["default"])
+                                        onCommit: function (v) {
+                                            var t = v.trim()
+                                            var value = t === "" ? null : t.split(",").map(function (w) {
+                                                return w.trim()
+                                            }).filter(function (w) { return w !== "" })
+                                            if (value === null ? (row.modelData.value === null && !row.changed)
+                                                               : page.sameList(value, row.current))
+                                                return
+                                            page.stage(row.modelData.name, value)
+                                        }
                                     }
                                 }
 
-                                LineEdit {
-                                    visible: row.modelData.kind === "text" || row.modelData.kind === "int"
-                                             || row.modelData.kind === "float"
+                                WhenNeeded {
+                                    when: row.modelData.kind === "text" || row.modelData.kind === "int"
+                                          || row.modelData.kind === "float"
                                     width: row.modelData.kind === "text" ? parent.width : Math.min(parent.width, 160)
-                                    mono: row.modelData.kind !== "text"
-                                    text: row.current === null || row.current === undefined
-                                          || row.current === row.modelData["default"] ? "" : String(row.current)
-                                    placeholderText: String(row.modelData["default"])
-                                    onCommit: function (v) {
-                                        var t = v.trim()
-                                        var kind = row.modelData.kind
-                                        var value
-                                        if (t === "")
-                                            value = null
-                                        else if (kind === "int")
-                                            value = parseInt(t, 10)
-                                        else if (kind === "float")
-                                            value = parseFloat(t)
-                                        else
-                                            value = t
-                                        if ((kind === "int" || kind === "float") && value !== null && isNaN(value))
-                                            return
-                                        var before = row.current
-                                        if (value === null ? (row.modelData.value === null && !row.changed)
-                                                           : value === before)
-                                            return
-                                        page.stage(row.modelData.name, value)
+
+                                    LineEdit {
+                                        mono: row.modelData.kind !== "text"
+                                        text: row.current === null || row.current === undefined
+                                              || row.current === row.modelData["default"] ? "" : String(row.current)
+                                        placeholderText: String(row.modelData["default"])
+                                        onCommit: function (v) {
+                                            var t = v.trim()
+                                            var kind = row.modelData.kind
+                                            var value
+                                            if (t === "")
+                                                value = null
+                                            else if (kind === "int")
+                                                value = parseInt(t, 10)
+                                            else if (kind === "float")
+                                                value = parseFloat(t)
+                                            else
+                                                value = t
+                                            if ((kind === "int" || kind === "float") && value !== null && isNaN(value))
+                                                return
+                                            var before = row.current
+                                            if (value === null ? (row.modelData.value === null && !row.changed)
+                                                               : value === before)
+                                                return
+                                            page.stage(row.modelData.name, value)
+                                        }
                                     }
                                 }
                             }

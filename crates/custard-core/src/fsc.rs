@@ -583,14 +583,8 @@ pub struct Facts {
     pub installed: Option<String>,
     /// Whether pacman is here, which is what the install button uses.
     pub pacman: bool,
-    /// Whether pacman.conf has the repository.
-    pub repo_configured: bool,
-    /// Whether pacman trusts the signing key.
-    pub key_trusted: bool,
     /// Whether `fscd` is running.
     pub running: bool,
-    /// Where the Claude Code CLI is, if it is on PATH.
-    pub claude: Option<String>,
     /// The agent that answers, as the config file has it.
     pub agent: AgentFacts,
     /// Where the speech models go.
@@ -824,24 +818,10 @@ pub fn facts(values: &Map<String, Value>) -> Facts {
         })
         .collect();
     whisper_models.sort();
-    let claude_bin = values
-        .get("claude.bin")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| "claude".into());
-    let pacman = paths::which("pacman").is_some();
     Facts {
         installed: version(),
-        pacman,
-        repo_configured: std::fs::read_to_string(PACMAN_CONF).is_ok_and(|t| has_repo(&t, PACKAGE)),
-        key_trusted: pacman && key_trusted(),
+        pacman: paths::which("pacman").is_some(),
         running: !crate::procs::named("fscd").is_empty(),
-        claude: paths::which(&claude_bin)
-            .or_else(|| {
-                let p = paths::expand(&claude_bin);
-                p.is_file().then_some(p)
-            })
-            .map(|p| paths::contract(&p)),
         agent: agent_facts(values),
         models_dir: paths::contract(&dir),
         missing_models: needed_models(values)
@@ -850,12 +830,6 @@ pub fn facts(values: &Map<String, Value>) -> Facts {
             .collect(),
         whisper_models,
     }
-}
-
-/// Whether pacman.conf has a section for the repository, not commented out.
-pub fn has_repo(conf: &str, repo: &str) -> bool {
-    let header = format!("[{repo}]");
-    conf.lines().any(|l| l.trim() == header)
 }
 
 fn version() -> Option<String> {
@@ -870,16 +844,6 @@ fn version() -> Option<String> {
     }
     let text = String::from_utf8_lossy(&out.stdout);
     text.split_whitespace().nth(1).map(str::to_string)
-}
-
-fn key_trusted() -> bool {
-    std::process::Command::new("pacman-key")
-        .args(["--list-keys", KEY_FINGERPRINT])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
 }
 
 // ---------------------------------------------------------------------------
@@ -1434,6 +1398,12 @@ pub fn read_config(path: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whether pacman.conf has a section for the repository, not commented out.
+    fn has_repo(conf: &str, repo: &str) -> bool {
+        let header = format!("[{repo}]");
+        conf.lines().any(|l| l.trim() == header)
+    }
 
     #[test]
     fn the_popups_faintest_part_follows_its_style() {

@@ -694,7 +694,8 @@ Item {
                                     }
                                     PillButton {
                                         compact: true
-                                        text: "✕"
+                                        mark: "close"
+                                        Accessible.name: "Remove"
                                         visible: page.selected !== null && page.selected.kind === "window"
                                                  && matchRow.field.unset !== true
                                         tooltip: "Stop matching on this"

@@ -96,6 +96,12 @@ pub mod qobject {
             error: &QString,
         );
 
+        /// A frame of the running preview is grabbed, at `url`, which is
+        /// another each time so QML can defeat its own image cache.
+        #[qsignal]
+        #[cxx_name = "previewFrameReady"]
+        fn preview_frame_ready(self: Pin<&mut Backend>, url: &QString);
+
         /// One line of output from the running hyprpm operation.
         ///
         /// `transient` marks a progress bar redrawn in place: it should
@@ -304,12 +310,11 @@ pub mod qobject {
         #[cxx_name = "previewUpdate"]
         fn preview_update(self: Pin<&mut Backend>, path: &QString);
 
-        /// Grab the current frame, as `{"path": ..., "n": ...}`.
-        ///
-        /// `n` changes every time so QML can defeat its own image cache.
+        /// Grab the current frame. Returns at once; `previewFrameReady`
+        /// comes with it. Asking again before then does nothing.
         #[qinvokable]
         #[cxx_name = "previewFrame"]
-        fn preview_frame(self: Pin<&mut Backend>) -> QString;
+        fn preview_frame(self: Pin<&mut Backend>);
     }
 
     impl cxx_qt::Initialize for Backend {}
@@ -321,7 +326,7 @@ pub mod qobject {
 }
 
 use core::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use custard_core::hyprpm;
@@ -384,6 +389,11 @@ pub struct BackendRust {
     preview_shader: QString,
     /// Bumped per frame, so QML sees a new URL each time.
     preview_frames: u64,
+    /// Bumped by each start and stop, so what comes back late from the one
+    /// before, a frame or the start itself, is dropped.
+    preview_run: Arc<AtomicU64>,
+    /// True while a frame is being grabbed.
+    preview_grabbing: bool,
 
     /// True while the Wallpaper page's scan is out.
     wall_scanning: bool,
@@ -820,6 +830,8 @@ impl qobject::Backend {
         };
 
         self.as_mut().set_preview_busy(true);
+        let latest = Arc::clone(&self.as_ref().rust().preview_run);
+        let run = latest.fetch_add(1, Ordering::SeqCst) + 1;
         let preview = Arc::clone(&self.as_ref().rust().preview);
         let thread = self.qt_thread();
 
@@ -831,6 +843,12 @@ impl qobject::Backend {
 
             let _ = thread.queue(move |mut backend| {
                 backend.as_mut().set_preview_busy(false);
+                // Stopped while it was starting. The stop was waiting for it
+                // and takes it down; calling it running now would leave the
+                // page with a preview that is not there.
+                if run != latest.load(Ordering::SeqCst) {
+                    return;
+                }
                 match outcome {
                     Ok(()) => {
                         backend.as_mut().set_preview_running(true);
@@ -851,13 +869,19 @@ impl qobject::Backend {
     pub fn preview_stop(mut self: Pin<&mut Self>) {
         self.as_mut().set_preview_running(false);
         self.as_mut().set_preview_shader(QString::from(""));
+        let latest = Arc::clone(&self.as_ref().rust().preview_run);
+        let run = latest.fetch_add(1, Ordering::SeqCst) + 1;
 
         let preview = Arc::clone(&self.as_ref().rust().preview);
         // Killing a compositor and joining the demo loop is quick but not
         // instant, and the window must not freeze on the way out.
         std::thread::spawn(move || {
             if let Ok(mut preview) = preview.lock() {
-                preview.stop();
+                // One started since, while this waited, has taken the old one
+                // down itself, and is not this stop's to touch.
+                if run == latest.load(Ordering::SeqCst) {
+                    preview.stop();
+                }
             }
         });
     }
@@ -886,27 +910,48 @@ impl qobject::Backend {
         }
     }
 
-    /// Grab a frame for the pane.
-    pub fn preview_frame(mut self: Pin<&mut Self>) -> QString {
-        if !self.as_ref().rust().preview_running {
-            return QString::from(&json!({ "error": "not running" }).to_string());
+    /// Grab a frame for the pane, away from the Qt thread: a grab is a whole
+    /// program run, and one that gets stuck must not take the window with it.
+    ///
+    /// Asked for on a timer, so with one still out, or the preview busy
+    /// starting or stopping, this does nothing; the next tick asks again.
+    pub fn preview_frame(mut self: Pin<&mut Self>) {
+        let rust = self.as_ref();
+        let rust = rust.rust();
+        if !rust.preview_running || rust.preview_busy || rust.preview_grabbing {
+            return;
         }
-
-        let preview = Arc::clone(&self.as_ref().rust().preview);
-        let captured = match preview.try_lock() {
-            Ok(mut preview) => preview.capture().map_err(|e| e.to_string()),
-            // Busy starting or stopping; the timer will ask again.
-            Err(_) => return QString::from(&json!({ "error": "busy" }).to_string()),
+        let preview = Arc::clone(&rust.preview);
+        let grab = match preview.try_lock() {
+            Ok(mut preview) => preview.grab(),
+            Err(_) => return,
+        };
+        let grab = match grab {
+            Ok(grab) => grab,
+            Err(e) => {
+                self.as_mut().preview_stop();
+                self.as_mut().notify(&QString::from(&e.to_string()), true);
+                return;
+            }
         };
 
-        match captured {
-            Ok(path) => {
-                let n = self.as_ref().rust().preview_frames.wrapping_add(1);
-                self.as_mut().rust_mut().preview_frames = n;
-                QString::from(&json!({ "path": path.to_string_lossy(), "n": n }).to_string())
-            }
-            Err(e) => QString::from(&json!({ "error": e }).to_string()),
-        }
+        self.as_mut().rust_mut().preview_grabbing = true;
+        let run = self.as_ref().rust().preview_run.load(Ordering::SeqCst);
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let grabbed = grab.run();
+            let _ = thread.queue(move |mut backend| {
+                backend.as_mut().rust_mut().preview_grabbing = false;
+                let Ok(path) = grabbed else { return };
+                if run != backend.as_ref().rust().preview_run.load(Ordering::SeqCst) {
+                    return;
+                }
+                let n = backend.as_ref().rust().preview_frames.wrapping_add(1);
+                backend.as_mut().rust_mut().preview_frames = n;
+                let url = QString::from(&format!("file://{}?{n}", path.display()));
+                backend.as_mut().preview_frame_ready(&url);
+            });
+        });
     }
 
     // -----------------------------------------------------------------------

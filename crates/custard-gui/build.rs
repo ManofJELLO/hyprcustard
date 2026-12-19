@@ -13,12 +13,14 @@ fn main() {
         "qml/components/ConfirmDialog.qml",
         "qml/components/CurveEditor.qml",
         "qml/components/Dropdown.qml",
+        "qml/components/DropdownList.qml",
         "qml/components/EmptyState.qml",
         "qml/components/FieldRow.qml",
         "qml/components/FitText.qml",
         "qml/components/Inset.qml",
         "qml/components/LabeledSlider.qml",
         "qml/components/LazyPage.qml",
+        "qml/components/Mark.qml",
         "qml/components/OpacityNote.qml",
         "qml/components/LineEdit.qml",
         "qml/components/PageScroll.qml",
@@ -39,6 +41,7 @@ fn main() {
         "qml/components/SetupNote.qml",
         "qml/components/Toast.qml",
         "qml/components/Toggle.qml",
+        "qml/components/WhenNeeded.qml",
         "qml/pages/ActionEditor.qml",
         "qml/pages/AnimationPage.qml",
         "qml/pages/AppsPage.qml",
@@ -94,6 +97,6 @@ fn main() {
         // PNGs, so the app needs no SVG support to show its own icon. `make
         // icons` renders them from the SVGs beside them. The shader is
         // compiled by `make shaders`, so building needs no qsb.
-        .qrc_resources(["icons/hyprcustard.png", "shaders/neu.frag.qsb"])
+        .qrc_resources(["icons/hyprcustard.png", "icons/checker.png", "shaders/neu.frag.qsb"])
         .build();
 }

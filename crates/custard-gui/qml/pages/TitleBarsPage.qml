@@ -474,14 +474,16 @@ LookPage {
 
                                 PillButton {
                                     compact: true
-                                    text: "↑"
+                                    mark: "up"
+                                    Accessible.name: "Move up"
                                     enabled: buttonRow.index > 0
                                     tooltip: "Toward the edge of the bar"
                                     onClicked: App.run("bars.moveButton", { index: buttonRow.index, delta: -1 })
                                 }
                                 PillButton {
                                     compact: true
-                                    text: "↓"
+                                    mark: "down"
+                                    Accessible.name: "Move down"
                                     enabled: buttonRow.index < barsPage.buttons.length - 1
                                     tooltip: "Toward the title"
                                     onClicked: App.run("bars.moveButton", { index: buttonRow.index, delta: 1 })
@@ -489,7 +491,8 @@ LookPage {
                                 PillButton {
                                     compact: true
                                     danger: true
-                                    text: "×"
+                                    mark: "close"
+                                    Accessible.name: "Remove"
                                     tooltip: "Take this button off"
                                     onClicked: App.run("bars.removeButton", { index: buttonRow.index })
                                 }

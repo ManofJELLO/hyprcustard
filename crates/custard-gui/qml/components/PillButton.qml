@@ -11,6 +11,8 @@ Button {
     // Badge-sized, for a button that sits inside a row of labels rather than
     // in a row of its own.
     property bool compact: false
+    // An icon instead of words: see Mark. Name it with Accessible.name.
+    property string mark: ""
     // Every label the button can show, for one whose text changes: it keeps
     // the width of the widest, so a button beside it never moves.
     property var labels: []
@@ -23,7 +25,7 @@ Button {
     }
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
-                            implicitContentWidth + leftPadding + rightPadding,
+                            (control.mark !== "" ? 12 : implicitContentWidth) + leftPadding + rightPadding,
                             _widest + leftPadding + rightPadding)
 
     FontMetrics {
@@ -45,6 +47,17 @@ Button {
     // at full strength, black text on it.
     readonly property bool _filled: Theme.brutal && (control.primary || control.danger || control.checked)
                                     && control.enabled
+    readonly property color _ink: {
+        if (!control.enabled)
+            return Theme.muted
+        if (control._filled)
+            return Theme.ink
+        if (control.primary)
+            return Theme.accent
+        if (control.danger)
+            return Theme.error
+        return Theme.fg
+    }
     readonly property real _radius: control.compact && !Theme.brutal ? height / 2 : Theme.radiusSmall
 
     // Raised, and pressed in while held. A primary or danger button says so
@@ -73,23 +86,24 @@ Button {
         // On the face, wherever it has moved to.
         transform: Translate { x: face.shift; y: face.shift }
         text: control.text
-        color: {
-            if (!control.enabled)
-                return Theme.muted
-            if (control._filled)
-                return Theme.ink
-            if (control.primary)
-                return Theme.accent
-            if (control.danger)
-                return Theme.error
-            return Theme.fg
-        }
+        color: control._ink
         font.pixelSize: control.compact ? Theme.fontSizeSmall : Theme.fontSize
         font.weight: Theme.brutal ? Font.Bold
                      : control.primary || control.compact ? Font.DemiBold : Font.Normal
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
+    }
+
+    Loader {
+        active: control.mark !== ""
+        anchors.centerIn: parent
+        transform: Translate { x: face.shift; y: face.shift }
+        sourceComponent: Mark {
+            kind: control.mark
+            color: control._ink
+            ground: face.fill
+        }
     }
 
     Tip {

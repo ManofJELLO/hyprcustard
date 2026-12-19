@@ -147,357 +147,381 @@ Item {
                 }
 
                 // --- a palette ---
-                Flow {
-                    visible: page.mode === "palette"
+                WhenNeeded {
+                    when: page.mode === "palette"
                     width: parent.width
-                    spacing: Theme.tileGap
 
-                    Repeater {
-                        model: page.colors.palettes || []
+                    Column {
+                        spacing: Theme.controlGap
 
-                        Rectangle {
-                            id: tile
-                            required property var modelData
-                            readonly property bool chosen: page.source === "scheme:" + tile.modelData.id
-                            width: 196
-                            height: 62
-                            radius: Theme.radiusSmall
-                            color: "transparent"
+                        Flow {
+                            width: parent.width
+                            spacing: Theme.tileGap
 
-                            // Raised in the palette's own background; pressed
-                            // in when it is the one in use.
-                            Raised {
-                                anchors.fill: parent
-                                z: -1
-                                radius: parent.radius
-                                depth: Theme.depthSmall
-                                sunk: tile.chosen
-                                fill: tile.modelData.swatch[0]
-                                edge: tile.chosen ? Theme.accent : "transparent"
-                            }
+                            Repeater {
+                                model: page.colors.palettes || []
 
-                            Text {
-                                x: 10
-                                y: 8
-                                width: parent.width - 20
-                                text: tile.modelData.name
-                                elide: Text.ElideRight
-                                color: tile.modelData.swatch[2]
-                                font.pixelSize: Theme.fontSize
-                                font.bold: tile.chosen
-                            }
-                            Row {
-                                x: 10
-                                y: 34
-                                spacing: 3
-                                Repeater {
-                                    model: tile.modelData.swatch.slice(3)
-                                    Rectangle {
-                                        required property var modelData
-                                        width: 22
-                                        height: 16
-                                        radius: 3
-                                        color: modelData
+                                Rectangle {
+                                    id: tile
+                                    required property var modelData
+                                    readonly property bool chosen: page.source === "scheme:" + tile.modelData.id
+                                    width: 196
+                                    height: 62
+                                    radius: Theme.radiusSmall
+                                    color: "transparent"
+
+                                    // Raised in the palette's own background; pressed
+                                    // in when it is the one in use.
+                                    Raised {
+                                        anchors.fill: parent
+                                        z: -1
+                                        radius: parent.radius
+                                        depth: Theme.depthSmall
+                                        sunk: tile.chosen
+                                        fill: tile.modelData.swatch[0]
+                                        edge: tile.chosen ? Theme.accent : "transparent"
+                                    }
+
+                                    Text {
+                                        x: 10
+                                        y: 8
+                                        width: parent.width - 20
+                                        text: tile.modelData.name
+                                        elide: Text.ElideRight
+                                        color: tile.modelData.swatch[2]
+                                        font.pixelSize: Theme.fontSize
+                                        font.bold: tile.chosen
+                                    }
+                                    Row {
+                                        x: 10
+                                        y: 34
+                                        spacing: 3
+                                        Repeater {
+                                            model: tile.modelData.swatch.slice(3)
+                                            Rectangle {
+                                                required property var modelData
+                                                width: 22
+                                                height: 16
+                                                radius: 3
+                                                color: modelData
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: page.set({ source: "scheme:" + tile.modelData.id })
                                     }
                                 }
                             }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: page.set({ source: "scheme:" + tile.modelData.id })
+                        }
+                        RowLayout {
+                            width: parent.width
+                            spacing: Theme.gap
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Add any base16 scheme as a .yaml file in " + (page.colors.paletteDir || "")
+                                      + " — most popular palettes are published in that format."
+                                wrapMode: Text.WordWrap
+                                color: Theme.muted
+                                font.pixelSize: Theme.fontSizeSmall
+                            }
+                            PillButton {
+                                compact: true
+                                text: "Reload palettes"
+                                onClicked: App.run("colors.reloadPalettes", {})
                             }
                         }
-                    }
-                }
-                RowLayout {
-                    visible: page.mode === "palette"
-                    width: parent.width
-                    spacing: Theme.gap
-                    Text {
-                        Layout.fillWidth: true
-                        text: "Add any base16 scheme as a .yaml file in " + (page.colors.paletteDir || "")
-                              + " — most popular palettes are published in that format."
-                        wrapMode: Text.WordWrap
-                        color: Theme.muted
-                        font.pixelSize: Theme.fontSizeSmall
-                    }
-                    PillButton {
-                        compact: true
-                        text: "Reload palettes"
-                        onClicked: App.run("colors.reloadPalettes", {})
                     }
                 }
 
                 // --- the wallpaper ---
-                Text {
-                    visible: page.mode === "wallpaper" && page.colors.ffmpeg === false
+                WhenNeeded {
+                    when: page.mode === "wallpaper"
                     width: parent.width
-                    text: "ffmpeg is needed to read the wallpaper. Install it from your "
-                          + "distribution's packages, then press Look again."
-                    wrapMode: Text.WordWrap
-                    color: Theme.warn
-                    font.pixelSize: Theme.fontSize
-                }
-                RowLayout {
-                    visible: page.mode === "wallpaper"
-                    width: parent.width
-                    spacing: Theme.gap
 
-                    Text {
-                        Layout.fillWidth: true
-                        text: page.building ? "Reading the wallpaper…"
-                              : (page.built && page.built.ok) ? page.built.from
-                              : (page.built ? page.built.error : "")
-                        wrapMode: Text.WordWrap
-                        color: (page.built && !page.built.ok) ? Theme.warn : Theme.fgDim
-                        font.pixelSize: Theme.fontSize
-                    }
-                    PillButton {
-                        compact: true
-                        text: "Look again"
-                        enabled: !page.building
-                        tooltip: "Read the wallpaper again — after it has changed, say"
-                        onClicked: App.run("colors.rebuild", {})
-                    }
-                }
-                FieldRow {
-                    visible: page.mode === "wallpaper" && !!page.built && page.built.ok
-                             && (page.built.candidates || []).length > 0
-                    width: parent.width
-                    label: "Its colors"
-                    hint: "The wallpaper's strongest colors, best first. Click one to build "
-                          + "the scheme from it instead."
-                    Row {
+                    Column {
                         spacing: Theme.controlGap
-                        Repeater {
-                            model: (page.built && page.built.candidates) || []
-                            ColorButton {
-                                required property var modelData
-                                value: modelData
-                                tooltip: modelData + (page.scheme && page.scheme.source === modelData
-                                                      ? " — the scheme is built from this" : "")
-                                border.width: page.scheme && page.scheme.source === modelData ? 2 : 1
-                                onClicked: page.set({ source: "color:" + modelData.substr(1) })
+
+                        Text {
+                            visible: page.colors.ffmpeg === false
+                            width: parent.width
+                            text: "ffmpeg is needed to read the wallpaper. Install it from your "
+                                  + "distribution's packages, then press Look again."
+                            wrapMode: Text.WordWrap
+                            color: Theme.warn
+                            font.pixelSize: Theme.fontSize
+                        }
+                        RowLayout {
+                            width: parent.width
+                            spacing: Theme.gap
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: page.building ? "Reading the wallpaper…"
+                                      : (page.built && page.built.ok) ? page.built.from
+                                      : (page.built ? page.built.error : "")
+                                wrapMode: Text.WordWrap
+                                color: (page.built && !page.built.ok) ? Theme.warn : Theme.fgDim
+                                font.pixelSize: Theme.fontSize
+                            }
+                            PillButton {
+                                compact: true
+                                text: "Look again"
+                                enabled: !page.building
+                                tooltip: "Read the wallpaper again — after it has changed, say"
+                                onClicked: App.run("colors.rebuild", {})
                             }
                         }
-                    }
-                }
-                FieldRow {
-                    visible: page.mode === "wallpaper"
-                    width: parent.width
-                    label: "Build on"
-                    Dropdown {
-                        width: 260
-                        model: ["Its most prominent color", "Its most colorful color"]
-                        currentIndex: page.choice.pick === "colorful" ? 1 : 0
-                        onActivated: function (index) {
-                            page.set({ pick: index === 1 ? "colorful" : "prominent" })
+                        FieldRow {
+                            visible: !!page.built && page.built.ok
+                                     && (page.built.candidates || []).length > 0
+                            width: parent.width
+                            label: "Its colors"
+                            hint: "The wallpaper's strongest colors, best first. Click one to build "
+                                  + "the scheme from it instead."
+                            Row {
+                                spacing: Theme.controlGap
+                                Repeater {
+                                    model: (page.built && page.built.candidates) || []
+                                    ColorButton {
+                                        required property var modelData
+                                        value: modelData
+                                        tooltip: modelData + (page.scheme && page.scheme.source === modelData
+                                                              ? " — the scheme is built from this" : "")
+                                        border.width: page.scheme && page.scheme.source === modelData ? 2 : 1
+                                        onClicked: page.set({ source: "color:" + modelData.substr(1) })
+                                    }
+                                }
+                            }
+                        }
+                        FieldRow {
+                            width: parent.width
+                            label: "Build on"
+                            Dropdown {
+                                width: 260
+                                model: ["Its most prominent color", "Its most colorful color"]
+                                currentIndex: page.choice.pick === "colorful" ? 1 : 0
+                                onActivated: function (index) {
+                                    page.set({ pick: index === 1 ? "colorful" : "prominent" })
+                                }
+                            }
+                        }
+                        Toggle {
+                            width: Math.min(implicitWidth, parent.width)
+                            text: "Tint surfaces from the wallpaper itself, not the seed"
+                            tooltip: "Material, like matugen, gives backgrounds the seed's hue, so an "
+                                     + "orange seed makes brown darks. This takes their tint from the "
+                                     + "wallpaper's shadows (or its highlights, when light) instead."
+                            checked: page.choice.wallpaper_surfaces === true
+                            onToggled: page.set({ wallpaper_surfaces: checked })
+                        }
+                        Toggle {
+                            width: Math.min(implicitWidth, parent.width)
+                            text: "Build every color from the wallpaper's three main hues"
+                            tooltip: "On, the wallpaper's three most-used hues make the whole scheme: the "
+                                     + "seed's as primary, the next two as secondary and tertiary, and "
+                                     + "base16's eight accents (what terminals, Starship and editors color "
+                                     + "with) from those three alone. Any other hue in the picture is left "
+                                     + "out, so each wallpaper looks like itself. Red stays red when none of "
+                                     + "the three is near it, since it marks errors. Off, secondary and "
+                                     + "tertiary follow the style, and the accents are base16's usual eight."
+                            checked: page.choice.wallpaper_accents !== false
+                            onToggled: page.set({ wallpaper_accents: checked })
+                        }
+                        LabeledSlider {
+                            width: parent.width
+                            label: "Nudge the seed's hue (degrees)"
+                            from: -90
+                            to: 90
+                            stepSize: 5
+                            integer: true
+                            value: page.choice.hue_nudge || 0
+                            markValue: 0
+                            onSettled: function (v) { page.set({ hue_nudge: Math.round(v) }) }
+                        }
+                        FieldRow {
+                            id: monitorRow
+                            readonly property var monitors: (page.built && page.built.monitors) || []
+                            visible: monitorRow.monitors.length > 1
+                            width: parent.width
+                            label: "Monitor"
+                            hint: "Whose wallpaper counts, when they differ."
+                            Dropdown {
+                                width: 260
+                                model: ["The first one"].concat(monitorRow.monitors)
+                                currentIndex: Math.max(0, monitorRow.monitors.indexOf(page.choice.monitor) + 1)
+                                onActivated: function (index) {
+                                    page.set({ monitor: index === 0 ? "" : monitorRow.monitors[index - 1] })
+                                }
+                            }
+                        }
+                        Toggle {
+                            width: Math.min(implicitWidth, parent.width)
+                            visible: !!page.built && page.built.ok
+                                     && !!page.built.wallpaper && page.built.wallpaper.folder
+                            text: "Use every file in the folder, not just the one showing"
+                            checked: page.choice.whole_folder === true
+                            onToggled: page.set({ whole_folder: checked })
                         }
                     }
-                }
-                Toggle {
-                    width: Math.min(implicitWidth, parent.width)
-                    visible: page.mode === "wallpaper"
-                    text: "Tint surfaces from the wallpaper itself, not the seed"
-                    tooltip: "Material, like matugen, gives backgrounds the seed's hue, so an "
-                             + "orange seed makes brown darks. This takes their tint from the "
-                             + "wallpaper's shadows (or its highlights, when light) instead."
-                    checked: page.choice.wallpaper_surfaces === true
-                    onToggled: page.set({ wallpaper_surfaces: checked })
-                }
-                Toggle {
-                    width: Math.min(implicitWidth, parent.width)
-                    visible: page.mode === "wallpaper"
-                    text: "Build every color from the wallpaper's three main hues"
-                    tooltip: "On, the wallpaper's three most-used hues make the whole scheme: the "
-                             + "seed's as primary, the next two as secondary and tertiary, and "
-                             + "base16's eight accents (what terminals, Starship and editors color "
-                             + "with) from those three alone. Any other hue in the picture is left "
-                             + "out, so each wallpaper looks like itself. Red stays red when none of "
-                             + "the three is near it, since it marks errors. Off, secondary and "
-                             + "tertiary follow the style, and the accents are base16's usual eight."
-                    checked: page.choice.wallpaper_accents !== false
-                    onToggled: page.set({ wallpaper_accents: checked })
-                }
-                LabeledSlider {
-                    visible: page.mode === "wallpaper"
-                    width: parent.width
-                    label: "Nudge the seed's hue (degrees)"
-                    from: -90
-                    to: 90
-                    stepSize: 5
-                    integer: true
-                    value: page.choice.hue_nudge || 0
-                    markValue: 0
-                    onSettled: function (v) { page.set({ hue_nudge: Math.round(v) }) }
-                }
-                FieldRow {
-                    id: monitorRow
-                    readonly property var monitors: (page.built && page.built.monitors) || []
-                    visible: page.mode === "wallpaper" && monitorRow.monitors.length > 1
-                    width: parent.width
-                    label: "Monitor"
-                    hint: "Whose wallpaper counts, when they differ."
-                    Dropdown {
-                        width: 260
-                        model: ["The first one"].concat(monitorRow.monitors)
-                        currentIndex: Math.max(0, monitorRow.monitors.indexOf(page.choice.monitor) + 1)
-                        onActivated: function (index) {
-                            page.set({ monitor: index === 0 ? "" : monitorRow.monitors[index - 1] })
-                        }
-                    }
-                }
-                Toggle {
-                    width: Math.min(implicitWidth, parent.width)
-                    visible: page.mode === "wallpaper" && !!page.built && page.built.ok
-                             && !!page.built.wallpaper && page.built.wallpaper.folder
-                    text: "Use every file in the folder, not just the one showing"
-                    checked: page.choice.whole_folder === true
-                    onToggled: page.set({ whole_folder: checked })
                 }
 
                 // --- a color ---
-                FieldRow {
-                    visible: page.mode === "color"
+                WhenNeeded {
+                    when: page.mode === "color"
                     width: parent.width
-                    label: "Seed color"
-                    RowLayout {
-                        spacing: Theme.gap
-                        ColorButton {
-                            value: "#ff" + page.source.replace("color:", "").replace("#", "")
-                            tooltip: "Pick a color"
-                            onClicked: {
-                                seedDialog.selectedColor = "#" + page.source.replace("color:", "").replace("#", "")
-                                seedDialog.open()
-                            }
-                        }
-                        LineEdit {
-                            id: seedEdit
-                            Layout.preferredWidth: 120
-                            mono: true
-                            text: page.source.replace("color:", "").replace("#", "")
-                            onCommit: function (v) {
-                                seedEdit.text = Qt.binding(function () {
-                                    return page.source.replace("color:", "").replace("#", "")
-                                })
-                                var hex = v.trim().replace("#", "")
-                                if (hex !== "" && "color:" + hex !== page.source)
-                                    page.set({ source: "color:" + hex })
+
+                    Column {
+                        spacing: Theme.controlGap
+
+                        FieldRow {
+                            width: parent.width
+                            label: "Seed color"
+                            RowLayout {
+                                spacing: Theme.gap
+                                ColorButton {
+                                    value: "#ff" + page.source.replace("color:", "").replace("#", "")
+                                    tooltip: "Pick a color"
+                                    onClicked: {
+                                        seedDialog.selectedColor = "#" + page.source.replace("color:", "").replace("#", "")
+                                        seedDialog.open()
+                                    }
+                                }
+                                LineEdit {
+                                    id: seedEdit
+                                    Layout.preferredWidth: 120
+                                    mono: true
+                                    text: page.source.replace("color:", "").replace("#", "")
+                                    onCommit: function (v) {
+                                        seedEdit.text = Qt.binding(function () {
+                                            return page.source.replace("color:", "").replace("#", "")
+                                        })
+                                        var hex = v.trim().replace("#", "")
+                                        if (hex !== "" && "color:" + hex !== page.source)
+                                            page.set({ source: "color:" + hex })
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
                 // --- how a seed becomes a scheme ---
-                FieldRow {
-                    id: styleRow
-                    visible: page.mode !== "palette"
+                WhenNeeded {
+                    when: page.mode !== "palette"
                     width: parent.width
-                    label: "Style"
-                    readonly property var styles: page.colors.styles || []
-                    readonly property int at: {
-                        for (var i = 0; i < styleRow.styles.length; ++i)
-                            if (styleRow.styles[i].id === page.choice.style)
-                                return i
-                        return 0
-                    }
-                    hint: styleRow.styles.length ? styleRow.styles[styleRow.at].hint : ""
-                    Dropdown {
-                        width: 260
-                        model: styleRow.styles
-                        textRole: "label"
-                        currentIndex: styleRow.at
-                        onActivated: function (index) {
-                            page.set({ style: styleRow.styles[index].id })
-                        }
-                    }
-                }
-                FieldRow {
-                    id: shadeRow
-                    visible: page.mode !== "palette"
-                    width: parent.width
-                    label: "Background"
-                    readonly property string shade: page.choice.mid === true ? "mid"
-                                                    : (page.choice.dark !== false ? "dark" : "light")
-                    hint: shadeRow.shade === "light"
-                          ? "Off-white to light gray, tinted, with dark text."
-                          : shadeRow.shade === "mid"
-                            ? "The primary color, muted, between light and dark, with light text. "
-                              + "Takes the primary's hue even when surfaces follow the wallpaper."
-                            : "Near black, tinted, with light text."
-                    Row {
+
+                    Column {
                         spacing: Theme.controlGap
-                        Repeater {
-                            model: [
-                                { id: "light", label: "Light", dark: false, mid: false },
-                                { id: "mid", label: "Mid", dark: true, mid: true },
-                                { id: "dark", label: "Dark", dark: true, mid: false }
-                            ]
-                            PillButton {
-                                required property var modelData
-                                text: modelData.label
-                                checked: shadeRow.shade === modelData.id
-                                primary: checked
-                                onClicked: if (!checked)
-                                    page.set({ dark: modelData.dark, mid: modelData.mid })
+
+                        FieldRow {
+                            id: styleRow
+                            width: parent.width
+                            label: "Style"
+                            readonly property var styles: page.colors.styles || []
+                            readonly property int at: {
+                                for (var i = 0; i < styleRow.styles.length; ++i)
+                                    if (styleRow.styles[i].id === page.choice.style)
+                                        return i
+                                return 0
+                            }
+                            hint: styleRow.styles.length ? styleRow.styles[styleRow.at].hint : ""
+                            Dropdown {
+                                width: 260
+                                model: styleRow.styles
+                                textRole: "label"
+                                currentIndex: styleRow.at
+                                onActivated: function (index) {
+                                    page.set({ style: styleRow.styles[index].id })
+                                }
                             }
                         }
+                        FieldRow {
+                            id: shadeRow
+                            width: parent.width
+                            label: "Background"
+                            readonly property string shade: page.choice.mid === true ? "mid"
+                                                            : (page.choice.dark !== false ? "dark" : "light")
+                            hint: shadeRow.shade === "light"
+                                  ? "Off-white to light gray, tinted, with dark text."
+                                  : shadeRow.shade === "mid"
+                                    ? "The primary color, muted, between light and dark, with light text. "
+                                      + "Takes the primary's hue even when surfaces follow the wallpaper."
+                                    : "Near black, tinted, with light text."
+                            Row {
+                                spacing: Theme.controlGap
+                                Repeater {
+                                    model: [
+                                        { id: "light", label: "Light", dark: false, mid: false },
+                                        { id: "mid", label: "Mid", dark: true, mid: true },
+                                        { id: "dark", label: "Dark", dark: true, mid: false }
+                                    ]
+                                    PillButton {
+                                        required property var modelData
+                                        text: modelData.label
+                                        checked: shadeRow.shade === modelData.id
+                                        primary: checked
+                                        onClicked: if (!checked)
+                                            page.set({ dark: modelData.dark, mid: modelData.mid })
+                                    }
+                                }
+                            }
+                        }
+                        // How white, how black, or how muted: one slider, for the
+                        // background chosen above. Each keeps its own value.
+                        LabeledSlider {
+                            id: levelSlider
+                            width: parent.width
+                            readonly property string shade: shadeRow.shade
+                            label: levelSlider.shade === "light" ? "How white (background lightness)"
+                                   : levelSlider.shade === "dark" ? "How black (background lightness)"
+                                   : "How muted (0 is the most color, 100 gray)"
+                            integer: true
+                            from: levelSlider.shade === "light" ? 87 : levelSlider.shade === "dark" ? 2 : 0
+                            to: levelSlider.shade === "light" ? 98 : levelSlider.shade === "dark" ? 20 : 100
+                            stepSize: 1
+                            markValue: levelSlider.shade === "light" ? 90 : levelSlider.shade === "dark" ? 11 : 50
+                            value: levelSlider.shade === "light"
+                                   ? (page.choice.light_tone === undefined ? 90 : page.choice.light_tone)
+                                   : levelSlider.shade === "dark"
+                                     ? (page.choice.dark_tone === undefined ? 11 : page.choice.dark_tone)
+                                     : Math.round((page.choice.mid_muted === undefined ? 0.5 : page.choice.mid_muted) * 100)
+                            onSettled: function (v) {
+                                var n = Math.round(v)
+                                if (levelSlider.shade === "light")
+                                    page.set({ light_tone: n })
+                                else if (levelSlider.shade === "dark")
+                                    page.set({ dark_tone: n })
+                                else
+                                    page.set({ mid_muted: n / 100 })
+                            }
+                        }
+                        LabeledSlider {
+                            width: parent.width
+                            label: "Contrast"
+                            from: -1
+                            to: 1
+                            stepSize: 0.1
+                            value: page.choice.contrast || 0
+                            markValue: 0
+                            onSettled: function (v) { page.set({ contrast: Math.round(v * 10) / 10 }) }
+                        }
+                        // Mid's color is set by How muted instead.
+                        LabeledSlider {
+                            visible: shadeRow.shade !== "mid"
+                            width: parent.width
+                            label: "Surface tint (× Material's)"
+                            // Material keeps dark surfaces so faint that every style looks
+                            // near-black in apps; raising this lets the color show. 0 is gray.
+                            from: 0
+                            to: 4
+                            stepSize: 0.25
+                            value: page.choice.surface_tint === undefined ? 1 : page.choice.surface_tint
+                            markValue: 1
+                            onSettled: function (v) { page.set({ surface_tint: Math.round(v * 4) / 4 }) }
+                        }
                     }
-                }
-                // How white, how black, or how muted: one slider, for the
-                // background chosen above. Each keeps its own value.
-                LabeledSlider {
-                    id: levelSlider
-                    visible: page.mode !== "palette"
-                    width: parent.width
-                    readonly property string shade: shadeRow.shade
-                    label: levelSlider.shade === "light" ? "How white (background lightness)"
-                           : levelSlider.shade === "dark" ? "How black (background lightness)"
-                           : "How muted (0 is the most color, 100 gray)"
-                    integer: true
-                    from: levelSlider.shade === "light" ? 87 : levelSlider.shade === "dark" ? 2 : 0
-                    to: levelSlider.shade === "light" ? 98 : levelSlider.shade === "dark" ? 20 : 100
-                    stepSize: 1
-                    markValue: levelSlider.shade === "light" ? 90 : levelSlider.shade === "dark" ? 11 : 50
-                    value: levelSlider.shade === "light"
-                           ? (page.choice.light_tone === undefined ? 90 : page.choice.light_tone)
-                           : levelSlider.shade === "dark"
-                             ? (page.choice.dark_tone === undefined ? 11 : page.choice.dark_tone)
-                             : Math.round((page.choice.mid_muted === undefined ? 0.5 : page.choice.mid_muted) * 100)
-                    onSettled: function (v) {
-                        var n = Math.round(v)
-                        if (levelSlider.shade === "light")
-                            page.set({ light_tone: n })
-                        else if (levelSlider.shade === "dark")
-                            page.set({ dark_tone: n })
-                        else
-                            page.set({ mid_muted: n / 100 })
-                    }
-                }
-                LabeledSlider {
-                    visible: page.mode !== "palette"
-                    width: parent.width
-                    label: "Contrast"
-                    from: -1
-                    to: 1
-                    stepSize: 0.1
-                    value: page.choice.contrast || 0
-                    markValue: 0
-                    onSettled: function (v) { page.set({ contrast: Math.round(v * 10) / 10 }) }
-                }
-                // Mid's color is set by How muted instead.
-                LabeledSlider {
-                    visible: page.mode !== "palette" && shadeRow.shade !== "mid"
-                    width: parent.width
-                    label: "Surface tint (× Material's)"
-                    // Material keeps dark surfaces so faint that every style looks
-                    // near-black in apps; raising this lets the color show. 0 is gray.
-                    from: 0
-                    to: 4
-                    stepSize: 0.25
-                    value: page.choice.surface_tint === undefined ? 1 : page.choice.surface_tint
-                    markValue: 1
-                    onSettled: function (v) { page.set({ surface_tint: Math.round(v * 4) / 4 }) }
                 }
             }
 
@@ -678,7 +702,7 @@ Item {
                                 y: 10
                                 spacing: 6
                                 Text {
-                                    text: "~ ❯ ls"
+                                    text: "~ $ ls"
                                     color: page.role("on_surface")
                                     font.family: Theme.monoFamily
                                     font.pixelSize: Theme.fontSize
@@ -927,215 +951,234 @@ Item {
                                 color: Theme.warn
                                 font.pixelSize: Theme.fontSizeSmall
                             }
-                            RowLayout {
-                                readonly property var own: page.colors.hyprlandOwn || []
-                                readonly property bool movable: own.some(o => o.alone)
-                                visible: row.t.on && row.t.id === "hyprland" && own.length > 0
+                            WhenNeeded {
+                                when: row.t.on && row.t.id === "hyprland"
+                                      && (page.colors.hyprlandOwn || []).length > 0
                                 width: parent.width
-                                spacing: Theme.gap
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: "Your config sets " + parent.own.map(o => o.label.toLowerCase()
-                                              + " (line " + o.line + ")").join(" and ") + " itself. "
-                                          + (row.t.wired
-                                             ? "The colors file comes later, so the scheme's win anyway. "
-                                             : "Adding the line comments "
-                                               + (parent.own.length > 1 ? "them" : "it")
-                                               + " out, marked, so only the scheme sets them. ")
-                                          + (parent.movable ? "To have yours back, uncomment them and take "
-                                                              + "the colors line out."
-                                                            : "They share their lines with other settings, "
-                                                              + "so change them by hand.")
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.fgDim
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-                                PillButton {
-                                    visible: row.t.wired && parent.movable
-                                    text: "Comment mine out"
-                                    tooltip: "Comments your own lines out, marked, after backing the config up"
-                                    onClicked: App.run("colors.takeHyprland", {})
+
+                                RowLayout {
+                                    readonly property var own: page.colors.hyprlandOwn || []
+                                    readonly property bool movable: own.some(o => o.alone)
+                                    spacing: Theme.gap
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Your config sets " + parent.own.map(o => o.label.toLowerCase()
+                                                  + " (line " + o.line + ")").join(" and ") + " itself. "
+                                              + (row.t.wired
+                                                 ? "The colors file comes later, so the scheme's win anyway. "
+                                                 : "Adding the line comments "
+                                                   + (parent.own.length > 1 ? "them" : "it")
+                                                   + " out, marked, so only the scheme sets them. ")
+                                              + (parent.movable ? "To have yours back, uncomment them and take "
+                                                                  + "the colors line out."
+                                                                : "They share their lines with other settings, "
+                                                                  + "so change them by hand.")
+                                        wrapMode: Text.WordWrap
+                                        color: Theme.fgDim
+                                        font.pixelSize: Theme.fontSizeSmall
+                                    }
+                                    PillButton {
+                                        visible: row.t.wired && parent.movable
+                                        text: "Comment mine out"
+                                        tooltip: "Comments your own lines out, marked, after backing the config up"
+                                        onClicked: App.run("colors.takeHyprland", {})
+                                    }
                                 }
                             }
-                            RowLayout {
-                                visible: row.t.on && (row.t.warning || "") !== ""
+                            WhenNeeded {
+                                when: row.t.on && (row.t.warning || "") !== ""
                                 width: parent.width
-                                spacing: Theme.gap
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: row.t.warning || ""
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.warn
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-                                PillButton {
-                                    visible: (row.t.fix || "") !== ""
-                                    text: row.t.fix || ""
-                                    tooltip: "Sets the GTK theme in gsettings and in your settings.ini files, "
-                                             + "backing those up first"
-                                    onClicked: App.run("colors.fix", { id: row.t.id })
+
+                                RowLayout {
+                                    spacing: Theme.gap
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: row.t.warning || ""
+                                        wrapMode: Text.WordWrap
+                                        color: Theme.warn
+                                        font.pixelSize: Theme.fontSizeSmall
+                                    }
+                                    PillButton {
+                                        visible: (row.t.fix || "") !== ""
+                                        text: row.t.fix || ""
+                                        tooltip: "Sets the GTK theme in gsettings and in your settings.ini files, "
+                                                 + "backing those up first"
+                                        onClicked: App.run("colors.fix", { id: row.t.id })
+                                    }
                                 }
                             }
                             // QT_STYLE_OVERRIDE, which qt6ct asks to have taken
                             // out: said once, on qt6ct's row.
-                            RowLayout {
-                                id: qtStyleRow
-                                readonly property var qs: page.colors.qtStyle || ({})
-                                visible: row.t.id === "qt6ct" && (qs.note || "") !== ""
+                            WhenNeeded {
+                                when: row.t.id === "qt6ct" && ((page.colors.qtStyle || ({})).note || "") !== ""
                                 width: parent.width
-                                spacing: Theme.gap
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: qtStyleRow.qs.note || ""
-                                    wrapMode: Text.WordWrap
-                                    color: qtStyleRow.qs.warn ? Theme.warn : Theme.fgDim
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-                                PillButton {
-                                    visible: (qtStyleRow.qs.action || "") !== ""
-                                    text: qtStyleRow.qs.action === "take" ? "Take it out" : "Put it back"
-                                    tooltip: qtStyleRow.qs.action === "take"
-                                             ? "Comments out each line that sets it, backing the files up first; "
-                                               + "Put it back restores them exactly"
-                                             : "Restores the lines hyprcustard commented out"
-                                    onClicked: App.run("colors.qtStyle", { take: qtStyleRow.qs.action === "take" })
+
+                                RowLayout {
+                                    id: qtStyleRow
+                                    readonly property var qs: page.colors.qtStyle || ({})
+                                    spacing: Theme.gap
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qtStyleRow.qs.note || ""
+                                        wrapMode: Text.WordWrap
+                                        color: qtStyleRow.qs.warn ? Theme.warn : Theme.fgDim
+                                        font.pixelSize: Theme.fontSizeSmall
+                                    }
+                                    PillButton {
+                                        visible: (qtStyleRow.qs.action || "") !== ""
+                                        text: qtStyleRow.qs.action === "take" ? "Take it out" : "Put it back"
+                                        tooltip: qtStyleRow.qs.action === "take"
+                                                 ? "Comments out each line that sets it, backing the files up first; "
+                                                   + "Put it back restores them exactly"
+                                                 : "Restores the lines hyprcustard commented out"
+                                        onClicked: App.run("colors.qtStyle", { take: qtStyleRow.qs.action === "take" })
+                                    }
                                 }
                             }
                             // The app's own colors, defined in its config after
                             // the line that loads the scheme's, so they win —
                             // offered to the scheme name by name.
-                            RowLayout {
-                                visible: row.t.on && (row.t.own || []).length > 0
+                            WhenNeeded {
+                                when: row.t.on && (row.t.own || []).length > 0
                                 width: parent.width
-                                spacing: Theme.gap
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: row.t.config + " sets " + App.plural((row.t.own || []).length, "color")
-                                          + " of its own, so the scheme cannot change them: "
-                                          + (row.t.own || []).map(function (o) { return o.name }).join(", ") + "."
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.warn
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-                                PillButton {
-                                    text: row.pairing ? "Not now" : "Let the scheme set them…"
-                                    onClicked: {
-                                        row.picks = ({})
-                                        row.pairing = !row.pairing
+
+                                RowLayout {
+                                    spacing: Theme.gap
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: row.t.config + " sets " + App.plural((row.t.own || []).length, "color")
+                                              + " of its own, so the scheme cannot change them: "
+                                              + (row.t.own || []).map(function (o) { return o.name }).join(", ") + "."
+                                        wrapMode: Text.WordWrap
+                                        color: Theme.warn
+                                        font.pixelSize: Theme.fontSizeSmall
+                                    }
+                                    PillButton {
+                                        text: row.pairing ? "Not now" : "Let the scheme set them…"
+                                        onClicked: {
+                                            row.picks = ({})
+                                            row.pairing = !row.pairing
+                                        }
                                     }
                                 }
                             }
-                            Column {
-                                visible: row.pairing && row.t.on && (row.t.own || []).length > 0
+                            WhenNeeded {
+                                when: row.pairing && row.t.on && (row.t.own || []).length > 0
                                 width: parent.width
-                                spacing: Theme.gapSmall
 
-                                Text {
-                                    width: parent.width
-                                    text: "Each of your colors takes the scheme color beside it, keeping its own "
-                                          + "transparency. Your lines in " + row.t.config + " are commented out with "
-                                          + "a marker naming that color, so Give them back restores them exactly. "
-                                          + "A backup is made first."
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.fgDim
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
+                                Column {
+                                    spacing: Theme.gapSmall
 
-                                Repeater {
-                                    model: row.t.own || []
+                                    Text {
+                                        width: parent.width
+                                        text: "Each of your colors takes the scheme color beside it, keeping its own "
+                                              + "transparency. Your lines in " + row.t.config + " are commented out with "
+                                              + "a marker naming that color, so Give them back restores them exactly. "
+                                              + "A backup is made first."
+                                        wrapMode: Text.WordWrap
+                                        color: Theme.fgDim
+                                        font.pixelSize: Theme.fontSizeSmall
+                                    }
 
-                                    RowLayout {
-                                        id: pair
-                                        required property var modelData
-                                        readonly property string role: row.picks[pair.modelData.name] !== undefined
-                                                                       ? row.picks[pair.modelData.name]
-                                                                       : pair.modelData.role
-                                        width: parent ? parent.width : 0
-                                        spacing: Theme.gap
+                                    Repeater {
+                                        model: row.t.own || []
 
-                                        Rectangle {
-                                            implicitWidth: 18
-                                            implicitHeight: 18
-                                            radius: 3
-                                            color: pair.modelData.swatch
-                                            border.width: 1
-                                            border.color: Theme.border
-                                        }
-                                        Text {
-                                            Layout.preferredWidth: 220
-                                            text: pair.modelData.name
-                                            color: Theme.fg
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: Theme.fontSizeSmall
-                                            elide: Text.ElideRight
-                                        }
-                                        Text {
-                                            text: "→"
-                                            color: Theme.muted
-                                            font.pixelSize: Theme.fontSize
-                                        }
-                                        Dropdown {
-                                            Layout.preferredWidth: 240
-                                            model: ["keep mine"].concat((page.colors.colorChoices || []).map(page.choiceLabel))
-                                            currentIndex: pair.role === "" ? 0
-                                                          : (page.colors.colorChoices || []).indexOf(pair.role) + 1
-                                            onActivated: function (index) {
-                                                var picks = Object.assign({}, row.picks)
-                                                picks[pair.modelData.name] = index === 0 ? "" : page.colors.colorChoices[index - 1]
-                                                row.picks = picks
+                                        RowLayout {
+                                            id: pair
+                                            required property var modelData
+                                            readonly property string role: row.picks[pair.modelData.name] !== undefined
+                                                                           ? row.picks[pair.modelData.name]
+                                                                           : pair.modelData.role
+                                            width: parent ? parent.width : 0
+                                            spacing: Theme.gap
+
+                                            Rectangle {
+                                                implicitWidth: 18
+                                                implicitHeight: 18
+                                                radius: 3
+                                                color: pair.modelData.swatch
+                                                border.width: 1
+                                                border.color: Theme.border
+                                            }
+                                            Text {
+                                                Layout.preferredWidth: 220
+                                                text: pair.modelData.name
+                                                color: Theme.fg
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                text: "→"
+                                                color: Theme.muted
+                                                font.pixelSize: Theme.fontSize
+                                            }
+                                            Dropdown {
+                                                Layout.preferredWidth: 240
+                                                model: ["keep mine"].concat((page.colors.colorChoices || []).map(page.choiceLabel))
+                                                currentIndex: pair.role === "" ? 0
+                                                              : (page.colors.colorChoices || []).indexOf(pair.role) + 1
+                                                onActivated: function (index) {
+                                                    var picks = Object.assign({}, row.picks)
+                                                    picks[pair.modelData.name] = index === 0 ? "" : page.colors.colorChoices[index - 1]
+                                                    row.picks = picks
+                                                }
+                                            }
+                                            Rectangle {
+                                                visible: pair.role !== "" && !!page.colors.choiceColors
+                                                implicitWidth: 18
+                                                implicitHeight: 18
+                                                radius: 3
+                                                color: page.colors.choiceColors ? (page.colors.choiceColors[pair.role] || "transparent")
+                                                                                : "transparent"
+                                                border.width: 1
+                                                border.color: Theme.border
+                                            }
+                                            Item {
+                                                Layout.fillWidth: true
                                             }
                                         }
-                                        Rectangle {
-                                            visible: pair.role !== "" && !!page.colors.choiceColors
-                                            implicitWidth: 18
-                                            implicitHeight: 18
-                                            radius: 3
-                                            color: page.colors.choiceColors ? (page.colors.choiceColors[pair.role] || "transparent")
-                                                                            : "transparent"
-                                            border.width: 1
-                                            border.color: Theme.border
-                                        }
-                                        Item {
-                                            Layout.fillWidth: true
-                                        }
                                     }
-                                }
 
-                                PillButton {
-                                    text: "Hand them over"
-                                    onClicked: {
-                                        var pairs = []
-                                        var own = row.t.own || []
-                                        for (var i = 0; i < own.length; i++) {
-                                            var name = own[i].name
-                                            var role = row.picks[name] !== undefined ? row.picks[name] : own[i].role
-                                            if (role !== "")
-                                                pairs.push({ name: name, role: role })
+                                    PillButton {
+                                        text: "Hand them over"
+                                        onClicked: {
+                                            var pairs = []
+                                            var own = row.t.own || []
+                                            for (var i = 0; i < own.length; i++) {
+                                                var name = own[i].name
+                                                var role = row.picks[name] !== undefined ? row.picks[name] : own[i].role
+                                                if (role !== "")
+                                                    pairs.push({ name: name, role: role })
+                                            }
+                                            App.run("colors.handOver", { id: row.t.id, pairs: pairs })
+                                            row.pairing = false
                                         }
-                                        App.run("colors.handOver", { id: row.t.id, pairs: pairs })
-                                        row.pairing = false
                                     }
                                 }
                             }
-                            RowLayout {
-                                visible: row.t.on && (row.t.taken || []).length > 0
+                            WhenNeeded {
+                                when: row.t.on && (row.t.taken || []).length > 0
                                 width: parent.width
-                                spacing: Theme.gap
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: App.plural((row.t.taken || []).length, "color") + " from " + row.t.config
-                                          + " now come from the scheme: "
-                                          + (row.t.taken || []).map(function (o) {
-                                                return o.name + " → " + page.choiceLabel(o.role)
-                                            }).join(", ") + "."
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.fgDim
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-                                PillButton {
-                                    text: "Give them back"
-                                    tooltip: "Uncomment your own lines in " + row.t.config + ", exactly as they were"
-                                    onClicked: App.run("colors.giveBack", { id: row.t.id })
+
+                                RowLayout {
+                                    spacing: Theme.gap
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: App.plural((row.t.taken || []).length, "color") + " from " + row.t.config
+                                              + " now come from the scheme: "
+                                              + (row.t.taken || []).map(function (o) {
+                                                    return o.name + " → " + page.choiceLabel(o.role)
+                                                }).join(", ") + "."
+                                        wrapMode: Text.WordWrap
+                                        color: Theme.fgDim
+                                        font.pixelSize: Theme.fontSizeSmall
+                                    }
+                                    PillButton {
+                                        text: "Give them back"
+                                        tooltip: "Uncomment your own lines in " + row.t.config + ", exactly as they were"
+                                        onClicked: App.run("colors.giveBack", { id: row.t.id })
+                                    }
                                 }
                             }
                             Text {
@@ -1151,46 +1194,49 @@ Item {
                                 color: Theme.fgDim
                                 font.pixelSize: Theme.fontSizeSmall
                             }
-                            RowLayout {
-                                visible: row.t.on && !row.t.wired
+                            WhenNeeded {
+                                when: row.t.on && !row.t.wired
                                 width: parent.width
-                                spacing: Theme.gap
-                                LineEdit {
-                                    visible: row.t.line !== ""
-                                    Layout.fillWidth: true
-                                    mono: true
-                                    readOnly: true
-                                    selectByMouse: true
-                                    text: row.t.line
-                                }
-                                Text {
-                                    visible: row.t.line === ""
-                                    Layout.fillWidth: true
-                                    text: row.t.id === "quickshell"
-                                          ? "No QML file of your shell uses HyprcustardColors yet. "
-                                            + "Point a color at it, such as HyprcustardColors.primary."
-                                          : "Dunst reads extra settings only beside your own "
-                                            + row.t.config + ", and you are using the system one."
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.fgDim
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-                                PillButton {
-                                    visible: row.t.id !== "quickshell"
-                                    text: row.t.line === "" ? "Make my own dunstrc"
-                                          : row.t.id === "papirus" ? "Use it"
-                                          : row.t.replaces ? "Set it aside for me" : "Add it for me"
-                                    tooltip: row.t.id === "papirus"
-                                             ? "Sets the icon theme to " + row.t.line + ", after backing up "
-                                               + "the files that name it"
-                                             : row.t.line === ""
-                                             ? "Copies the system dunstrc to " + row.t.config
-                                             : row.t.replaces
-                                               ? "Backs up " + row.t.config + " and starts a new one "
-                                                 + "that loads the colors"
-                                               : "Adds the line " + row.t.place + " " + row.t.config
-                                                 + ", after backing it up"
-                                    onClicked: App.run("colors.wire", { id: row.t.id })
+
+                                RowLayout {
+                                    spacing: Theme.gap
+                                    LineEdit {
+                                        visible: row.t.line !== ""
+                                        Layout.fillWidth: true
+                                        mono: true
+                                        readOnly: true
+                                        selectByMouse: true
+                                        text: row.t.line
+                                    }
+                                    Text {
+                                        visible: row.t.line === ""
+                                        Layout.fillWidth: true
+                                        text: row.t.id === "quickshell"
+                                              ? "No QML file of your shell uses HyprcustardColors yet. "
+                                                + "Point a color at it, such as HyprcustardColors.primary."
+                                              : "Dunst reads extra settings only beside your own "
+                                                + row.t.config + ", and you are using the system one."
+                                        wrapMode: Text.WordWrap
+                                        color: Theme.fgDim
+                                        font.pixelSize: Theme.fontSizeSmall
+                                    }
+                                    PillButton {
+                                        visible: row.t.id !== "quickshell"
+                                        text: row.t.line === "" ? "Make my own dunstrc"
+                                              : row.t.id === "papirus" ? "Use it"
+                                              : row.t.replaces ? "Set it aside for me" : "Add it for me"
+                                        tooltip: row.t.id === "papirus"
+                                                 ? "Sets the icon theme to " + row.t.line + ", after backing up "
+                                                   + "the files that name it"
+                                                 : row.t.line === ""
+                                                 ? "Copies the system dunstrc to " + row.t.config
+                                                 : row.t.replaces
+                                                   ? "Backs up " + row.t.config + " and starts a new one "
+                                                     + "that loads the colors"
+                                                   : "Adds the line " + row.t.place + " " + row.t.config
+                                                     + ", after backing it up"
+                                        onClicked: App.run("colors.wire", { id: row.t.id })
+                                    }
                                 }
                             }
                         }

@@ -57,6 +57,10 @@ const OUTPUT: &str = "HEADLESS-1";
 
 /// How long to wait for the nested instance to register itself.
 const START_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long its output may take after that.
+const OUTPUT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often to look whether either is there yet.
+const POLL: Duration = Duration::from_millis(25);
 
 /// What to preview, and how.
 #[derive(Debug, Clone)]
@@ -187,6 +191,13 @@ impl Preview {
                 "{} is not there — install the plugin from the Plugins page first",
                 paths::contract(&request.plugin_so)
             )));
+        }
+
+        if paths::which("grim").is_none() {
+            return Err(Error::other(
+                "grim is not installed, and the preview needs it to read frames out of the \
+                 nested compositor",
+            ));
         }
 
         let dir = config::dir();
@@ -321,26 +332,55 @@ impl Preview {
 
     /// Grab the current frame, returning the file it was written to.
     pub fn capture(&mut self) -> Result<PathBuf> {
+        self.grab()?.run()
+    }
+
+    /// Get ready to grab the current frame. Grabbing takes a while, and this
+    /// does not: whoever shares the preview need not hold on to it meanwhile,
+    /// and an edit or a stop is not kept waiting.
+    ///
+    /// An error means there will be no more frames: the compositor is gone.
+    pub fn grab(&mut self) -> Result<Grab> {
         let Some(running) = &mut self.running else {
             return Err(Error::other("no preview is running"));
         };
+        if matches!(running.compositor.try_wait(), Ok(Some(_))) {
+            return Err(Error::other(
+                "the preview's compositor stopped by itself — see preview/hyprland.log in the \
+                 runtime directory",
+            ));
+        }
 
         let frame = running.frames[running.next_frame].clone();
         running.next_frame = 1 - running.next_frame;
+        Ok(Grab { frame, socket: running.socket.clone() })
+    }
 
+    /// Stop the preview and clean up after it.
+    pub fn stop(&mut self) {
+        if let Some(mut running) = self.running.take() {
+            running.shut_down();
+        }
+    }
+}
+
+/// A frame about to be grabbed: which compositor's, and the file it goes to.
+#[derive(Debug)]
+pub struct Grab {
+    frame: PathBuf,
+    socket: String,
+}
+
+impl Grab {
+    /// Grab it, returning the file. A preview stopped meanwhile is an error.
+    pub fn run(self) -> Result<PathBuf> {
         let out = Command::new("grim")
             .args(["-o", OUTPUT, "-l", "0"])
-            .arg(&frame)
-            .env("WAYLAND_DISPLAY", &running.socket)
+            .arg(&self.frame)
+            .env("WAYLAND_DISPLAY", &self.socket)
             .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
             .output()
-            .map_err(|e| match e.kind() {
-                std::io::ErrorKind::NotFound => Error::other(
-                    "grim is not installed, and the preview needs it to read frames out of the \
-                     nested compositor",
-                ),
-                _ => Error::other(e.to_string()),
-            })?;
+            .map_err(|e| Error::other(format!("could not run grim: {e}")))?;
 
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
@@ -350,14 +390,7 @@ impl Preview {
                 err
             }));
         }
-        Ok(frame)
-    }
-
-    /// Stop the preview and clean up after it.
-    pub fn stop(&mut self) {
-        if let Some(mut running) = self.running.take() {
-            running.shut_down();
-        }
+        Ok(self.frame)
     }
 }
 
@@ -435,7 +468,7 @@ fn wait_for_instance(before: &[hyprctl::Instance]) -> Result<(String, String)> {
                 return Ok((new.instance.clone(), new.wl_socket.clone()));
             }
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(POLL);
     }
     Err(Error::other(
         "the preview compositor did not come up — see preview/hyprland.log in the runtime \
@@ -459,10 +492,29 @@ fn wait_for_instance(before: &[hyprctl::Instance]) -> Result<(String, String)> {
 /// rule did its work.
 fn go_headless(signature: &str) -> Result<()> {
     hyprctl::on_instance(signature, &["output", "create", "headless"])?;
-    std::thread::sleep(Duration::from_millis(300));
     let _ = hyprctl::on_instance(signature, &["output", "remove", "WAYLAND-1"]);
-    std::thread::sleep(Duration::from_millis(400));
-    Ok(())
+    wait_for_output(signature)
+}
+
+/// Wait until the headless output is the one the instance draws on, and the
+/// only one. Windows and the backdrop bind to it, so it has to be there first.
+fn wait_for_output(signature: &str) -> Result<()> {
+    #[derive(serde::Deserialize)]
+    struct Output {
+        name: String,
+    }
+    let deadline = Instant::now() + OUTPUT_TIMEOUT;
+    while Instant::now() < deadline {
+        let outputs: Vec<Output> = hyprctl::on_instance(signature, &["-j", "monitors"])
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        if matches!(outputs.as_slice(), [only] if only.name == OUTPUT) {
+            return Ok(());
+        }
+        std::thread::sleep(POLL);
+    }
+    Err(Error::other("the preview compositor did not get its output"))
 }
 
 /// Open a window, hold it, close it, repeat.

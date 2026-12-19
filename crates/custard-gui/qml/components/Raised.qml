@@ -95,53 +95,61 @@ Item {
         fragmentShader: "qrc:/qt/qml/dev/hyprcustard/gui/shaders/neu.frag.qsb"
     }
 
-    // The flat stand-in for the software renderer.
-    Rectangle {
-        visible: neu._software && !neu._brutal
+    // The other ways to draw one, made only where they are used. There is a
+    // raised shape under nearly everything, so what each carries adds up.
+    Loader {
         anchors.fill: parent
-        radius: neu.radius
-        color: neu.fill
-        border.width: 1
-        // No shading here to show focus with, so it is a hairline instead.
-        border.color: neu.ring ? Theme.wash(neu.ringColor, 0.7) : Theme.wash(Theme.fg, 0.08)
-    }
+        active: neu._brutal || neu._software
+        sourceComponent: Item {
+            // The flat stand-in for the software renderer.
+            Rectangle {
+                visible: neu._software && !neu._brutal
+                anchors.fill: parent
+                radius: neu.radius
+                color: neu.fill
+                border.width: 1
+                // No shading here to show focus with, so it is a hairline instead.
+                border.color: neu.ring ? Theme.wash(neu.ringColor, 0.7) : Theme.wash(Theme.fg, 0.08)
+            }
 
-    // Neubrutalism: the hard shadow, then the outlined face, in black or
-    // `edge`.
-    // A faded shape (a disabled button) lies flat: its shadow would show
-    // through the face.
-    Rectangle {
-        visible: neu._brutal && !neu.sunk && !neu.pressed && neu.depth > 0 && neu.opacity >= 1
-        x: Math.round(neu.depth)
-        y: Math.round(neu.depth)
-        width: neu.width
-        height: neu.height
-        radius: neu.radius
-        color: Theme.drop
-    }
-    Rectangle {
-        visible: neu._brutal
-        x: neu.shift
-        y: neu.shift
-        width: neu.width
-        height: neu.height
-        radius: neu.radius
-        color: neu.fill
-        border.width: neu.outline
-        border.color: neu.edge.a > 0 ? Theme.opaque(neu.edge) : Theme.ink
-    }
+            // Neubrutalism: the hard shadow, then the outlined face, in black or
+            // `edge`.
+            // A faded shape (a disabled button) lies flat: its shadow would show
+            // through the face.
+            Rectangle {
+                visible: neu._brutal && !neu.sunk && !neu.pressed && neu.depth > 0 && neu.opacity >= 1
+                x: Math.round(neu.depth)
+                y: Math.round(neu.depth)
+                width: neu.width
+                height: neu.height
+                radius: neu.radius
+                color: Theme.drop
+            }
+            Rectangle {
+                visible: neu._brutal
+                x: neu.shift
+                y: neu.shift
+                width: neu.width
+                height: neu.height
+                radius: neu.radius
+                color: neu.fill
+                border.width: neu.outline
+                border.color: neu.edge.a > 0 ? Theme.opaque(neu.edge) : Theme.ink
+            }
 
-    // Neubrutalism's focus ring, outside the outline so the two do not merge.
-    Rectangle {
-        visible: neu.ring && neu._brutal
-        x: neu.shift - (Theme.inkWidth + 2)
-        y: neu.shift - (Theme.inkWidth + 2)
-        width: neu.width + 2 * (Theme.inkWidth + 2)
-        height: neu.height + 2 * (Theme.inkWidth + 2)
-        radius: neu.radius > 0 ? neu.radius + Theme.inkWidth + 2 : 0
-        color: "transparent"
-        border.width: 2
-        border.color: neu.ringColor
+            // Neubrutalism's focus ring, outside the outline so the two do not merge.
+            Rectangle {
+                visible: neu.ring && neu._brutal
+                x: neu.shift - (Theme.inkWidth + 2)
+                y: neu.shift - (Theme.inkWidth + 2)
+                width: neu.width + 2 * (Theme.inkWidth + 2)
+                height: neu.height + 2 * (Theme.inkWidth + 2)
+                radius: neu.radius > 0 ? neu.radius + Theme.inkWidth + 2 : 0
+                color: "transparent"
+                border.width: 2
+                border.color: neu.ringColor
+            }
+        }
     }
 
     function _stronger(c) {

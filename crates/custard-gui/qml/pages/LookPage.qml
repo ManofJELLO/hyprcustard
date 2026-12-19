@@ -70,6 +70,36 @@ Item {
             out.push({ id: gs[g].id, label: gs[g].label, keys: keys })
         }
         page.groups = out
+        page.buildCards()
+    }
+
+    // How many of the sections' cards are built, from the top. All at once
+    // they hold the window up for a fifth of a second, so the page shows with
+    // the ones that fill it, and the rest follow a card a frame. Those come
+    // in below what is there, so nothing in view moves.
+    property int cardsBuilt: 0
+    // The tab bar's thirty settings start folded under its switch; only the
+    // user's click opens them.
+    function startsFolded(group) {
+        return group.id === "group_bar"
+    }
+    function buildCards() {
+        // No row is shorter than this with its spacing, so it is never too
+        // few.
+        var room = Math.max(page.height, 600) / 40
+        var n = 0
+        while (n < page.groups.length && room > 0) {
+            room -= page.startsFolded(page.groups[n]) ? 1
+                  : page.groups[n].keys.filter(k => (page.byKey[k] || {}).shown !== false).length
+            n += 1
+        }
+        page.cardsBuilt = Math.max(page.cardsBuilt, n)
+    }
+    Timer {
+        interval: 16
+        repeat: true
+        running: page.cardsBuilt < page.groups.length
+        onTriggered: page.cardsBuilt += 1
     }
 
     Component.onCompleted: page.buildGroups()
@@ -458,38 +488,46 @@ Item {
                 Repeater {
                     model: page.groups
 
-                    Card {
-                        id: groupCard
+                    Loader {
+                        id: section
                         required property var modelData
+                        required property int index
                         Layout.fillWidth: true
-                        // A layout's card, while another layout is in use.
-                        visible: groupCard.modelData.keys.some(k => (page.byKey[k] || {}).shown !== false)
-                        title: groupCard.modelData.label
-                        spacing: Theme.pad
+                        // A Card's own room around it, which it only has
+                        // straight in the column.
+                        Layout.topMargin: Math.max(0, (Theme.cardGap - Theme.pad) / 2)
+                        Layout.bottomMargin: Layout.topMargin
+                        active: section.index < page.cardsBuilt
+                        // Not a layout's card, while another layout is in use.
+                        visible: section.active
+                                 && section.modelData.keys.some(k => (page.byKey[k] || {}).shown !== false)
+                        sourceComponent: Card {
+                            id: groupCard
+                            title: section.modelData.label
+                            spacing: Theme.pad
 
-                        // The tab bar's thirty settings start folded under its
-                        // switch; only the user's click opens them.
-                        readonly property bool foldable: groupCard.modelData.id === "group_bar"
-                        property bool folded: foldable
+                            readonly property bool foldable: page.startsFolded(section.modelData)
+                            property bool folded: foldable
 
-                        Repeater {
-                            model: groupCard.modelData.keys
+                            Repeater {
+                                model: section.modelData.keys
 
-                            LookOptionRow {
-                                required property var modelData
-                                required property int index
-                                host: page
-                                key: modelData
-                                folded: groupCard.folded && index > 0
+                                LookOptionRow {
+                                    required property var modelData
+                                    required property int index
+                                    host: page
+                                    key: modelData
+                                    folded: groupCard.folded && index > 0
+                                }
                             }
-                        }
 
-                        PillButton {
-                            visible: groupCard.foldable
-                            text: groupCard.folded
-                                  ? "Show its " + (groupCard.modelData.keys.length - 1) + " settings"
-                                  : "Fold them away"
-                            onClicked: groupCard.folded = !groupCard.folded
+                            PillButton {
+                                visible: groupCard.foldable
+                                text: groupCard.folded
+                                      ? "Show its " + (section.modelData.keys.length - 1) + " settings"
+                                      : "Fold them away"
+                                onClicked: groupCard.folded = !groupCard.folded
+                            }
                         }
                     }
                 }

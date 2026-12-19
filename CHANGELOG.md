@@ -10,9 +10,25 @@ workflow puts each version's section on its GitHub release.
   again, with the window frozen meanwhile. It now remembers the answers and
   asks again only when they can have changed.
 - **The app opens sooner and uses about half the memory.** A page is built the
-  first time you open it, not all 23 at the start. That first time, the biggest
-  pages take about a quarter of a second to appear.
+  first time you open it, not all 23 at the start, and builds only what it
+  shows: the Fishsticks page used to make five controls for each setting
+  and hide four.
+- The icons on small buttons are drawn, not typed. With some fonts, looking for
+  the Effects page's duplicate sign alone held the window up for a tenth of a
+  second or more.
 - The moving picture on the Animation page stops while another page is open.
+- **The shader preview no longer holds the window up.** Its frames are captured
+  in the background, so sliders stay smooth while it runs, and a capture that
+  gets stuck no longer freezes the app.
+- **The preview starts in about half a second**, not one and a half, and says
+  it is starting until its first picture is there. It also says so if it stops
+  by itself or if grim is not installed, and leaving the page while it starts no
+  longer leaves it marked as running.
+- While its window is open, the app looks at the desktop every five seconds. It
+  now starts two small programs for that instead of fifteen.
+- **The bar reads the network when it changes**, not every five seconds, and
+  the list of Wi-Fi networks only when you open the wireless panel. The panel
+  opens with the networks in reach at that moment.
 
 ## 0.38.0
 

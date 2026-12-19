@@ -19,24 +19,19 @@ Rectangle {
     border.color: hover.hovered ? Theme.wash(Theme.fg, 0.45) : Theme.border
     clip: true
 
-    Grid {
+    Image {
         anchors.fill: parent
         anchors.margins: 1
-        columns: Math.ceil(width / 6)
-        clip: true
-        Repeater {
-            model: Math.ceil(swatch.width / 6) * Math.ceil(swatch.height / 6)
-            Rectangle {
-                required property int index
-                width: 6
-                height: 6
-                readonly property int cols: Math.ceil(swatch.width / 6)
-                color: ((index % cols) + Math.floor(index / cols)) % 2 === 0 ? "#cccccc" : "#888888"
-            }
-        }
+        visible: fill.color.a < 1
+        source: "qrc:/qt/qml/dev/hyprcustard/gui/icons/checker.png"
+        fillMode: Image.Tile
+        horizontalAlignment: Image.AlignLeft
+        verticalAlignment: Image.AlignTop
+        smooth: false
     }
 
     Rectangle {
+        id: fill
         anchors.fill: parent
         anchors.margins: 1
         radius: swatch.radius - 1

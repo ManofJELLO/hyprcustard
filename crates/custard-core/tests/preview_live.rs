@@ -183,3 +183,38 @@ fn the_demo_window_opens_holds_and_closes_again() {
 
     preview.stop();
 }
+
+/// Without this the app would go on showing the last frame, or wait for a
+/// first one, of a compositor that is gone.
+#[test]
+#[ignore = "starts a nested Hyprland; needs a session, the plugin and grim"]
+fn a_compositor_that_dies_is_reported() {
+    let mut preview = Preview::new();
+    let request = Request {
+        original: PathBuf::from("/tmp/preview_dies.glsl"),
+        source: SHADER.to_string(),
+        is_animation: false,
+        is_motion_driven: false,
+        plugin_so: plugin_so(),
+        size: (400, 260),
+        hold_secs: 4.0,
+        background: 0x1e1e2e,
+        desktop_backdrop: false,
+        bars: false,
+    };
+
+    preview.start(&request).expect("the preview should start");
+    // The output is there as soon as the start is done.
+    preview.capture().expect("a frame at once");
+
+    let signature = preview.signature().expect("a running instance").to_string();
+    let out = custard_core::hyprctl::on_instance(&signature, &["dispatch", "hl.dsp.exit()"]);
+    println!("asked it to exit: {out:?}");
+    let gone = (0..50).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        preview.grab().is_err()
+    });
+    assert!(gone, "its end should be an error");
+    preview.stop();
+    assert!(!preview.is_running());
+}

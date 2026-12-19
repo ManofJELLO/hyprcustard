@@ -218,15 +218,10 @@ QtObject {
             app.backend.previewUpdate(path)
     }
 
-    // { path, n } for a frame, or { error } when there is nothing to grab.
+    // Ask for a frame. It comes with the backend's previewFrameReady.
     function previewFrame() {
-        if (!app.backend)
-            return ({ error: "no backend" })
-        try {
-            return JSON.parse(app.backend.previewFrame())
-        } catch (e) {
-            return ({ error: "unreadable frame" })
-        }
+        if (app.backend)
+            app.backend.previewFrame()
     }
 
     // Asks the compositor what is on screen without blocking the interface.

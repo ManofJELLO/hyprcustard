@@ -56,50 +56,54 @@ RowLayout {
     }
 
     Text {
-        visible: durationField.visible && picker.secondsMeaning === "settle"
+        visible: picker.showDuration && picker.path !== "" && picker.secondsMeaning === "settle"
         text: "settle"
         color: Theme.muted
         font.pixelSize: Theme.fontSizeSmall
     }
 
-    LineEdit {
-        id: durationField
-        visible: picker.showDuration && picker.path !== ""
+    WhenNeeded {
+        when: picker.showDuration && picker.path !== ""
         Layout.preferredWidth: 86
-        mono: true
-        // The shader's own value, else the plugin's: 0.3 s for a duration,
-        // none for a settle tail.
-        placeholderText: {
-            var s = App.shaderByPath(picker.path)
-            var own = s ? (picker.secondsMeaning === "settle" ? s.settle : s.duration) : null
-            if (own !== null && own !== undefined)
-                return String(Math.round(own * 1000) / 1000) + "s"
-            return picker.secondsMeaning === "settle" ? "0s" : "0.3s"
-        }
-        // A 32-bit float widened to a JSON double shows up as 0.20000000298;
-        // three decimals is all the plugin's @sec override is worth anyway.
-        text: picker.duration === null || picker.duration === undefined
-              ? "" : String(Math.round(picker.duration * 1000) / 1000)
-        onCommit: function (v) {
-            var t = v.trim().replace(/s$/, "")
-            if (t === "") {
-                picker.picked(picker.path, null, picker.isDefault)
-                return
+
+        LineEdit {
+            mono: true
+            // The shader's own value, else the plugin's: 0.3 s for a duration,
+            // none for a settle tail.
+            placeholderText: {
+                var s = App.shaderByPath(picker.path)
+                var own = s ? (picker.secondsMeaning === "settle" ? s.settle : s.duration) : null
+                if (own !== null && own !== undefined)
+                    return String(Math.round(own * 1000) / 1000) + "s"
+                return picker.secondsMeaning === "settle" ? "0s" : "0.3s"
             }
-            var parsed = parseFloat(t)
-            if (isNaN(parsed) || parsed < 0) {
-                text = picker.duration === null ? "" : String(picker.duration)
-                return
+            // A 32-bit float widened to a JSON double shows up as 0.20000000298;
+            // three decimals is all the plugin's @sec override is worth anyway.
+            text: picker.duration === null || picker.duration === undefined
+                  ? "" : String(Math.round(picker.duration * 1000) / 1000)
+            onCommit: function (v) {
+                var t = v.trim().replace(/s$/, "")
+                if (t === "") {
+                    picker.picked(picker.path, null, picker.isDefault)
+                    return
+                }
+                var parsed = parseFloat(t)
+                if (isNaN(parsed) || parsed < 0) {
+                    text = picker.duration === null ? "" : String(picker.duration)
+                    return
+                }
+                picker.picked(picker.path, Math.min(parsed, 5), picker.isDefault)
             }
-            picker.picked(picker.path, Math.min(parsed, 5), picker.isDefault)
         }
     }
 
-    Toggle {
-        id: fallback
-        visible: picker.showDefault && picker.path !== ""
-        text: "fallback"
-        checked: picker.isDefault
-        onToggled: picker.picked(picker.path, picker.duration, checked)
+    WhenNeeded {
+        when: picker.showDefault && picker.path !== ""
+
+        Toggle {
+            text: "fallback"
+            checked: picker.isDefault
+            onToggled: picker.picked(picker.path, picker.duration, checked)
+        }
     }
 }

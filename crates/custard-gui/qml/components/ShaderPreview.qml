@@ -41,6 +41,10 @@ Item {
     // over a preview that is running perfectly well.
     property bool hasFrame: false
 
+    // Coming up, until there is a picture: the compositor is running a moment
+    // before its first frame is here, and that is not "Not running".
+    readonly property bool starting: App.previewBusy || (pane.showingThis && !pane.hasFrame)
+
     onShowingThisChanged: {
         if (!pane.showingThis)
             pane.hasFrame = false
@@ -112,14 +116,18 @@ Item {
 
     Timer {
         // Ten frames a second: enough to read an animation, few enough that a
-        // grim per frame stays out of the way.
+        // grim per frame stays out of the way. One that takes longer than a
+        // tick is waited for, not asked for twice.
         interval: 100
         running: pane.showingThis && pane.visible
         repeat: true
-        onTriggered: {
-            var f = App.previewFrame()
-            if (f.path)
-                frame.source = "file://" + f.path + "?" + f.n
+        onTriggered: App.previewFrame()
+    }
+    Connections {
+        target: App.backend
+        function onPreviewFrameReady(url) {
+            if (pane.showingThis && pane.visible)
+                frame.source = url
         }
     }
 
@@ -179,7 +187,7 @@ Item {
 
             // Last, so its showing up moves neither button.
             Badge {
-                visible: pane.showingThis
+                visible: pane.showingThis && pane.hasFrame
                 text: "live"
                 tint: Theme.ok
             }
@@ -209,9 +217,8 @@ Item {
                 // Loaded on the spot rather than on the loader thread. An
                 // asynchronous load leaves the image without a picture for the
                 // moment it takes, and at ten frames a second that moment is
-                // most of them. The tick this runs on has already waited for a
-                // `grim` of its own, so a small PNG read costs it nothing it
-                // was not already spending.
+                // most of them. It is small and not compressed, so reading it
+                // takes a few milliseconds.
                 asynchronous: false
                 visible: pane.showingThis && pane.hasFrame
                 smooth: true
@@ -225,11 +232,11 @@ Item {
                 anchors.centerIn: parent
                 width: Math.min(300, parent.width - Theme.pad * 2)
                 visible: !frame.visible
-                title: App.previewBusy
+                title: pane.starting
                        ? "Starting a compositor…"
                        : (App.hyprlandRunning ? "Not running" : "Hyprland is not running")
                 body: {
-                    if (App.previewBusy)
+                    if (pane.starting)
                         return "A second Hyprland is coming up with the plugin loaded."
                     if (!App.hyprlandRunning)
                         return "The preview runs a nested Hyprland, so it needs a session to "

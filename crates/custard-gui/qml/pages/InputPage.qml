@@ -158,21 +158,24 @@ LookPage {
                         }
                         PillButton {
                             compact: true
-                            text: "↑"
+                            mark: "up"
+                            Accessible.name: "Move up"
                             enabled: layoutRow.index > 0
                             tooltip: "Move up: the first is the one you start with"
                             onClicked: inputPage.moveLayout(layoutRow.index, -1)
                         }
                         PillButton {
                             compact: true
-                            text: "↓"
+                            mark: "down"
+                            Accessible.name: "Move down"
                             enabled: layoutRow.index < inputPage.kb.layouts.length - 1
                             tooltip: "Move down"
                             onClicked: inputPage.moveLayout(layoutRow.index, 1)
                         }
                         PillButton {
                             compact: true
-                            text: "×"
+                            mark: "close"
+                            Accessible.name: "Remove"
                             enabled: inputPage.kb.layouts.length > 1
                             tooltip: "Remove this layout"
                             onClicked: inputPage.removeLayout(layoutRow.index)
@@ -205,7 +208,8 @@ LookPage {
                     }
                     PillButton {
                         compact: true
-                        text: "×"
+                        mark: "close"
+                        Accessible.name: "Don't add one"
                         tooltip: "Don't add one"
                         onClicked: inputPage.adding = false
                     }
