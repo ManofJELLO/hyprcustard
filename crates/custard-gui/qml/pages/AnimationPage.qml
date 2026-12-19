@@ -519,7 +519,7 @@ Item {
                         styleText: page.setting.style || ""
                         speed: page.setting.speed
                         points: curveEdit.shown
-                        animate: page.setting.enabled === true
+                        animate: page.visible && page.setting.enabled === true
                     }
 
                     Row {

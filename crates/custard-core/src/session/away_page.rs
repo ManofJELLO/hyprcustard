@@ -248,7 +248,7 @@ impl Session {
                 "user": std::env::var("USER").unwrap_or_default(),
                 "trySeconds": TRY_SECONDS,
                 "settings": self.settings.lock,
-                "sketch": lock::sketch(&self.app_look(), &self.settings.lock, layouts),
+                "sketch": lock::sketch(&self.look_shown(), &self.settings.lock, layouts),
             },
             "idle": {
                 "owner": a.idle,

@@ -24,7 +24,7 @@ use std::sync::OnceLock;
 use material_colors::color::Rgb;
 
 use super::scheme::{self, Scheme};
-use super::toolkits::Desktop;
+use super::toolkits::{Desktop, Interface};
 use crate::settings::Settings;
 use crate::theme::{self, Palette, Theme};
 
@@ -87,6 +87,37 @@ pub struct Look {
     pub teal: String,
 }
 
+/// What the look takes from the desktop rather than from the app: its fonts
+/// and icon theme. Reading it starts a program, so what only shows the look
+/// uses one read earlier.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct System {
+    /// The interface font's family.
+    pub font: Option<String>,
+    /// The monospaced font's family.
+    pub mono: Option<String>,
+    /// The icon theme.
+    pub icon_theme: Option<String>,
+}
+
+impl System {
+    /// Ask the desktop.
+    pub fn read(config_home: &Path) -> System {
+        let gsettings = Interface::default();
+        System::read_with(config_home, &gsettings, &Desktop::read_with(config_home, &gsettings))
+    }
+
+    /// [`System::read`], from what another reader already has.
+    pub fn read_with(config_home: &Path, gsettings: &Interface, desktop: &Desktop) -> System {
+        let fonts = crate::fonts::read_with(config_home, gsettings);
+        System {
+            font: fonts.interface.map(|f| f.family),
+            mono: fonts.mono.map(|f| f.family),
+            icon_theme: desktop.icon_theme.clone(),
+        }
+    }
+}
+
 impl Look {
     /// The scheme's colors in the default style, with nothing else set.
     pub fn plain(scheme: &Scheme) -> Look {
@@ -113,7 +144,7 @@ impl Look {
         theme: &Theme,
         settings: &Settings,
         scheme: Option<&Scheme>,
-        config_home: &Path,
+        system: &System,
     ) -> Look {
         let t = match scheme {
             Some(s) if theme.id == "scheme" || theme.system => theme::from_scheme(s),
@@ -128,10 +159,9 @@ impl Look {
                 (p.error.clone(), nearest_teal([&p.accent, &p.accent_alt, &p.ok, &p.warn]))
             }
         };
-        let fonts = crate::fonts::read(config_home);
         let font = Some(settings.font.trim().to_string())
             .filter(|f| !f.is_empty())
-            .or(fonts.interface.map(|f| f.family));
+            .or_else(|| system.font.clone());
         let style = if crate::settings::STYLES.contains(&settings.style.as_str()) {
             settings.style.clone()
         } else {
@@ -145,8 +175,8 @@ impl Look {
             style,
             frost: settings.acrylic_opacity,
             font,
-            mono: fonts.mono.map(|f| f.family),
-            icon_theme: Desktop::read(config_home).icon_theme,
+            mono: system.mono.clone(),
+            icon_theme: system.icon_theme.clone(),
             red,
             teal,
         }
@@ -162,7 +192,8 @@ impl Look {
             .unwrap_or_default();
         let (themes, _) = theme::load_all();
         let theme = themes.into_iter().find(|t| t.id == id).unwrap_or_else(theme::slate);
-        Look::of(&theme, &settings, Some(scheme), &crate::paths::apps_config_home())
+        let system = System::read(&crate::paths::apps_config_home());
+        Look::of(&theme, &settings, Some(scheme), &system)
     }
 }
 

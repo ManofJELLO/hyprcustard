@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::colors::toolkits::{gsettings_get, gsettings_set, ini_get, ini_set};
+use crate::colors::toolkits::{gsettings_get, gsettings_set, ini_get, ini_set, Interface};
 use crate::error::{Error, Result};
 use crate::paths;
 
@@ -122,15 +122,20 @@ fn pango(f: &Font) -> String {
 
 /// Read what the desktop has: qt6ct first, then gsettings, then GTK 3.
 pub fn read(config_home: &Path) -> SystemFonts {
+    read_with(config_home, &Interface::default())
+}
+
+/// [`read`], sharing gsettings' answers with another reader.
+pub fn read_with(config_home: &Path, gsettings: &Interface) -> SystemFonts {
     let ct = std::fs::read_to_string(qt_conf(config_home, "qt6ct")).unwrap_or_default();
     let gtk = std::fs::read_to_string(gtk_ini(config_home, "gtk-3.0")).unwrap_or_default();
     let interface = ini_get(&ct, "Fonts", "general")
         .and_then(|v| parse_qfont(&v))
-        .or_else(|| gsettings_get("font-name").and_then(|v| parse_pango(&v)))
+        .or_else(|| gsettings.get("font-name").and_then(|v| parse_pango(&v)))
         .or_else(|| ini_get(&gtk, "Settings", "gtk-font-name").and_then(|v| parse_pango(&v)));
     let mono = ini_get(&ct, "Fonts", "fixed")
         .and_then(|v| parse_qfont(&v))
-        .or_else(|| gsettings_get("monospace-font-name").and_then(|v| parse_pango(&v)));
+        .or_else(|| gsettings.get("monospace-font-name").and_then(|v| parse_pango(&v)));
     let conf = std::fs::read_to_string(fonts_conf(config_home)).unwrap_or_default();
     SystemFonts { interface, mono, desktop: conf.contains(BEGIN) }
 }

@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::block::{self, Markers};
-use crate::colors::toolkits::{gsettings_get, gsettings_set, ini_get, ini_set};
+use crate::colors::toolkits::{gsettings_set, ini_get, ini_set, Interface};
 use crate::error::{Error, Result};
 use crate::model::lua_quote;
 use crate::paths;
@@ -411,8 +411,9 @@ pub fn current(p: &Places) -> Current {
         }
     };
     let read = |f: PathBuf| std::fs::read_to_string(f).ok();
-    push(&mut c.icons, "gsettings", gsettings_get("icon-theme"));
-    push(&mut c.cursors, "gsettings", gsettings_get("cursor-theme"));
+    let gsettings = Interface::default();
+    push(&mut c.icons, "gsettings", gsettings.get("icon-theme"));
+    push(&mut c.cursors, "gsettings", gsettings.get("cursor-theme"));
     for (v, label) in [("gtk-3.0", "GTK 3"), ("gtk-4.0", "GTK 4")] {
         let text = read(gtk_ini(p, v)).unwrap_or_default();
         push(&mut c.icons, label, ini_get(&text, "Settings", "gtk-icon-theme-name"));
@@ -431,7 +432,7 @@ pub fn current(p: &Places) -> Current {
     if !cfg!(test) {
         push(&mut c.cursors, "Hyprland (XCURSOR_THEME)", std::env::var("XCURSOR_THEME").ok());
     }
-    if let Some(size) = gsettings_get("cursor-size").and_then(|s| s.parse().ok()) {
+    if let Some(size) = gsettings.get("cursor-size").and_then(|s| s.parse().ok()) {
         c.cursor_size = Some(size);
     }
     c

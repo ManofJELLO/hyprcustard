@@ -37,7 +37,7 @@ impl Session {
             // Title bars in the app's style, and on floating windows only.
             "follow": self.look.bars_style_file.is_some(),
             "followSaved": self.saved_look.bars_style_file.is_some(),
-            "style": self.app_look().style,
+            "style": self.look_shown().style,
             "styleFile": paths::contract(
                 &self.settings.resolved_config_path().with_file_name(titlebars::STYLE_FILE),
             ),
@@ -47,9 +47,7 @@ impl Session {
             // hyprbars, which the app used before, still loaded or enabled:
             // its bars would be drawn over these.
             "oldLoaded": self.live.old_bars_loaded,
-            "oldEnabled": hyprpm::list()
-                .map(|l| l.iter().any(|p| p.name == titlebars::OLD_PLUGIN && p.enabled))
-                .unwrap_or(false),
+            "oldEnabled": self.live.old_bars_enabled,
             "oldName": titlebars::OLD_PLUGIN,
             "built": so.is_some(),
             "soPath": so.map(|p| paths::contract(&p)).unwrap_or_default(),

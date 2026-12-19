@@ -23,6 +23,8 @@
 //! files. qt5ct and qt6ct watch their own folder and reload when anything
 //! in it changes, so [`nudge_ct`] makes open Qt apps follow.
 
+use std::cell::OnceCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -60,6 +62,11 @@ pub struct Desktop {
 impl Desktop {
     /// Read it from this session.
     pub fn read(config_home: &Path) -> Desktop {
+        Desktop::read_with(config_home, &Interface::default())
+    }
+
+    /// [`Desktop::read`], sharing gsettings' answers with another reader.
+    pub fn read_with(config_home: &Path, gsettings: &Interface) -> Desktop {
         let home = dirs::home_dir().unwrap_or_default();
         let data_home = std::env::var_os("XDG_DATA_HOME")
             .filter(|v| !v.is_empty())
@@ -75,7 +82,8 @@ impl Desktop {
             .collect();
         let mut theme_dirs = vec![data_home.join("themes"), home.join(".themes")];
         theme_dirs.extend(data_dirs.iter().map(|d| d.join("themes")));
-        let gtk_theme = gsettings_get("gtk-theme")
+        let gtk_theme = gsettings
+            .get("gtk-theme")
             .or_else(|| {
                 let text =
                     std::fs::read_to_string(config_home.join("gtk-3.0/settings.ini")).ok()?;
@@ -83,7 +91,8 @@ impl Desktop {
             })
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Adwaita".into());
-        let icon_theme = gsettings_get("icon-theme")
+        let icon_theme = gsettings
+            .get("icon-theme")
             .or_else(|| {
                 let text =
                     std::fs::read_to_string(config_home.join("gtk-3.0/settings.ini")).ok()?;
@@ -693,20 +702,64 @@ pub fn ini_set(text: &str, section: &str, pairs: &[(&str, &str)]) -> String {
     out
 }
 
+/// The keys of `org.gnome.desktop.interface`, for a reader of several: they
+/// are all asked for at once, the first time one is needed, rather than with
+/// a `gsettings` for each. One of these is one moment's answer; to see a
+/// change, start another. Never read in tests.
+#[derive(Debug, Default)]
+pub struct Interface(OnceCell<BTreeMap<String, String>>);
+
+impl Interface {
+    /// One key, unquoted.
+    pub fn get(&self, key: &str) -> Option<String> {
+        self.0.get_or_init(Interface::ask).get(key).cloned()
+    }
+
+    fn ask() -> BTreeMap<String, String> {
+        if cfg!(test) || crate::paths::which("gsettings").is_none() {
+            return BTreeMap::new();
+        }
+        Command::new("gsettings")
+            .args(["list-recursively", INTERFACE])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| Interface::parse(&String::from_utf8_lossy(&out.stdout)))
+            .unwrap_or_default()
+    }
+
+    /// Lines of `schema key value`, the value as `gsettings get` prints it.
+    fn parse(text: &str) -> BTreeMap<String, String> {
+        text.lines()
+            .filter_map(|l| {
+                let (key, value) = l.strip_prefix(INTERFACE)?.trim_start().split_once(' ')?;
+                Some((key.to_string(), unquoted(value)))
+            })
+            .collect()
+    }
+}
+
+const INTERFACE: &str = "org.gnome.desktop.interface";
+
+/// A value as gsettings prints it, without its quotes.
+fn unquoted(value: &str) -> String {
+    value.trim().trim_matches('\'').to_string()
+}
+
 /// A key of `org.gnome.desktop.interface`, unquoted. Never read in tests.
 pub(crate) fn gsettings_get(key: &str) -> Option<String> {
     if cfg!(test) || crate::paths::which("gsettings").is_none() {
         return None;
     }
     let out = Command::new("gsettings")
-        .args(["get", "org.gnome.desktop.interface", key])
+        .args(["get", INTERFACE, key])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
         .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().trim_matches('\'').to_string())
+    out.status.success().then(|| unquoted(&String::from_utf8_lossy(&out.stdout)))
 }
 
 /// Set a key of `org.gnome.desktop.interface`. Never in tests.
@@ -715,7 +768,7 @@ pub(crate) fn gsettings_set(key: &str, value: &str) {
         return;
     }
     let _ = Command::new("gsettings")
-        .args(["set", "org.gnome.desktop.interface", key, value])
+        .args(["set", INTERFACE, key, value])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -753,6 +806,22 @@ mod tests {
 
     fn light() -> Scheme {
         scheme::from_seed("t", Rgb::new(0x67, 0x50, 0xa4), "tonal-spot", false, 0.0)
+    }
+
+    #[test]
+    fn gsettings_keys_are_read_from_one_listing() {
+        let keys = Interface::parse(
+            "org.gnome.desktop.interface font-name 'Noto Sans 10'\n\
+             org.gnome.desktop.interface gtk-theme ''\n\
+             org.gnome.desktop.interface cursor-size 24\n\
+             org.gnome.desktop.interface scaling-factor uint32 0\n\
+             something else entirely\n",
+        );
+        assert_eq!(keys["font-name"], "Noto Sans 10");
+        assert_eq!(keys["gtk-theme"], "", "set to nothing, as `gsettings get` has it");
+        assert_eq!(keys["cursor-size"], "24");
+        assert_eq!(keys["scaling-factor"], "uint32 0");
+        assert_eq!(keys.len(), 4);
     }
 
     #[test]

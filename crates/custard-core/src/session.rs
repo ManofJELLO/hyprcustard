@@ -61,6 +61,8 @@ pub struct Live {
     /// Whether hyprbars, which the app drew title bars with before, is still
     /// loaded, drawing its own bars over CustardBars'.
     pub old_bars_loaded: bool,
+    /// Whether hyprpm has hyprbars enabled, so it would load again at login.
+    pub old_bars_enabled: bool,
     /// Window classes currently on screen.
     pub classes: Vec<String>,
     /// Layer namespaces currently mapped.
@@ -89,11 +91,13 @@ pub struct Live {
 /// Reading them means `which` on a dozen names, several configs and a scan
 /// of candidate folders — too much for every state push, which the
 /// five-second live probe makes whichever page is open. They change when
-/// the user does something, so they are read again after every command and
-/// scan, and on Refresh.
+/// the user does something, so they are read again after every command that
+/// could reach them (see [`only_stages`]) and scan, and on Refresh.
 #[derive(Debug, Clone, Default)]
 struct Desk {
     targets: Vec<colors::targets::Target>,
+    /// The desktop's fonts and icons, for showing the app's look.
+    system: colors::hyprtoolkit::System,
     ffmpeg: bool,
     watch_installed: bool,
     following: Option<colors::ColorSettings>,
@@ -1301,7 +1305,9 @@ impl Session {
             self.restyle();
         }
         // Whatever it did may have changed what the desktop pages show.
-        self.refresh_desk();
+        if !only_stages(name) {
+            self.refresh_desk();
+        }
         if result.is_ok() {
             self.bar_blur_after();
         }
@@ -1316,8 +1322,12 @@ impl Session {
         // loads, each knowing which file it is in.
         let tree = config_tree::read(&config);
         let tag = |f: &str| f.to_string();
+        let home = paths::apps_config_home();
+        let gsettings = colors::toolkits::Interface::default();
+        let desktop = colors::toolkits::Desktop::read_with(&home, &gsettings);
         self.desk = Desk {
-            targets: self.color_targets(),
+            targets: colors::targets::all_in(&home, &config, &desktop),
+            system: colors::hyprtoolkit::System::read_with(&home, &gsettings, &desktop),
             ffmpeg: colors::extract::have_ffmpeg(),
             watch_installed: colors::follow::binary().is_some(),
             following: colors::follow::following(),
@@ -2090,12 +2100,7 @@ impl Session {
         if !target.installed || !target.file.is_file() {
             return;
         }
-        let look = colors::hyprtoolkit::Look::of(
-            &self.theme,
-            &self.settings,
-            self.colors_applied.as_ref(),
-            &paths::apps_config_home(),
-        );
+        let look = self.app_look();
         let text = colors::hyprtoolkit::render(&look);
         if std::fs::read_to_string(&target.file).ok().as_deref() == Some(text.as_str()) {
             return;
@@ -2107,13 +2112,25 @@ impl Session {
         }
     }
 
-    /// The app's look as it is now: theme, style, font.
+    /// The app's look as it is now: theme, style, font. Asks the desktop for
+    /// its fonts, so it is for writing files; the pages show [`Self::look_shown`].
     pub(crate) fn app_look(&self) -> colors::hyprtoolkit::Look {
+        self.look_with(&colors::hyprtoolkit::System::read(&paths::apps_config_home()))
+    }
+
+    /// The app's look with the fonts and icons the desktop had when the
+    /// [`Desk`] facts were last read. Starts nothing, as the state is built
+    /// on the window's own thread.
+    fn look_shown(&self) -> colors::hyprtoolkit::Look {
+        self.look_with(&self.desk.system)
+    }
+
+    fn look_with(&self, system: &colors::hyprtoolkit::System) -> colors::hyprtoolkit::Look {
         colors::hyprtoolkit::Look::of(
             &self.theme,
             &self.settings,
             self.colors_applied.as_ref(),
-            &paths::apps_config_home(),
+            system,
         )
     }
 
@@ -3421,6 +3438,8 @@ pub fn probe_live() -> Live {
         plugin_loaded: loaded.iter().any(|n| n == "HyprWindowShade"),
         bars_loaded: loaded.iter().any(|n| n == titlebars::PLUGIN),
         old_bars_loaded: loaded.iter().any(|n| n == titlebars::OLD_PLUGIN),
+        old_bars_enabled: crate::hyprpm::list()
+            .is_ok_and(|l| l.iter().any(|p| p.name == titlebars::OLD_PLUGIN && p.enabled)),
         classes: if running { hyprctl::classes().unwrap_or_default() } else { Vec::new() },
         namespaces: if running {
             hyprctl::layer_namespaces().unwrap_or_default()
@@ -3435,6 +3454,31 @@ pub fn probe_live() -> Live {
         watch_running: !colors::follow::running_pids().is_empty(),
         watch_status: colors::follow::read_status(),
     }
+}
+
+/// Whether a command only holds an edit until Save: nothing on disk, and no
+/// program, changes, so there is nothing for [`Session::refresh_desk`] to
+/// find. These are the ones a page sends at every step of a control. A
+/// command belongs here only if that stays true of it; one left out is
+/// merely slower.
+fn only_stages(name: &str) -> bool {
+    matches!(
+        name,
+        "look.set"
+            | "look.reset"
+            | "look.resetAll"
+            | "look.keepMine"
+            | "motion.set"
+            | "motion.reset"
+            | "motion.resetAll"
+            | "motion.keepMine"
+            | "curve.set"
+            | "curve.remove"
+            | "shader.setParam"
+            | "shader.setDuration"
+            | "shader.setOverlay"
+            | "shader.revert"
+    ) || ["rule.", "layer.", "bind.", "startup."].iter().any(|p| name.starts_with(p))
 }
 
 /// A file of the Hyprland config with the user's own settings for what the
@@ -4289,6 +4333,40 @@ mod tests {
         s.config_values = read_config_values(&cfg_path);
         s.config_buttons = read_config_buttons(&cfg_path);
         (dir, cfg_path, s)
+    }
+
+    /// A command that only holds an edit skips the look at the desktop, so
+    /// there must be nothing for that look to find after it.
+    #[test]
+    fn an_edit_held_until_save_leaves_the_desktop_facts_true() {
+        let mine = "hl.exec_cmd(\"waybar\")\nhl.config({ general = { gaps_in = 4 } })\n";
+        let (_dir, cfg, mut s) = rule_session(mine);
+        s.refresh_desk();
+        for (name, payload) in [
+            ("look.set", json!({ "key": "general.gaps_in", "value": 9 })),
+            ("look.keepMine", json!({ "key": "general.gaps_in" })),
+            ("look.reset", json!({ "key": "general.gaps_in" })),
+            ("curve.set", json!({ "name": "soft", "points": [0, 0, 1, 1] })),
+            ("curve.remove", json!({ "name": "soft" })),
+            ("motion.resetAll", json!({})),
+            ("rule.add", json!({ "class": "kitty" })),
+            (
+                "rule.addLook",
+                json!({ "kind": "layer", "matches": { "namespace": "waybar" }, "effects": { "blur": true } }),
+            ),
+            ("layer.add", json!({ "namespace": "waybar" })),
+            ("look.resetAll", json!({})),
+        ] {
+            assert!(only_stages(name), "{name}");
+            s.command(name, &payload).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let kept = format!("{:?}", s.desk);
+            s.refresh_desk();
+            assert_eq!(kept, format!("{:?}", s.desk), "{name} changed what the desktop shows");
+        }
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), mine);
+        for name in ["config.save", "settings.update", "bar.set", "colors.apply", "shader.save"] {
+            assert!(!only_stages(name), "{name} reaches the disk");
+        }
     }
 
     #[test]
