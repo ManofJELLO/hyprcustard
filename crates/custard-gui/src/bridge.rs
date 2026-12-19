@@ -328,6 +328,7 @@ pub mod qobject {
 use core::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use custard_core::hyprpm;
 use custard_core::preview::Preview;
@@ -351,6 +352,9 @@ fn parse_hex_rgb(text: &str) -> u32 {
 /// Long enough to look at the steady state, short enough that the open and
 /// close — which is all an animation shader ever is — come round again soon.
 const HOLD_SECS: f32 = 10.0;
+
+/// How long the preview may go without a frame before it is given up.
+const PREVIEW_PATIENCE: Duration = Duration::from_secs(3);
 
 /// The Rust side of the singleton.
 #[derive(Default)]
@@ -394,6 +398,8 @@ pub struct BackendRust {
     preview_run: Arc<AtomicU64>,
     /// True while a frame is being grabbed.
     preview_grabbing: bool,
+    /// When frames stopped coming, while they do not.
+    preview_missing: Option<Instant>,
 
     /// True while the Wallpaper page's scan is out.
     wall_scanning: bool,
@@ -836,21 +842,34 @@ impl qobject::Backend {
         let thread = self.qt_thread();
 
         std::thread::spawn(move || {
-            let outcome = preview
-                .lock()
-                .map_err(|_| "the preview is wedged".to_string())
-                .and_then(|mut preview| preview.start(&request).map_err(|e| e.to_string()));
+            let outcome = preview.lock().map_err(|_| "the preview is wedged".to_string()).and_then(
+                |mut preview| {
+                    // Stopped while this waited or while it was starting: the
+                    // stop may have had its turn before this one, so it is
+                    // not left to it.
+                    let wanted = || run == latest.load(Ordering::SeqCst);
+                    if !wanted() {
+                        return Ok(());
+                    }
+                    let started = preview.start(&request).map_err(|e| e.to_string());
+                    if !wanted() {
+                        preview.stop();
+                    }
+                    started
+                },
+            );
 
             let _ = thread.queue(move |mut backend| {
                 backend.as_mut().set_preview_busy(false);
-                // Stopped while it was starting. The stop was waiting for it
-                // and takes it down; calling it running now would leave the
-                // page with a preview that is not there.
+                // Stopped while it was starting, so it is gone: calling it
+                // running would leave the page with a preview that is not
+                // there.
                 if run != latest.load(Ordering::SeqCst) {
                     return;
                 }
                 match outcome {
                     Ok(()) => {
+                        backend.as_mut().rust_mut().preview_missing = None;
                         backend.as_mut().set_preview_running(true);
                         backend.as_mut().set_preview_shader(QString::from(&path));
                     }
@@ -942,10 +961,27 @@ impl qobject::Backend {
             let grabbed = grab.run();
             let _ = thread.queue(move |mut backend| {
                 backend.as_mut().rust_mut().preview_grabbing = false;
-                let Ok(path) = grabbed else { return };
                 if run != backend.as_ref().rust().preview_run.load(Ordering::SeqCst) {
                     return;
                 }
+                let path = match grabbed {
+                    Ok(path) => path,
+                    // One missed frame is nothing. Seconds of them is a
+                    // preview that shows no picture, or an old one.
+                    Err(e) => {
+                        let since = *backend
+                            .as_mut()
+                            .rust_mut()
+                            .preview_missing
+                            .get_or_insert_with(Instant::now);
+                        if since.elapsed() >= PREVIEW_PATIENCE {
+                            backend.as_mut().preview_stop();
+                            backend.as_mut().notify(&QString::from(&e.to_string()), true);
+                        }
+                        return;
+                    }
+                };
+                backend.as_mut().rust_mut().preview_missing = None;
                 let n = backend.as_ref().rust().preview_frames.wrapping_add(1);
                 backend.as_mut().rust_mut().preview_frames = n;
                 let url = QString::from(&format!("file://{}?{n}", path.display()));

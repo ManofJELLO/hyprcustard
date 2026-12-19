@@ -1595,7 +1595,7 @@ fn the_wifi_list_is_read_when_the_panel_opens() {
         "ip",
         "echo \"ip $*\" >> DIR/log\ncase \"$*\" in\n\
          monitor*) exec tail -n0 -F DIR/events 2>/dev/null ;;\n\
-         'route show default') cat DIR/route ;;\n\
+         'route show default') cat DIR/route; [ -f DIR/late ] && mv DIR/late DIR/route ;;\n\
          *addr*) echo '9: eth9    inet 10.0.0.5/24 scope global eth9' ;;\nesac\n",
     );
     stand_in(
@@ -1625,7 +1625,10 @@ fn the_wifi_list_is_read_when_the_panel_opens() {
     networks(1);
     wait("0");
     std::fs::write(at("events"), "").unwrap();
-    std::fs::write(at("route"), "default via 10.0.0.1 dev eth9 proto dhcp\n").unwrap();
+    // The network comes up just after the bar first reads it, before `ip
+    // monitor` listens, so no line ever says so.
+    std::fs::write(at("route"), "").unwrap();
+    std::fs::write(at("late"), "default via 10.0.0.1 dev eth9 proto dhcp\n").unwrap();
 
     let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
     let machine = Machine { nerd_font: true, ..Default::default() };

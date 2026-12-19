@@ -59,6 +59,9 @@ const OUTPUT: &str = "HEADLESS-1";
 const START_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long its output may take after that.
 const OUTPUT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long one frame may take. A grab that never comes back would otherwise
+/// be waited for as long as the preview is open.
+const GRAB_TIMEOUT: Duration = Duration::from_secs(3);
 /// How often to look whether either is there yet.
 const POLL: Duration = Duration::from_millis(25);
 
@@ -374,20 +377,33 @@ pub struct Grab {
 impl Grab {
     /// Grab it, returning the file. A preview stopped meanwhile is an error.
     pub fn run(self) -> Result<PathBuf> {
-        let out = Command::new("grim")
+        let failed = |e: std::io::Error| Error::other(format!("could not run grim: {e}"));
+        let mut grim = Command::new("grim")
             .args(["-o", OUTPUT, "-l", "0"])
             .arg(&self.frame)
             .env("WAYLAND_DISPLAY", &self.socket)
             .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
-            .output()
-            .map_err(|e| Error::other(format!("could not run grim: {e}")))?;
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(failed)?;
+        let deadline = Instant::now() + GRAB_TIMEOUT;
+        while grim.try_wait().map_err(failed)?.is_none() {
+            if Instant::now() >= deadline {
+                reap(Some(grim));
+                return Err(Error::other("grim did not answer, so the preview has no picture"));
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let out = grim.wait_with_output().map_err(failed)?;
 
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
             return Err(Error::other(if err.is_empty() {
                 "grim could not capture the preview".into()
             } else {
-                err
+                format!("grim could not capture the preview: {err}")
             }));
         }
         Ok(self.frame)

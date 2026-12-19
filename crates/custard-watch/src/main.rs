@@ -333,7 +333,14 @@ fn apply(snap: &ColorSettings, status: &mut Status) -> bool {
             eprintln!("{e}");
         }
     };
+    // What a saved theme says its colors were made from.
+    let keep = || {
+        if let Err(e) = colors::keep_choices(&built.scheme, snap) {
+            eprintln!("{e}");
+        }
+    };
     if colors::current().as_ref() == Some(&built.scheme) {
+        keep();
         lock();
         report(status, "watching", "Watching the wallpaper");
         return false;
@@ -341,6 +348,7 @@ fn apply(snap: &ColorSettings, status: &mut Status) -> bool {
     let list = targets::all(&paths::apps_config_home(), &settings.resolved_config_path());
     match colors::apply(&built.scheme, snap, &list) {
         Ok(done) => {
+            keep();
             lock();
             status.last_applied = Some(built.scheme.name.clone());
             status.at = Some(chrono::Local::now().format("%H:%M").to_string());

@@ -28,6 +28,13 @@ Item {
     // The theme an export dialog was opened for.
     property var exporting: null
 
+    // Colors applied by a version that did not keep what they were made from:
+    // building them again, before a theme is saved, is how that is known.
+    Component.onCompleted: {
+        if (App.backend)
+            App.backend.colorsBuild()
+    }
+
     readonly property var before: App.state.beforeTheme || null
 
     // The parts of `theme`, or of the desktop now without one.

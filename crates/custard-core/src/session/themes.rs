@@ -129,14 +129,17 @@ impl Session {
     /// Colors page's choices when they are what made it.
     fn worn_colors(&self) -> Option<preset::ThemeColors> {
         let scheme = self.colors_applied.clone()?;
-        let choices = match (&self.colors_built, colors::follow::following()) {
-            (Some(Ok(b)), _) if b.scheme == scheme => {
-                Some(preset::ColorChoices::of(&self.settings.colors))
+        let choices = colors::choices_of(&scheme).or_else(|| {
+            // Applied before its choices were kept.
+            match (&self.colors_built, colors::follow::following()) {
+                (Some(Ok(b)), _) if b.scheme == scheme => {
+                    Some(preset::ColorChoices::of(&self.settings.colors))
+                }
+                // The watcher made it, from the choices it was given.
+                (_, Some(following)) => Some(preset::ColorChoices::of(&following)),
+                _ => None,
             }
-            // The watcher made it, from the choices it was given.
-            (_, Some(following)) => Some(preset::ColorChoices::of(&following)),
-            _ => None,
-        };
+        });
         Some(preset::ThemeColors { scheme, choices })
     }
 
@@ -704,6 +707,9 @@ impl Session {
             None => self.settings.colors.clone(),
         };
         self.apply_scheme(&theme.scheme, &choices)?;
+        if theme.choices.is_some() {
+            colors::keep_choices(&theme.scheme, &choices)?;
+        }
         if choices != self.settings.colors {
             self.settings.colors = choices;
             self.settings.save()?;

@@ -329,6 +329,39 @@ pub fn current() -> Option<Scheme> {
     serde_json::from_str(&text).ok()
 }
 
+/// The choices a scheme was built from, kept as it is applied: building it
+/// again later may not give the same one, as the wallpaper changes and so do
+/// the choices on the page.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct MadeFrom {
+    /// The scheme, whole: one applied without saying what made it leaves
+    /// this behind, and it must not be taken for that one's.
+    scheme: Scheme,
+    choices: crate::preset::ColorChoices,
+}
+
+fn made_from_path() -> PathBuf {
+    crate::paths::app_config_dir().join("colors").join("made-from.json")
+}
+
+/// Keep what `scheme`, now applied, was built from.
+pub fn keep_choices(scheme: &Scheme, settings: &ColorSettings) -> Result<()> {
+    let path = made_from_path();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
+    }
+    let made =
+        MadeFrom { scheme: scheme.clone(), choices: crate::preset::ColorChoices::of(settings) };
+    crate::paths::write_atomic(&path, &serde_json::to_string_pretty(&made)?)
+}
+
+/// The choices `scheme` was built from, if it was kept as it was applied.
+pub fn choices_of(scheme: &Scheme) -> Option<crate::preset::ColorChoices> {
+    let text = std::fs::read_to_string(made_from_path()).ok()?;
+    let made: MadeFrom = serde_json::from_str(&text).ok()?;
+    (made.scheme == *scheme).then_some(made.choices)
+}
+
 /// What applying did, target by target.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Applied {

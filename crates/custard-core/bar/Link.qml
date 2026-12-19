@@ -78,6 +78,9 @@ Singleton {
         command: ["ip", "monitor", "link", "route"]
         property bool ended: false
         running: root.on && !changes.ended
+        // What changed before it was listening, it never says: once more when
+        // it is.
+        onStarted: settle.restart()
         stdout: SplitParser { onRead: if (!settle.running) settle.start() }
         // It only ends when something goes wrong.
         onExited: if (root.on) { changes.ended = true; again.start(); }

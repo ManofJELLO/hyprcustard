@@ -2170,6 +2170,7 @@ impl Session {
             None => return Err(Error::other("the scheme is still being built")),
         };
         let mut msg = self.apply_scheme(&built, &self.settings.colors.clone())?;
+        colors::keep_choices(&built, &self.settings.colors)?;
         // The watcher follows what was last applied: the new choices, or —
         // after applying something that is not the wallpaper — nothing.
         if let Some(following) = colors::follow::following() {
@@ -6058,6 +6059,40 @@ hl.config({
         look_only["parts"] = json!(["look"]);
         s.command("preset.apply", &look_only).unwrap();
         assert!(s.config.rules.is_empty());
+    }
+
+    /// The Colors page is built when it is first opened, and what it shows may
+    /// have moved on since the colors were applied: a theme keeps the choices
+    /// that made them all the same.
+    #[test]
+    fn a_theme_keeps_what_its_colors_were_made_from() {
+        let _lock = colors::follow::SNAPSHOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = colors::follow::clear_snapshot();
+        let mut s = session();
+        s.settings.colors.contrast = 0.4;
+        let built = colors::build(&s.settings.colors, &s.palettes).unwrap();
+        s.colors_built = Some(Ok(built.clone()));
+        s.command("colors.apply", &json!({})).unwrap();
+
+        // As after a start, with other choices tried on the page since.
+        s.colors_built = None;
+        s.settings.colors.source = "color:#336699".into();
+        let saved = |s: &mut Session, name: &str| {
+            s.command("preset.save", &json!({ "name": name, "parts": ["colors"] })).unwrap();
+            let e = s.presets.iter().find(|e| e.preset.name == name).unwrap().clone();
+            std::fs::remove_file(e.path.unwrap()).unwrap();
+            e.preset.colors.unwrap()
+        };
+        let kept = saved(&mut s, "Made from test");
+        assert_eq!(kept.scheme, built.scheme);
+        let choices = kept.choices.expect("the choices that made it");
+        assert_eq!((choices.source.as_str(), choices.contrast), ("scheme:gruvbox-dark", 0.4));
+
+        // Another scheme, applied without saying: not taken for this one's.
+        let nord = s.palettes.iter().find(|n| n.id == "nord").unwrap().scheme();
+        colors::apply(&nord, &s.settings.colors, &[]).unwrap();
+        s.colors_applied = Some(nord);
+        assert!(saved(&mut s, "Made from nothing").choices.is_none());
     }
 
     #[test]
