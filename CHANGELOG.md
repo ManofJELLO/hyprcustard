@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.39.0
 
 - **Changing a setting no longer makes the window stutter.** Each change made
   the app start about ten small programs to ask the desktop the same questions
