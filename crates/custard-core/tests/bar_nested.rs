@@ -1743,3 +1743,178 @@ fn the_wifi_list_is_read_when_the_panel_opens() {
         .collect();
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// The launcher shows the clipboard history, from cliphist: it lists what was
+/// copied, a picture with its thumbnail, puts an entry back with `wl-copy`,
+/// removes one or all, and says when nothing is keeping copies. Stand-ins
+/// play cliphist and wl-copy; the bar gets a runtime folder of its own, so
+/// thumbnails never land in the session's.
+#[test]
+#[ignore = "starts a nested Hyprland and Quickshell"]
+fn the_clipboard_history_lists_copies_and_puts_one_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    let home = at("config");
+    let runtime = at("run");
+    std::fs::create_dir(&runtime).unwrap();
+    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let config = at("nested.lua");
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x900\", position = \"0x0\", scale = 1 })\n\
+         hl.config({ xwayland = { enabled = false } })\n",
+    )
+    .unwrap();
+    // A 1x1 PNG, for the picture in the history.
+    let png = Command::new("sh")
+        .args(["-c", "printf %s \"$0\" | base64 -d"])
+        .arg("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+        .output()
+        .unwrap()
+        .stdout;
+    assert!(png.starts_with(b"\x89PNG"));
+    std::fs::write(at("pic.png"), png).unwrap();
+
+    std::fs::create_dir(at("bin")).unwrap();
+    let stand_in = |name: &str, body: &str| {
+        let body = body.replace("DIR", &dir.path().display().to_string());
+        std::fs::write(at("bin").join(name), format!("#!/bin/sh\n{body}")).unwrap();
+        std::fs::set_permissions(at("bin").join(name), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+    };
+    stand_in(
+        "cliphist",
+        "case \"$1\" in\n\
+         list) printf '3\\t[[ binary data 70 B png 1x1 ]]\\n2\\thello world\\n1\\tfirst thing\\n' ;;\n\
+         decode) echo \"decode $2\" >> DIR/log; case \"$2\" in 3) cat DIR/pic.png ;; 2) printf 'hello world' ;; *) printf 'first thing' ;; esac ;;\n\
+         delete) read -r line; echo \"delete $line\" >> DIR/log ;;\n\
+         wipe) echo wipe >> DIR/log ;;\nesac\n",
+    );
+    stand_in("wl-copy", "cat > DIR/copied\n");
+    // What `wl-paste --watch cliphist store` looks like to the bar.
+    let mut keeping = Command::new("bash")
+        .args(["-c", "exec -a 'wl-paste --watch cliphist store' sleep 300"])
+        .spawn()
+        .unwrap();
+
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, ..Default::default() };
+    let nested = start_hyprland(&config);
+    bar::install(&home, &BarSettings::default(), &machine, &scheme).unwrap();
+    let d = bar::dir(&home);
+    let shell = std::fs::read_to_string(d.join("shell.qml")).unwrap();
+    let end = shell.rfind('}').unwrap();
+    std::fs::write(
+        d.join("shell.qml"),
+        format!(
+            "{}    IpcHandler {{ target: \"test\"\n\
+             function clips(): string {{ return launcherWindow.mode + \" \" + launcherWindow.clipState \
+             + \" \" + launcherWindow.results.map(c => c.text ?? c.name).join(\"|\"); }}\n\
+             function pick(i: int): void {{ launcherWindow.pickClip(launcherWindow.results[i]); }}\n\
+             function remove(i: int): void {{ launcherWindow.deleteClip(launcherWindow.results[i]); }}\n\
+             function wipe(): void {{ launcherWindow.askWipe(); }}\n\
+             function open(): string {{ return launcherWindow.open ? \"open\" : \"shut\"; }} }}\n}}\n",
+            &shell[..end]
+        ),
+    )
+    .unwrap();
+    let session_runtime = std::env::var("XDG_RUNTIME_DIR").unwrap();
+    let display = format!("{session_runtime}/{}", nested.socket);
+    let log_path = at("qs.log");
+    let log = std::fs::File::create(&log_path).unwrap();
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut qs = Command::new(&program)
+        .arg("-p")
+        .arg(&d)
+        .env("PATH", format!("{}:{path}", at("bin").display()))
+        .env("WAYLAND_DISPLAY", &display)
+        .env("XDG_RUNTIME_DIR", &runtime)
+        .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+        .env_remove("DISPLAY")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("QT_QPA_PLATFORM", "wayland")
+        .stdin(Stdio::null())
+        .stdout(log.try_clone().unwrap())
+        .stderr(log)
+        .spawn()
+        .expect("start Quickshell");
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let call = |args: &[&str]| {
+            let out = Command::new(&program)
+                .args(["ipc", "--pid", &qs.id().to_string(), "call"])
+                .args(args)
+                .env("WAYLAND_DISPLAY", &display)
+                .env("XDG_RUNTIME_DIR", &runtime)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {out:?}");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let logged = || std::fs::read_to_string(at("log")).unwrap_or_default();
+        let menus = || layers_named(&nested.sig, bar::MENU_LAYER);
+        wait_for(6, || (bar_layers(&nested.sig).len() == 1).then_some(())).expect("the bar");
+
+        // Super+V's call: the history, newest first, the picture named.
+        call(&["clipboard", "toggle"]);
+        wait_for(5, || menus().first().copied()).expect("the launcher opens");
+        let want = "clips on Picture, 1 \u{d7} 1|hello world|first thing";
+        wait_for(5, || (call(&["test", "clips"]) == want).then_some(()))
+            .unwrap_or_else(|| panic!("the history: {}", call(&["test", "clips"])));
+        // The picture's thumbnail, decoded into the bar's runtime folder.
+        let thumb = runtime.join("hyprcustard-clips").join("3.png");
+        wait_for(5, || thumb.is_file().then_some(())).expect("the thumbnail is written");
+        assert_eq!(std::fs::read(&thumb).unwrap(), std::fs::read(at("pic.png")).unwrap());
+        shot(&nested.socket, "clipboard-history");
+
+        // Picking one puts it back, and closes.
+        call(&["test", "pick", "1"]);
+        wait_for(5, || {
+            (std::fs::read_to_string(at("copied")).ok()? == "hello world").then_some(())
+        })
+        .expect("wl-copy is given the entry");
+        assert!(logged().contains("decode 2"), "{}", logged());
+        wait_for(5, || (call(&["test", "open"]) == "shut").then_some(())).expect("it closes");
+
+        // The apps' key, and the clipboard's again: one window, two lists.
+        call(&["launcher", "open"]);
+        wait_for(5, || call(&["test", "clips"]).starts_with("apps ").then_some(()))
+            .expect("the apps");
+        call(&["clipboard", "open"]);
+        wait_for(5, || (call(&["test", "clips"]) == want).then_some(())).expect("switched over");
+
+        // One removed: the others stay. All removed, on the second ask.
+        call(&["test", "remove", "2"]);
+        wait_for(5, || logged().contains("delete 1").then_some(())).expect("cliphist delete");
+        assert_eq!(call(&["test", "clips"]), "clips on Picture, 1 \u{d7} 1|hello world");
+        call(&["test", "wipe"]);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!logged().contains("wipe"), "the first ask only asks");
+        call(&["test", "wipe"]);
+        wait_for(5, || logged().contains("wipe").then_some(())).expect("cliphist wipe");
+        assert_eq!(call(&["test", "clips"]), "clips on", "the reply is trimmed");
+        call(&["clipboard", "close"]);
+        wait_for(5, || menus().is_empty().then_some(())).expect("it closes");
+
+        // Nothing keeping copies: said so, with the history still shown.
+        let _ = keeping.kill();
+        let _ = keeping.wait();
+        call(&["clipboard", "open"]);
+        wait_for(5, || call(&["test", "clips"]).starts_with("clips off ").then_some(()))
+            .unwrap_or_else(|| panic!("not kept: {}", call(&["test", "clips"])));
+    }));
+    let _ = keeping.kill();
+    let _ = keeping.wait();
+    let _ = qs.kill();
+    let _ = qs.wait();
+    let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+    if let Err(e) = result {
+        eprintln!("{text}\n{}", std::fs::read_to_string(at("log")).unwrap_or_default());
+        std::panic::resume_unwind(e);
+    }
+    let bad: Vec<&str> = text.lines().filter(|l| l.contains("Launcher.qml")).collect();
+    assert!(bad.is_empty(), "{bad:#?}");
+}

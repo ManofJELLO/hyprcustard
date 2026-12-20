@@ -79,6 +79,7 @@ impl Session {
             .filter_map(|k| match k.action {
                 Action::Lock => Some("lock"),
                 Action::Launcher => Some("launcher"),
+                Action::Clipboard => Some("clipboard"),
                 a if a.group() == "shots" => Some("shots"),
                 _ => None,
             })

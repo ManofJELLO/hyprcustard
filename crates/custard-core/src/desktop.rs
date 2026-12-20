@@ -824,6 +824,13 @@ impl Finder<'_> {
             p.filled(name, Tone::Ok, "running");
             p.lines = self.lines_for(name, false);
             p.detail = format!("{name} keeps a history of what you copy.");
+            if *name == "cliphist" && self.known.bar_installed {
+                p.detail.push_str(if self.known.keys.contains("clipboard") {
+                    " The bar's launcher shows it on your Clipboard history key."
+                } else {
+                    " The bar's launcher shows it: put it on a key, Super+V, on the Keys page."
+                });
+            }
             return;
         }
         if s.runs("wl-clip-persist") {
@@ -1130,6 +1137,12 @@ mod tests {
         let known = Known::default();
         assert_eq!(brief(&get(&scan, "", &known, "clipboard")), ("cliphist", "running", Tone::Ok));
         assert_eq!(brief(&get(&scan, "", &known, "portal")).1, "running");
+        // With the bar, it says where the history shows.
+        assert!(!get(&scan, "", &known, "clipboard").detail.contains("launcher"));
+        let mut bar = Known { bar_installed: true, ..Default::default() };
+        assert!(get(&scan, "", &bar, "clipboard").detail.contains("Super+V, on the Keys page"));
+        bar.keys.insert("clipboard");
+        assert!(get(&scan, "", &bar, "clipboard").detail.contains("your Clipboard history key"));
     }
 
     #[test]

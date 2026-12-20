@@ -51,6 +51,14 @@ ShellRoot {
         // Open with this already typed: `... call launcher search firefox`.
         function search(query: string): void { launcherWindow.showWith(query); }
     }
+    // `... call clipboard toggle`: the launcher showing the clipboard
+    // history, from cliphist.
+    IpcHandler {
+        target: "clipboard"
+        function toggle(): void { launcherWindow.toggle("clips"); }
+        function open(): void { launcherWindow.show("clips"); }
+        function close(): void { launcherWindow.hide(); }
+    }
     // `... call notifications toggle` opens or closes the list; `dnd` turns
     // do not disturb on or off; `clear` dismisses them all.
     IpcHandler {

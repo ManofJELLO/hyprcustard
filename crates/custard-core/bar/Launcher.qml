@@ -11,6 +11,12 @@ import Quickshell.Widgets
 // `qs ipc -p <this folder> call launcher toggle`, which hyprcustard's Bar
 // page can put on the key that opened another launcher.
 //
+// It is the clipboard history too, from cliphist, on `... call clipboard
+// toggle` (the Keys page puts it on Super+V): type to search what was
+// copied; Enter or a click copies it again; Shift+Delete removes one, and
+// Ctrl+Shift+Delete twice removes them all. It only reads the history and
+// puts an entry back: what is kept, and for how long, is cliphist's.
+//
 // Nothing in it moves unless typing moves it: the apps are read once each
 // time it opens, the window keeps one size, and the pointer never scrolls
 // the list or moves the selection. Up and Down (also Tab, Ctrl+N/P,
@@ -21,6 +27,21 @@ PanelWindow {
     id: root
 
     property bool open: false
+    // "apps", or "clips": the clipboard history.
+    property string mode: "apps"
+    readonly property bool clips: root.mode === "clips"
+    // The history as it was when it was shown: { id, text, ltext, ext },
+    // newest first. `ext` is a picture's file type, empty for text.
+    property var clipEntries: []
+    // "" while it is read, "missing" without cliphist, "off" when nothing
+    // is keeping copies, "on" when something is.
+    property string clipState: ""
+    // Where pictures are written for their thumbnails: in the runtime
+    // folder, so they live in memory and go at logout.
+    property string clipDir: ""
+    property bool hasCliphist: false
+    // When Ctrl+Shift+Delete was pressed once, to clear the history.
+    property double wipeAskedAt: 0
     // The apps as they were when it opened, and those that match.
     property var apps: []
     property var results: []
@@ -37,31 +58,175 @@ PanelWindow {
 
     // The grid: icons with their names under them, in up to two lines.
     readonly property bool grid: Config.launcherGrid
+    // The clipboard is always a list, in the same space.
+    readonly property bool gridShown: root.grid && !root.clips
     readonly property int iconSize: Config.launcherIconSize
     readonly property int cellPad: 8
     readonly property int cellMinWidth: Math.max(root.iconSize + 32, Theme.fontSize * 9)
     readonly property int cellHeight: root.cellPad * 2 + root.iconSize + 6 + Math.ceil(nameMetrics.height * 2)
     // What a page of apps is, for Page Up and Page Down.
-    readonly property int pageStep: root.grid ? gridView.columns * Config.launcherGridRows : root.rows
+    readonly property int pageStep: root.gridShown ? gridView.columns * Config.launcherGridRows : root.rows
 
-    function toggle() {
-        if (open)
+    // `which` is "clips" for the clipboard history, otherwise the apps.
+    function toggle(which) {
+        const m = which === "clips" ? "clips" : "apps";
+        if (open && root.mode === m)
             hide();
         else
-            show();
+            show(m);
     }
 
-    function show() {
-        if (open || Date.now() - clearedAt < 300)
+    function show(which) {
+        const m = which === "clips" ? "clips" : "apps";
+        if (Date.now() - clearedAt < 300)
             return;
+        if (open) {
+            if (root.mode !== m)
+                setMode(m);
+            return;
+        }
         root.screen = Config.menuScreen();
-        readApps();
+        setMode(m);
+        open = true;
+        search.forceActiveFocus();
+    }
+
+    function setMode(m) {
+        root.mode = m;
+        root.wipeAskedAt = 0;
+        if (root.clips)
+            readClips();
+        else
+            readApps();
         if (search.text === "")
             refilter();
         else
             search.text = "";
-        open = true;
-        search.forceActiveFocus();
+    }
+
+    // The history is read each time it is shown, and the list fills once
+    // the answer comes.
+    function readClips() {
+        root.clipEntries = [];
+        root.clipState = "";
+        clipReader.running = false;
+        clipReader.running = true;
+    }
+
+    // `cliphist list` gives `<id>\t<preview>`; a picture's preview is
+    // `[[ binary data 93 B png 40x20 ]]`.
+    function takeClips(text) {
+        const list = [];
+        let state = "off";
+        for (const line of text.split("\n")) {
+            if (line === "#missing" || line === "#on" || line === "#off") {
+                state = line.substring(1);
+                continue;
+            }
+            if (line.startsWith("#dir ")) {
+                root.clipDir = line.substring(5);
+                continue;
+            }
+            const tab = line.indexOf("\t");
+            if (tab <= 0)
+                continue;
+            const id = line.substring(0, tab);
+            let shown = line.substring(tab + 1);
+            let ext = "";
+            const bin = /^\[\[ binary data (.+?) (\S+?)(?: (\d+)x(\d+))? \]\]$/.exec(shown);
+            if (bin) {
+                const kind = bin[2].toLowerCase();
+                if (["png", "jpeg", "jpg", "gif", "bmp", "webp"].indexOf(kind) >= 0 && bin[3]) {
+                    ext = kind;
+                    shown = "Picture, " + bin[3] + " \u00d7 " + bin[4];
+                } else {
+                    shown = "Data, " + bin[1] + " " + kind;
+                }
+            }
+            list.push({ id: id, text: shown, ltext: shown.toLowerCase(), ext: ext });
+        }
+        root.hasCliphist = state !== "missing";
+        root.clipState = state;
+        root.clipEntries = list;
+        if (root.open && root.clips)
+            refilter();
+    }
+
+    function pickClip(c) {
+        if (!c || !root.open)
+            return;
+        Quickshell.execDetached(["sh", "-c", 'cliphist decode "$1" | wl-copy', "sh", c.id]);
+        hide();
+    }
+
+    // Shift+Delete: the chosen entry goes; the rest stay where they are.
+    function deleteClip(c) {
+        if (!c)
+            return;
+        Quickshell.execDetached(["sh", "-c", 'printf "%s\\n" "$1" | cliphist delete', "sh", c.id]);
+        root.clipEntries = root.clipEntries.filter(e => e.id !== c.id);
+        refilter(true);
+    }
+
+    // Ctrl+Shift+Delete twice, within three seconds.
+    function askWipe() {
+        if (Date.now() - root.wipeAskedAt < 3000) {
+            root.wipeAskedAt = 0;
+            Quickshell.execDetached(["cliphist", "wipe"]);
+            root.clipEntries = [];
+            refilter();
+        } else {
+            root.wipeAskedAt = Date.now();
+            wipeTimer.restart();
+        }
+    }
+
+    function clipMessage() {
+        if (root.clipState === "")
+            return "";
+        if (root.clipState === "missing")
+            return "The clipboard history needs cliphist and wl-clipboard. Once they are installed, "
+                   + "turn it on in hyprcustard, on the Overview page.";
+        if (root.clipEntries.length === 0)
+            return root.clipState === "off"
+                   ? "Nothing is keeping what you copy. Turn the clipboard history on in hyprcustard, "
+                     + "on the Overview page."
+                   : "Nothing copied yet";
+        return "Nothing copied matches";
+    }
+
+    Process {
+        id: clipReader
+        command: ["sh", "-c", `
+            command -v cliphist >/dev/null 2>&1 || { echo '#missing'; exit 0; }
+            dir="\${XDG_RUNTIME_DIR:-/tmp}/hyprcustard-clips"
+            mkdir -p "$dir" && chmod 700 "$dir"
+            echo "#dir $dir"
+            if pgrep -f 'cliphist[ ]store' >/dev/null 2>&1; then echo '#on'; else echo '#off'; fi
+            list=$(cliphist list 2>/dev/null)
+            printf '%s\n' "$list"
+            ids=$(printf '%s\n' "$list" | cut -f1)
+            # Pictures gone from the history go from here too.
+            for f in "$dir"/*; do
+                [ -e "$f" ] || continue
+                id=\${f##*/}
+                printf '%s\n' "$ids" | grep -qx "\${id%%.*}" || rm -f "$f"
+            done
+        `]
+        stdout: StdioCollector {
+            onStreamFinished: root.takeClips(text)
+        }
+    }
+    // Whether to offer the clipboard beside the apps.
+    Process {
+        running: true
+        command: ["sh", "-c", "command -v cliphist"]
+        onExited: code => root.hasCliphist = code === 0
+    }
+    Timer {
+        id: wipeTimer
+        interval: 3000
+        onTriggered: root.wipeAskedAt = 0
     }
 
     // Quickshell reads the installed apps in the background, from the
@@ -143,10 +308,21 @@ PanelWindow {
         return total;
     }
 
-    function refilter() {
+    // `keepPlace` leaves the selection and the scroll where they are, for
+    // an entry removed from under them.
+    function refilter(keepPlace) {
         const words = search.text.toLowerCase().split(/\s+/).filter(w => w !== "");
         let list;
-        if (words.length === 0) {
+        if (root.clips) {
+            list = root.clipEntries.filter(c => words.every(w => c.ltext.indexOf(w) >= 0));
+            if (keepPlace) {
+                const y = view.contentY;
+                root.results = list;
+                root.selected = Math.max(0, Math.min(root.selected, list.length - 1));
+                view.contentY = Math.max(0, Math.min(y, view.contentHeight - view.height));
+                return;
+            }
+        } else if (words.length === 0) {
             list = root.apps.slice().sort((a, b) => (uses(b) - uses(a)) || a.name.localeCompare(b.name));
         } else {
             list = [];
@@ -160,7 +336,7 @@ PanelWindow {
         }
         root.results = list;
         root.selected = 0;
-        if (root.grid)
+        if (root.gridShown)
             gridView.positionViewAtBeginning();
         else
             view.positionViewAtBeginning();
@@ -170,7 +346,7 @@ PanelWindow {
         if (root.results.length === 0)
             return;
         root.selected = Math.max(0, Math.min(root.results.length - 1, root.selected + by));
-        if (root.grid)
+        if (root.gridShown)
             gridView.positionViewAtIndex(root.selected, GridView.Contain);
         else
             view.positionViewAtIndex(root.selected, ListView.Contain);
@@ -178,7 +354,7 @@ PanelWindow {
 
     // Up and Down: a row in the list, a column in the grid.
     function moveDown(by) {
-        root.move(root.grid ? by * gridView.columns : by);
+        root.move(root.gridShown ? by * gridView.columns : by);
     }
 
     function shellQuote(s) {
@@ -318,7 +494,7 @@ PanelWindow {
                     anchors {
                         left: prompt.right
                         leftMargin: 10
-                        right: parent.right
+                        right: modes.visible ? modes.left : parent.right
                         rightMargin: 12
                         verticalCenter: parent.verticalCenter
                     }
@@ -342,17 +518,24 @@ PanelWindow {
                     Keys.onPressed: event => {
                         const k = event.key;
                         const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
+                        const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
                         if (k === Qt.Key_Escape)
                             root.hide();
+                        else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && root.clips)
+                            root.pickClip(root.results[root.selected]);
                         else if (k === Qt.Key_Return || k === Qt.Key_Enter)
                             root.launch(root.results[root.selected]);
+                        else if (k === Qt.Key_Delete && shift && ctrl && root.clips)
+                            root.askWipe();
+                        else if (k === Qt.Key_Delete && shift && root.clips)
+                            root.deleteClip(root.results[root.selected]);
                         else if (k === Qt.Key_Down || (ctrl && k === Qt.Key_J))
                             root.moveDown(1);
                         else if (k === Qt.Key_Up || (ctrl && k === Qt.Key_K))
                             root.moveDown(-1);
-                        else if (k === Qt.Key_Tab || (ctrl && k === Qt.Key_N) || (root.grid && k === Qt.Key_Right))
+                        else if (k === Qt.Key_Tab || (ctrl && k === Qt.Key_N) || (root.gridShown && k === Qt.Key_Right))
                             root.move(1);
-                        else if (k === Qt.Key_Backtab || (ctrl && k === Qt.Key_P) || (root.grid && k === Qt.Key_Left))
+                        else if (k === Qt.Key_Backtab || (ctrl && k === Qt.Key_P) || (root.gridShown && k === Qt.Key_Left))
                             root.move(-1);
                         else if (k === Qt.Key_PageDown)
                             root.move(root.pageStep);
@@ -365,10 +548,49 @@ PanelWindow {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
+                        width: search.width
+                        elide: Text.ElideRight
                         visible: search.text === ""
-                        text: "Search apps"
-                        color: Theme.dim
+                        text: !root.clips ? "Search apps"
+                              : root.wipeAskedAt > 0 ? "Press Ctrl+Shift+Delete again to clear the history"
+                              : root.clipState === "off" && root.clipEntries.length > 0
+                                ? "Search the clipboard (nothing is keeping new copies)"
+                              : "Search the clipboard"
+                        color: root.wipeAskedAt > 0 ? Theme.yellow : Theme.dim
                         font: search.font
+                    }
+                }
+
+                // Apps or the clipboard. Always the same two words in the
+                // same place, so nothing moves when it switches.
+                Row {
+                    id: modes
+                    visible: root.hasCliphist || root.clips
+                    anchors {
+                        right: parent.right
+                        rightMargin: 12
+                        verticalCenter: parent.verticalCenter
+                    }
+                    spacing: 14
+                    Repeater {
+                        model: [{ id: "apps", label: "Apps" }, { id: "clips", label: "Clipboard" }]
+                        Text {
+                            required property var modelData
+                            readonly property bool on: root.mode === modelData.id
+                            text: modelData.label
+                            color: on ? Theme.aqua : Theme.dim
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSize
+                            font.underline: on
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            TapHandler {
+                                onTapped: {
+                                    if (root.mode !== parent.modelData.id)
+                                        root.setMode(parent.modelData.id);
+                                    search.forceActiveFocus();
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -380,10 +602,10 @@ PanelWindow {
 
                 ListView {
                     id: view
-                    visible: !root.grid
+                    visible: !root.gridShown
                     anchors.fill: parent
                     clip: true
-                    model: root.grid ? [] : root.results
+                    model: root.gridShown ? [] : root.results
                     boundsBehavior: Flickable.StopAtBounds
                     // The selection is drawn by each row, so the view never
                     // scrolls on its own to follow it.
@@ -423,15 +645,16 @@ PanelWindow {
                         }
                         IconImage {
                             id: icon
-                            visible: Config.launcherIcons
+                            visible: Config.launcherIcons && !root.clips
                             x: 12
                             anchors.verticalCenter: parent.verticalCenter
                             implicitSize: Math.round(root.rowHeight * 0.62)
-                            source: root.iconFor(row.modelData.icon)
+                            source: root.clips ? "" : root.iconFor(row.modelData.icon)
                             asynchronous: true
                         }
                         Text {
                             id: name
+                            visible: !root.clips
                             anchors {
                                 left: Config.launcherIcons ? icon.right : parent.left
                                 leftMargin: Config.launcherIcons ? 10 : 14
@@ -439,7 +662,7 @@ PanelWindow {
                             }
                             width: Math.min(implicitWidth, row.width * 0.5)
                             elide: Text.ElideRight
-                            text: row.modelData.name
+                            text: row.modelData.name ?? ""
                             color: row.chosen && Config.brutal ? Theme.ink : Theme.foreground
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSize + 1
@@ -453,10 +676,55 @@ PanelWindow {
                                 verticalCenter: parent.verticalCenter
                             }
                             elide: Text.ElideRight
-                            text: row.modelData.detail
+                            visible: !root.clips
+                            text: row.modelData.detail ?? ""
                             color: row.chosen && Config.brutal ? Theme.wash(Theme.ink, 0.72) : Theme.dim
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSize
+                        }
+
+                        // A copied picture, decoded once into the runtime
+                        // folder for its thumbnail.
+                        readonly property string picture: root.clips && (row.modelData.ext ?? "") !== ""
+                                                          && root.clipDir !== ""
+                                                          ? root.clipDir + "/" + row.modelData.id + "." + row.modelData.ext
+                                                          : ""
+                        Image {
+                            id: thumb
+                            visible: row.picture !== ""
+                            x: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.round(root.rowHeight * 1.4)
+                            height: Math.round(root.rowHeight * 0.78)
+                            fillMode: Image.PreserveAspectFit
+                            horizontalAlignment: Image.AlignLeft
+                            sourceSize.height: height * 2
+                            asynchronous: true
+                            cache: false
+                        }
+                        Process {
+                            running: row.picture !== ""
+                            command: ["sh", "-c", '[ -s "$2" ] || cliphist decode "$1" > "$2"', "sh",
+                                      row.modelData.id ?? "", row.picture]
+                            onExited: thumb.source = "file://" + row.picture
+                        }
+                        Text {
+                            visible: root.clips
+                            anchors {
+                                left: thumb.visible ? thumb.right : parent.left
+                                leftMargin: thumb.visible ? 10 : 14
+                                right: parent.right
+                                rightMargin: 12
+                                verticalCenter: parent.verticalCenter
+                            }
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            text: root.clips ? row.modelData.text ?? "" : ""
+                            color: row.chosen && Config.brutal ? Theme.ink
+                                 : (row.modelData.ext ?? "") !== "" || (row.modelData.text ?? "").startsWith("Data, ")
+                                   ? Theme.dim : Theme.foreground
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSize + 1
                         }
 
                         HoverHandler {
@@ -464,7 +732,7 @@ PanelWindow {
                             cursorShape: Qt.PointingHandCursor
                         }
                         TapHandler {
-                            onTapped: root.launch(row.modelData)
+                            onTapped: root.clips ? root.pickClip(row.modelData) : root.launch(row.modelData)
                         }
                     }
 
@@ -472,10 +740,10 @@ PanelWindow {
 
                 GridView {
                     id: gridView
-                    visible: root.grid
+                    visible: root.gridShown
                     anchors.fill: parent
                     clip: true
-                    model: root.grid ? root.results : []
+                    model: root.gridShown ? root.results : []
                     boundsBehavior: Flickable.StopAtBounds
                     highlightFollowsCurrentItem: false
                     // As many columns as fit the width, sharing it evenly.
@@ -559,8 +827,12 @@ PanelWindow {
 
                 Text {
                     anchors.centerIn: parent
+                    width: parent.width - 48
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
                     visible: root.results.length === 0
-                    text: root.apps.length === 0 ? "No apps found" : "No app matches"
+                    text: root.clips ? root.clipMessage()
+                          : root.apps.length === 0 ? "No apps found" : "No app matches"
                     color: Theme.dim
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize + 1

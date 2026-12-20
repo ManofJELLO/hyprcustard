@@ -64,6 +64,7 @@ pub enum Action {
     OpenMail,
     Lock,
     Launcher,
+    Clipboard,
     PowerMenu,
     Notifications,
     DoNotDisturb,
@@ -74,7 +75,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the page's order.
-    pub const ALL: [Action; 25] = [
+    pub const ALL: [Action; 26] = [
         Action::VolumeUp,
         Action::VolumeDown,
         Action::Mute,
@@ -94,6 +95,7 @@ impl Action {
         Action::OpenMail,
         Action::Lock,
         Action::Launcher,
+        Action::Clipboard,
         Action::PowerMenu,
         Action::Notifications,
         Action::DoNotDisturb,
@@ -124,6 +126,7 @@ impl Action {
             Action::OpenMail => "Email",
             Action::Lock => "Lock the screen",
             Action::Launcher => "Launcher",
+            Action::Clipboard => "Clipboard history",
             Action::PowerMenu => "Power menu",
             Action::Notifications => "Notification list",
             Action::DoNotDisturb => "Do not disturb",
@@ -185,6 +188,7 @@ impl Action {
             Action::OpenMail => "XF86Mail",
             Action::Lock => "SUPER + L",
             Action::Launcher => "SUPER + Space",
+            Action::Clipboard => "SUPER + V",
             Action::PowerMenu => "SUPER + BackSpace",
             Action::Notifications => "SUPER + N",
             Action::SystemPanel => "SUPER + slash",
@@ -303,6 +307,7 @@ const PROGRAMS: &[&str] = &[
     "grim",
     "slurp",
     "wl-copy",
+    "cliphist",
 ];
 
 impl Tools {
@@ -437,6 +442,8 @@ pub fn command(
         Action::Lock if tools.lock.is_empty() => Err("Needs a lock screen, such as hyprlock"),
         Action::Lock => Ok(tools.lock.clone()),
         Action::Launcher => bar("launcher", "toggle").ok_or(BAR),
+        Action::Clipboard if !tools.has("cliphist") => Err("Needs cliphist and wl-clipboard"),
+        Action::Clipboard => bar("clipboard", "toggle").ok_or(BAR),
         Action::PowerMenu => bar("power", "toggle").ok_or(BAR),
         Action::Notifications | Action::DoNotDisturb
             if tools.bar.is_some() && !tools.bar_notifies =>
@@ -643,6 +650,7 @@ pub fn recognize(command: &str) -> Option<Action> {
         let mut words = call.split_whitespace();
         return Some(match (words.next()?, words.next()?) {
             ("launcher", _) => Action::Launcher,
+            ("clipboard", _) => Action::Clipboard,
             ("power", _) => Action::PowerMenu,
             ("notifications", "dnd") => Action::DoNotDisturb,
             ("notifications", "toggle" | "open") => Action::Notifications,
@@ -750,6 +758,10 @@ pub fn recognize(command: &str) -> Option<Action> {
             Action::ShotScreen
         });
     }
+    // A picker over a history; storing into one is no key's job.
+    if HISTORIES.iter().any(|h| word(h)) && !word("store") && !word("--watch") {
+        return Some(Action::Clipboard);
+    }
     if ["hyprlock", "swaylock", "gtklock", "waylock", "lock-session"].iter().any(|l| word(l)) {
         return Some(Action::Lock);
     }
@@ -760,6 +772,9 @@ pub fn recognize(command: &str) -> Option<Action> {
         Kind::Power => Some(Action::PowerMenu),
     }
 }
+
+/// Clipboard histories a key of the user's own may open.
+const HISTORIES: &[&str] = &["cliphist", "clipvault", "clipse", "copyq", "clipman"];
 
 /// What the page says beside one action's key.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -987,7 +1002,10 @@ mod tests {
 
     #[test]
     fn every_command_it_writes_is_one_it_recognizes() {
-        for programs in [&["wpctl", "hyprshot"][..], &["pactl", "grimblast", "brightnessctl"]] {
+        for programs in [
+            &["wpctl", "hyprshot", "cliphist"][..],
+            &["pactl", "grimblast", "brightnessctl", "cliphist"],
+        ] {
             let t = tools(programs);
             for a in Action::ALL {
                 let c = command(a, &t, SHOTS).unwrap();
@@ -1014,6 +1032,10 @@ mod tests {
         is("pidof hyprlock || hyprlock", Action::Lock);
         is("loginctl lock-session", Action::Lock);
         is("rofi -show drun", Action::Launcher);
+        is("qs ipc -p /x call clipboard toggle", Action::Clipboard);
+        is("cliphist list | rofi -dmenu | cliphist decode | wl-copy", Action::Clipboard);
+        is("kitty --class clipse -e clipse", Action::Clipboard);
+        assert_eq!(recognize("wl-paste --type text --watch cliphist store"), None, "that keeps it");
         is("wlogout", Action::PowerMenu);
         is("qs ipc -p /x call power toggle || ~/powermenu.sh", Action::PowerMenu);
         for other in ["kitty", "rofi -show window", "systemctl poweroff", "wpctl status"] {

@@ -3,6 +3,15 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Clipboard history, on Super+V.** The bar's launcher shows what you have
+  copied, kept by cliphist, pictures with a thumbnail. Type to search, Enter or
+  a click copies an entry again, Shift+Delete removes one, and
+  Ctrl+Shift+Delete twice clears them all. Turn the key on under Clipboard
+  history on the Keys page. Without cliphist it names the packages to install,
+  and the Overview page offers the lines that start it.
+
 ## 0.39.1
 
 - A saved theme again keeps what its colors were made from (the wallpaper or
