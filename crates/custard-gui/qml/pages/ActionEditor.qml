@@ -22,6 +22,14 @@ Item {
           wants: "namespace+shader" },
         { id: "layer_shader",         label: "Force on a layer namespace",
           wants: "namespace+shader?" },
+        { id: "toggle_border_shader", label: "Toggle a border on the focused window",
+          wants: "shader", border: true },
+        { id: "class_border_shader",  label: "Border on every window of a class",
+          wants: "class+shader?", border: true },
+        { id: "active_border_shader", label: "Border that follows the focus",
+          wants: "shader?", border: true },
+        { id: "active_window_shader", label: "Inside the focused window (a border's pair)",
+          wants: "shader?" },
         { id: "reload_shaders",       label: "Reload all shaders", wants: "" }
     ]
 
@@ -176,6 +184,7 @@ Item {
         ShaderPicker {
             width: parent.width
             visible: editor.wantsShader
+            kind: editor.kind.border === true ? "border" : "window"
             path: editor.currentShaderPath()
             placeholder: editor.shaderOptional ? "clear the shader" : "pick a shader"
             onPicked: function (path, duration, isDefault) {

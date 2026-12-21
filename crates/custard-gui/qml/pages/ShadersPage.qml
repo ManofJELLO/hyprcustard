@@ -310,6 +310,33 @@ Item {
                                     spacing: Theme.gapSmall
 
                                     Badge {
+                                        visible: page.selected && page.selected.isBorder === true
+                                        text: "border shader"
+                                        tint: Theme.accentAlt
+                                    }
+                                    Badge {
+                                        visible: page.selected && page.selected.isBorder === true
+                                                 && page.selected.borderWidth !== null
+                                                 && page.selected.borderWidth !== undefined
+                                        text: page.selected && page.selected.borderWidth
+                                              ? "ring " + page.selected.borderWidth + " px" : ""
+                                        tint: Theme.accent
+                                    }
+                                    Badge {
+                                        visible: page.selected && page.selected.padding !== null
+                                                 && page.selected.padding !== undefined
+                                        text: page.selected && page.selected.padding
+                                              ? "paints " + page.selected.padding + " px beyond" : ""
+                                        tint: Theme.accent
+                                    }
+                                    Badge {
+                                        visible: page.selected && page.selected.speed !== null
+                                                 && page.selected.speed !== undefined
+                                        text: page.selected && page.selected.speed !== undefined
+                                              ? "speed × " + page.selected.speed : ""
+                                        tint: Theme.accent
+                                    }
+                                    Badge {
                                         visible: page.selected && page.selected.isAnimation
                                         text: "one-shot animation"
                                         tint: Theme.accentAlt
@@ -321,7 +348,8 @@ Item {
                                     }
                                     Badge {
                                         visible: page.selected && page.selected.inUse
-                                        text: "used by a rule"
+                                        text: page.selected && page.selected.isBorder === true
+                                              ? "in use" : "used by a rule"
                                         tint: Theme.ok
                                     }
                                     Badge {
@@ -365,7 +393,8 @@ Item {
                             // --- animation timing ---
                             Card {
                                 Layout.fillWidth: true
-                                visible: page.selected !== null
+                                // A border shader's clock is its own // @speed.
+                                visible: page.selected !== null && page.selected.isBorder !== true
                                 title: "Timing"
                                 subtitle: page.selected && page.selected.isAnimation
                                           ? "This shader drives itself from progress, so how long it runs " +

@@ -509,6 +509,7 @@ they came, and leaves your list of apps alone.
 | GTK 3 and GTK 4 apps | window, accent and libadwaita colors |
 | Qt apps | the whole Qt palette, through qt6ct, qt5ct or Kvantum |
 | Papirus icons | a copy of Papirus with its folders in the scheme's accent |
+| Border shaders (HyprWindowShade) | the four colors border shaders draw with: the accent, a second accent, a warning yellow and the error red. A palette of your own is left alone until you set it aside |
 | hyprtoolkit apps (hyprpwcenter, hyprlauncher, hyprshutdown, Hyprland's dialogs) | this app's look as far as hyprtoolkit can draw it: its theme's colors, its style (rounding, outlines, acrylic's see-through window), its font and the icon theme |
 
 Each app gets a colors file next to its config. That file only takes effect once the app's
@@ -786,8 +787,8 @@ Only the types you chose for change; the rest of the file stays as it is.
 ## Effects
 
 This page is for the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade) plugin,
-which puts GLSL shaders on individual windows and layers. Install it from the
-[Plugins](#plugins) page. It has three parts:
+which puts GLSL shaders on individual windows, their borders and layers. Install it from the
+[Plugins](#plugins) page. It has four parts:
 
 * **Windows**: rules that put shaders on windows. Match a window by class or title (or the initial ones),
   then choose a shader for any of the moments the plugin knows: **Always**, **While focused**,
@@ -795,6 +796,13 @@ which puts GLSL shaders on individual windows and layers. Install it from the
   classes are offered by name.
 * **Layers**: shaders and open and close animations on layers such as your bar or launcher,
   by namespace. Layers that are open now are offered by name.
+* **Borders**: border shaders, which draw an effect on the ring around a window in place of
+  its border. One can follow the focused window, with a second shader over the window's
+  content for presets that come in pairs, and an app can have one on every window. Border
+  shaders are written against Umbriel's border API (a `vec4 border(vec2 uv)` function), so
+  the border effects of Umbriel's collection work; put them in your shader folder or a folder
+  inside it, such as `umbriel/effects`. Saving puts them on your running desktop too. Their
+  colors come from the Colors page. The Keys page can also toggle one on the focused window.
 * **What gets written** shows the exact HyprWindowShade block that Save will write.
   **Remove managed block** takes it out of your config, and nothing else.
   **Import rules you wrote by hand** reads shader rules, layer shaders and binds already in your
@@ -818,6 +826,9 @@ values inside it.
   It needs Hyprland running, the plugin installed and `grim`.
 * **Timing**: how long a one-shot animation runs (`// @duration`), and whether a close shader
   plays over Hyprland's own fade (`// @overlay`).
+* **Border shaders** are marked, with the ring width they ask for (`// @border`), the room
+  they paint beyond it (`// @padding`) and their speed (`// @speed`). Their preview shows
+  them on the window's border.
 
 **Shaders you didn't write** get sliders anyway: any `const` number, vector or bool becomes a
 slider with a guessed range, and a `vec3` named like a color becomes a color picker.

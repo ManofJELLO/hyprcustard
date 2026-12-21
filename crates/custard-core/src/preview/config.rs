@@ -47,6 +47,9 @@ pub struct PreviewConfig {
     /// A title bars preview rather than a shader's: `shader` is then the
     /// CustardBars Lua to run, and `plugin_so` is CustardBars.
     pub bars: bool,
+    /// A border shader: it goes on the focused window's border, which no
+    /// rule tag reaches, so it is set by a plugin call once the plugin is in.
+    pub border: bool,
 }
 
 /// Quote a string for Lua, the way [`crate::emit`] does.
@@ -70,6 +73,8 @@ pub fn render(cfg: &PreviewConfig) -> String {
     emit_look(&mut out, cfg);
     if cfg.bars {
         emit_bars(&mut out, cfg);
+    } else if cfg.border {
+        emit_border(&mut out, cfg);
     } else {
         emit_rule(&mut out, cfg);
     }
@@ -223,6 +228,28 @@ fn emit_bars(out: &mut String, cfg: &PreviewConfig) {
     out.push_str("})\n\n");
 }
 
+/// Quote a string for `sh -c`.
+fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+fn emit_border(out: &mut String, cfg: &PreviewConfig) {
+    out.push_str(
+        "-- The border shader under test goes on the focused window's border, set
+",
+    );
+    out.push_str(
+        "-- once the plugin is loaded (see the session start below). The plugin
+",
+    );
+    out.push_str(
+        "-- reloads it when its mtime changes, so a slider is live here too.
+
+",
+    );
+    stay_tiled(out, cfg);
+}
+
 fn emit_rule(out: &mut String, cfg: &PreviewConfig) {
     out.push_str("-- The shader under test. The plugin reloads a shader when its mtime\n");
     out.push_str("-- changes, so rewriting the file below is what makes a slider live.\n");
@@ -242,12 +269,17 @@ fn emit_rule(out: &mut String, cfg: &PreviewConfig) {
         out.push_str("})\n");
     }
 
-    // The plugin draws nothing over a fullscreen or maximized window unless it
-    // opted in, and on 0.57 the demo terminal asks to be maximized as it maps.
-    // Granted, every window in the cycle came up unshaded — the neighbor too,
-    // since a window opened over a maximized one inherits its mode — and only
-    // took its shader once focus moved and the request was forgotten.
-    out.push_str("\nhl.window_rule({\n");
+    out.push('\n');
+    stay_tiled(out, cfg);
+}
+
+/// The plugin draws nothing over a fullscreen or maximized window unless it
+/// opted in, and on 0.57 the demo terminal asks to be maximized as it maps.
+/// Granted, every window in the cycle came up unshaded — the neighbor too,
+/// since a window opened over a maximized one inherits its mode — and only
+/// took its shader once focus moved and the request was forgotten.
+fn stay_tiled(out: &mut String, cfg: &PreviewConfig) {
+    out.push_str("hl.window_rule({\n");
     out.push_str("    name           = \"hws-preview-stay-tiled\",\n");
     out.push_str(&format!("    match          = {{ class = {} }},\n", lua_quote(&cfg.demo_class)));
     out.push_str("    suppress_event = \"maximize fullscreen\",\n");
@@ -261,10 +293,18 @@ fn emit_startup(out: &mut String, cfg: &PreviewConfig) {
     // Loaded here rather than at parse time for the same reason the app's own
     // generated block does it: a plugin that fails to load costs one preview,
     // not the session.
-    out.push_str(&format!(
-        "    hl.exec_cmd({})\n",
-        lua_quote(&format!("hyprctl plugin load {}", cfg.plugin_so))
-    ));
+    let load = format!("hyprctl plugin load {}", cfg.plugin_so);
+    let load = if cfg.border {
+        // `hyprctl plugin load` returns once the plugin is in. `eval`, not
+        // `dispatch`: a plugin call returns nothing, which `dispatch` shows
+        // as an error.
+        let call =
+            format!("hl.plugin.HyprWindowShade.activebordershader({})", lua_quote(&cfg.shader));
+        format!("sh -c {}", sh_quote(&format!("{load} && hyprctl eval {}", sh_quote(&call))))
+    } else {
+        load
+    };
+    out.push_str(&format!("    hl.exec_cmd({})\n", lua_quote(&load)));
 
     // A compositor nobody can see and nobody remembers starting is the worst
     // thing this feature could leave behind, and the app cannot promise to
@@ -347,7 +387,21 @@ mod tests {
             app_pid: 4321,
             look: Look::default(),
             bars: false,
+            border: false,
         }
+    }
+
+    #[test]
+    fn a_border_shader_goes_on_the_focused_border_once_the_plugin_is_in() {
+        let mut cfg = config();
+        cfg.border = true;
+        let out = render(&cfg);
+        assert!(!out.contains("    tag   = "), "{out}");
+        assert!(out.contains("suppress_event"), "{out}");
+        let load = out.lines().find(|l| l.contains("hyprctl plugin load")).unwrap();
+        assert!(load.contains("HyprWindowShade.so && hyprctl eval"), "{load}");
+        assert!(load.contains("activebordershader("), "{load}");
+        assert!(load.contains("/run/user/1000/hyprcustard/preview/dim.glsl"), "{load}");
     }
 
     #[test]

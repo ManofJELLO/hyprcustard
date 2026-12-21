@@ -19,6 +19,9 @@ RowLayout {
     property string secondsMeaning: "duration"
     property bool showDefault: false
     property string placeholder: "not set"
+    // Which shaders it offers: "window" ones, or "border" ones, which
+    // HyprWindowShade runs on the ring around a window and nowhere else.
+    property string kind: "window"
 
     signal picked(string path, var duration, bool isDefault)
 
@@ -27,12 +30,23 @@ RowLayout {
     readonly property var _options: {
         var out = [{ path: "", label: picker.placeholder }]
         var list = App.shaders
-        for (var i = 0; i < list.length; ++i)
+        var border = picker.kind === "border"
+        var listed = false
+        for (var i = 0; i < list.length; ++i) {
+            if ((list[i].isBorder === true) !== border)
+                continue
             out.push({ path: list[i].path, label: list[i].name + "  ·  " + App.fileName(list[i].path) })
-        // A path the config refers to that is not in the folder still has to be
+            if (list[i].path === picker.path)
+                listed = true
+        }
+        // A path the config refers to that is not offered still has to be
         // selectable, or opening the editor would silently drop it.
-        if (picker.path !== "" && App.shaderByPath(picker.path) === null)
-            out.push({ path: picker.path, label: App.fileName(picker.path) + "  (missing)" })
+        if (picker.path !== "" && !listed) {
+            var known = App.shaderByPath(picker.path)
+            var why = known === null ? "missing"
+                      : border ? "not a border shader" : "a border shader"
+            out.push({ path: picker.path, label: App.fileName(picker.path) + "  (" + why + ")" })
+        }
         return out
     }
 

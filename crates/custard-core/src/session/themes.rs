@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 use super::{titlebars_page, Session};
 use crate::error::{Error, Result};
 use crate::look::{self, Look};
-use crate::model::{LayerEntry, WindowRule};
+use crate::model::{Borders, LayerEntry, WindowRule};
 use crate::preset::{self, Preset, ThemeFonts, ThemeIcons, ThemeTitlebars};
 use crate::preset::{ThemeStyle, ThemeToolkits};
 use crate::{colors, fonts, icons, paths, toolkit_themes as tt};
@@ -31,7 +31,16 @@ pub(super) struct Before {
     /// The look, rules and shaders as the app had them, unsaved edits too.
     /// Gone once the app is closed; the preset's own do then.
     #[serde(skip)]
-    exact: Option<(Look, Vec<WindowRule>, Vec<LayerEntry>)>,
+    exact: Option<Exact>,
+}
+
+/// The look and the shaders as the app had them before a theme.
+#[derive(Debug, Clone)]
+pub(super) struct Exact {
+    look: Look,
+    rules: Vec<WindowRule>,
+    layers: Vec<LayerEntry>,
+    borders: Borders,
 }
 
 /// Where [`Before`] is kept.
@@ -467,7 +476,12 @@ impl Session {
             parts,
             preset: was,
             following: colors::follow::following().is_some(),
-            exact: Some((self.look.clone(), self.config.rules.clone(), self.config.layers.clone())),
+            exact: Some(Exact {
+                look: self.look.clone(),
+                rules: self.config.rules.clone(),
+                layers: self.config.layers.clone(),
+                borders: self.config.borders.clone(),
+            }),
         };
         paths::write_atomic(&before_path(), &serde_json::to_string_pretty(&before)?)?;
         self.before_theme = Some(before);
@@ -488,7 +502,7 @@ impl Session {
             .ok_or_else(|| Error::other("there is nothing to put back"))?;
         let has = |id: &str| before.parts.iter().any(|p| p == id);
         let (notes, problems) = self.put_on(&before.preset, preset::OnConflict::Replace)?;
-        if let Some((look, rules, layers)) = &before.exact {
+        if let Some(Exact { look, rules, layers, borders }) = &before.exact {
             // As it was, rather than as a theme says it.
             if has("look") || has("rules") || has("titlebars") {
                 let mut back = self.look.clone();
@@ -516,6 +530,7 @@ impl Session {
             if has("shaders") {
                 self.config.rules = rules.clone();
                 self.config.layers = layers.clone();
+                self.config.borders = borders.clone();
             }
             if self.look_is_live() {
                 self.resync_look()?;
@@ -554,11 +569,11 @@ impl Session {
         if let Some(setup) = &theme.shaders {
             let dir = paths::expand(&self.config.shader_dir);
             let keep = self.settings.backups_to_keep;
-            let (rules, layers, said) =
-                preset::install_shaders(setup, &dir, &theme.name, on_conflict, keep)?;
-            self.config.rules = rules;
-            self.config.layers = layers;
-            notes.extend(said);
+            let put = preset::install_shaders(setup, &dir, &theme.name, on_conflict, keep)?;
+            self.config.rules = put.rules;
+            self.config.layers = put.layers;
+            self.config.borders = put.borders;
+            notes.extend(put.notes);
             self.rescan_shaders();
         }
         self.put_on_look(theme, &mut problems)?;

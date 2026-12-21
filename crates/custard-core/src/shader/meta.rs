@@ -167,6 +167,20 @@ pub struct ShaderInfo {
     /// after the motion stops.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settle: Option<f32>,
+    /// Whether it is a border shader: one that defines `vec4 border(vec2)`
+    /// against Umbriel's border API, which HyprWindowShade runs on the ring
+    /// around a window rather than on the window.
+    #[serde(default)]
+    pub border: bool,
+    /// `// @border`: the ring width in px a border shader needs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_width: Option<f32>,
+    /// `// @padding`: transparent px a border shader paints beyond its ring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding: Option<f32>,
+    /// `// @speed`: what the plugin multiplies `umbriel_time` by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f32>,
     /// Whether `// @overlay` is present.
     pub overlay: bool,
     /// Zero-based line of `// @overlay`.
@@ -233,6 +247,12 @@ fn re_uniform() -> &'static Regex {
     })
 }
 
+/// A border shader's entry point, which the plugin's ring pass calls.
+fn re_border_fn() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r"(?m)^\s*vec4\s+border\s*\(\s*vec2\b").expect("border regex"))
+}
+
 fn re_directive() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
@@ -261,6 +281,10 @@ pub fn parse(path: &str, source: &str, mtime: u64) -> ShaderInfo {
         duration: None,
         duration_line: None,
         settle: None,
+        border: re_border_fn().is_match(source),
+        border_width: None,
+        padding: None,
+        speed: None,
         overlay: false,
         overlay_line: None,
         uniforms: Vec::new(),
@@ -307,6 +331,22 @@ pub fn parse(path: &str, source: &str, mtime: u64) -> ShaderInfo {
                 "overlay" => {
                     info.overlay = true;
                     info.overlay_line = Some(i);
+                }
+                // The plugin reads the first number after each, as here.
+                "border" | "padding" | "speed" => {
+                    match rest.split_whitespace().next().and_then(|t| t.parse::<f32>().ok()) {
+                        Some(v) if v >= 0.0 => {
+                            let slot = match key.as_str() {
+                                "border" => &mut info.border_width,
+                                "padding" => &mut info.padding,
+                                _ => &mut info.speed,
+                            };
+                            *slot = Some(v);
+                        }
+                        _ => info
+                            .notes
+                            .push(format!("line {}: // @{key} has no number after it", i + 1)),
+                    }
                 }
                 "desc" | "description" if !rest.is_empty() => {
                     info.description = Some(rest);
@@ -382,6 +422,30 @@ pub fn parse(path: &str, source: &str, mtime: u64) -> ShaderInfo {
              // @param if you really want a slider.",
             dropped.join(", ")
         ));
+    }
+
+    // The plugin puts its border API after the file's first line, which
+    // must be the `#version`, and refuses the shader otherwise.
+    if info.border && !source.starts_with("#version") {
+        info.notes.push(
+            "a border shader must start with #version 320 es on its first line, or the plugin \
+             refuses it"
+                .into(),
+        );
+    }
+    if info.border && info.border_width.is_none() {
+        info.notes.push(
+            "a border shader with no // @border, so its ring is your own border width; most \
+             border effects need a wider one"
+                .into(),
+        );
+    }
+    if !info.border && (info.border_width.is_some() || info.padding.is_some()) {
+        info.notes.push(
+            "declares // @border or // @padding but has no vec4 border(vec2 uv) function, so \
+             the plugin cannot run it on a border"
+                .into(),
+        );
     }
 
     if info.is_animation() && info.duration.is_none() {
@@ -805,6 +869,29 @@ void main() {
         assert_eq!(i.duration, Some(0.4));
         assert!(i.overlay);
         assert_eq!(i.duration_line, Some(4));
+    }
+
+    #[test]
+    fn a_border_shader_and_its_ring_are_read() {
+        let src = "#version 320 es\n// @border 8\n// @padding 4\n// @speed 0.5\n\
+                   vec4 border(vec2 uv) {\n    return umbriel_palette_at(uv.x);\n}\n";
+        let i = parse("/s/vine.glsl", src, 0);
+        assert!(i.border);
+        assert_eq!((i.border_width, i.padding, i.speed), (Some(8.0), Some(4.0), Some(0.5)));
+        assert!(i.notes.is_empty(), "{:?}", i.notes);
+
+        // Without a width it still works, at the user's own border width.
+        let bare = parse("/s/b.glsl", "vec4 border( vec2 uv ) { return vec4(1.0); }\n", 0);
+        assert!(bare.border);
+        assert!(bare.notes.iter().any(|n| n.contains("@border")), "{:?}", bare.notes);
+        // And the plugin refuses one without its #version first.
+        assert!(bare.notes.iter().any(|n| n.contains("#version 320 es")), "{:?}", bare.notes);
+
+        // A window shader is not one, and a ring width does not make it one.
+        let window = parse("/s/w.glsl", "// @border 6\nvoid main() {}\n", 0);
+        assert!(!window.border);
+        assert!(window.notes.iter().any(|n| n.contains("no vec4 border")), "{:?}", window.notes);
+        assert!(!info().border);
     }
 
     #[test]

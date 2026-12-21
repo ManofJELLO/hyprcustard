@@ -14,8 +14,8 @@ use crate::config_tree;
 use crate::error::{Error, Result};
 use crate::look::{self, Look, LookValue};
 use crate::model::{
-    base_name, Action, Bind, Config, LayerEntry, LoadMode, ShaderRef, StartupAction, Tag, TagGroup,
-    TagKind, TagSlot, TagValue, WindowRule, TAGS,
+    base_name, Action, AppBorder, Bind, Config, LayerEntry, LoadMode, ShaderRef, StartupAction,
+    Tag, TagGroup, TagKind, TagSlot, TagValue, WindowRule, TAGS,
 };
 use crate::motion;
 use crate::preset;
@@ -879,6 +879,9 @@ impl Session {
         }
         // Saving is keeping: whoever pressed Save could reach it.
         self.guard_keep();
+        // Border shaders are set at session start, which a reload does not
+        // run again; the running plugin is told what changed instead.
+        let border_calls = self.config.borders.changes_from(&self.saved.borders);
         self.saved = self.config.clone();
         self.saved_look = self.look.clone();
         self.read_theirs();
@@ -983,6 +986,22 @@ impl Session {
             // A config-only reload also proves the saved block takes effect.
             if let Err(e) = hyprctl::reload_config_only() {
                 msg.push_str(&format!(", but the reload failed: {e}"));
+            }
+        }
+        if !border_calls.is_empty() && self.live.running && self.live.plugin_loaded {
+            let failed: Vec<String> = border_calls
+                .iter()
+                .filter_map(|a| {
+                    hyprctl::dispatch(a).err().map(|e| format!("{} ({e})", a.summary()))
+                })
+                .collect();
+            if failed.is_empty() {
+                msg.push_str(". The border shaders are on now");
+            } else {
+                msg.push_str(&format!(
+                    ". Could not set {} now; they come on at the next login",
+                    failed.join(", ")
+                ));
             }
         }
         if self.live.running && look_changed {
@@ -1096,6 +1115,7 @@ impl Session {
                 "action": s.action,
                 "summary": s.action.summary(),
             })).collect::<Vec<_>>(),
+            "borders": self.config.borders,
             "shaders": self.shaders
                 .iter()
                 .map(|s| self.shader_view(s, &referenced))
@@ -1206,6 +1226,12 @@ impl Session {
             "notes": s.notes,
             "isAnimation": s.is_animation(),
             "isMotionDriven": s.is_motion_driven(),
+            // A border shader runs on the ring around a window, and only
+            // there: the border pickers offer these, the others the rest.
+            "isBorder": s.border,
+            "borderWidth": s.border_width,
+            "padding": s.padding,
+            "speed": s.speed,
             "inUse": referenced.contains(&s.path),
             "staged": draft.map_or(0, ShaderDraft::len),
             "dirty": draft.is_some(),
@@ -1584,6 +1610,62 @@ impl Session {
                 let id = id_of(payload)?;
                 self.config.startup.retain(|s| s.id != id);
                 Ok(Some("Removed startup action".into()))
+            }
+
+            // --- border shaders ---
+            "border.setFocused" => {
+                let shader = shader_ref_of(payload)?;
+                let b = &mut self.config.borders;
+                if payload.get("inside").and_then(Value::as_bool).unwrap_or(false) {
+                    b.focused_inside = shader;
+                } else {
+                    b.focused = shader;
+                }
+                Ok(None)
+            }
+            "border.addApp" => {
+                let class = payload
+                    .get("class")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .unwrap_or_default()
+                    .to_string();
+                if class.is_empty() {
+                    return Err(Error::other("name the app's window class first"));
+                }
+                if self.config.borders.apps.iter().any(|a| a.class == class) {
+                    return Err(Error::other(format!("{class} is already in the list")));
+                }
+                let id = self.config.next_id("border");
+                self.config.borders.apps.push(AppBorder {
+                    id,
+                    enabled: true,
+                    class: class.clone(),
+                    shader: None,
+                });
+                Ok(Some(format!("Added {class}")))
+            }
+            "border.updateApp" => {
+                let app: AppBorder = from_field(payload, "app")?;
+                let have = self
+                    .config
+                    .borders
+                    .apps
+                    .iter_mut()
+                    .find(|a| a.id == app.id)
+                    .ok_or_else(|| Error::other(format!("no border entry {}", app.id)))?;
+                *have = app;
+                Ok(None)
+            }
+            "border.removeApp" => {
+                let id = id_of(payload)?;
+                let apps = &mut self.config.borders.apps;
+                let before = apps.len();
+                apps.retain(|a| a.id != id);
+                if apps.len() == before {
+                    return Err(Error::other(format!("no border entry {id}")));
+                }
+                Ok(Some("Removed the app's border".into()))
             }
 
             // --- config-level settings ---
@@ -2482,13 +2564,25 @@ impl Session {
             paths::all_writable(others.iter().map(|(part, _)| part.path.as_path()))?;
         }
         let backup = colors::targets::wire(t, self.settings.backups_to_keep)?;
+        // Their palette is out of the way only now.
+        if t.id == "umbriel" {
+            if let Some(s) = &self.colors_applied {
+                colors::targets::write(t, s, &self.settings.colors)?;
+            }
+        }
         let mut taken = Vec::new();
         if t.id == "hyprland" {
             taken = self.take_hyprland_colors(false)?;
             self.hand_rules = read_hand_rules(&self.settings.resolved_config_path());
         }
         let config = paths::contract(&t.config);
-        let mut msg = if t.line.is_empty() {
+        let mut msg = if t.id == "umbriel" {
+            if self.colors_applied.is_some() {
+                format!("Put the scheme's colors in {config} for the border shaders")
+            } else {
+                format!("Set your {config} aside; applying a scheme writes the border colors")
+            }
+        } else if t.line.is_empty() {
             format!("Made {config} your own, so {} reads the colors", t.name)
         } else if t.replaces {
             format!("Set your theme in {config} aside and started a new one that loads the colors")
@@ -2959,6 +3053,9 @@ impl Session {
             "startup": found.startup.iter().map(|s| json!({
                 "summary": s.action.summary(),
             })).collect::<Vec<_>>(),
+            "borders": found.borders.actions().iter().map(|a| json!({
+                "summary": a.summary(),
+            })).collect::<Vec<_>>(),
             "skipped": found.skipped,
         }))
     }
@@ -2995,6 +3092,22 @@ impl Session {
         for mut start in found.startup {
             start.id = self.config.next_id("start");
             self.config.startup.push(start);
+        }
+        let borders = found.borders;
+        if borders.focused.is_some() {
+            self.config.borders.focused = borders.focused;
+        }
+        if borders.focused_inside.is_some() {
+            self.config.borders.focused_inside = borders.focused_inside;
+        }
+        for mut app in borders.apps {
+            if let Some(have) = self.config.borders.apps.iter_mut().find(|a| a.class == app.class) {
+                have.shader = app.shader;
+                have.enabled = true;
+            } else {
+                app.id = self.config.next_id("border");
+                self.config.borders.apps.push(app);
+            }
         }
 
         Ok(Some(format!(
@@ -3202,6 +3315,7 @@ impl Session {
             background,
             desktop_backdrop,
             bars: false,
+            border: info.border,
         })
     }
 
@@ -3728,6 +3842,17 @@ fn path_of(payload: &Value) -> Result<PathBuf> {
         .ok_or_else(|| Error::other("no shader path given"))
 }
 
+/// The `path` a request names as a shader, or `None` for an empty one or
+/// none at all: taking the shader away.
+fn shader_ref_of(payload: &Value) -> Result<Option<ShaderRef>> {
+    match payload.get("path") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(p)) if p.trim().is_empty() => Ok(None),
+        Some(Value::String(p)) => Ok(Some(ShaderRef::new(p.trim()))),
+        Some(_) => Err(Error::other("a shader path is text")),
+    }
+}
+
 /// One parameter as the UI sees it.
 ///
 /// `value` is what the user is editing — the staged value when there is one —
@@ -4009,6 +4134,33 @@ mod tests {
     }
 
     #[test]
+    fn border_shaders_are_edited_and_reach_the_state() {
+        let mut s = session();
+        s.command("border.setFocused", &json!({ "path": "/s/vine.glsl" })).unwrap();
+        s.command("border.setFocused", &json!({ "path": "/s/in.glsl", "inside": true })).unwrap();
+        s.command("border.addApp", &json!({ "class": " kitty " })).unwrap();
+        assert!(s.command("border.addApp", &json!({ "class": "kitty" })).is_err());
+        assert!(s.command("border.addApp", &json!({ "class": "  " })).is_err());
+        let mut app = s.config.borders.apps[0].clone();
+        assert_eq!(app.class, "kitty");
+        app.shader = Some(ShaderRef::new("/s/vine.glsl"));
+        s.command("border.updateApp", &json!({ "app": app })).unwrap();
+        assert!(s.dirty());
+
+        let v = s.state();
+        assert_eq!(v["borders"]["focused"]["path"], "/s/vine.glsl");
+        assert_eq!(v["borders"]["focused_inside"]["path"], "/s/in.glsl");
+        assert_eq!(v["borders"]["apps"][0]["shader"]["path"], "/s/vine.glsl");
+        assert_eq!(s.config.borders.actions().len(), 3);
+
+        s.command("border.setFocused", &json!({ "path": "" })).unwrap();
+        assert!(s.config.borders.focused.is_none());
+        s.command("border.removeApp", &json!({ "id": app.id })).unwrap();
+        assert!(s.command("border.removeApp", &json!({ "id": app.id })).is_err());
+        assert_eq!(s.config.borders.actions().len(), 1);
+    }
+
+    #[test]
     fn duplicate_layer_namespaces_are_refused() {
         let mut s = session();
         s.command("layer.add", &json!({ "namespace": "rofi" })).unwrap();
@@ -4083,6 +4235,7 @@ mod tests {
             "layers",
             "binds",
             "startup",
+            "borders",
             "shaders",
             "theme",
             "themes",

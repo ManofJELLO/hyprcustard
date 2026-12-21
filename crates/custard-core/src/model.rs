@@ -539,34 +539,100 @@ pub enum Action {
     },
     /// `reloadshaders()`
     ReloadShaders,
+    /// `bordershader(path)` — toggles a border shader on the focused window.
+    ToggleBorderShader {
+        /// Border shader to toggle.
+        shader: ShaderRef,
+    },
+    /// `classbordershader(class, path|"clear")`
+    ClassBorderShader {
+        /// Window class to target.
+        class: String,
+        /// `None` emits `"clear"`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shader: Option<ShaderRef>,
+    },
+    /// `activebordershader(path|"clear")` — a border that follows the focus.
+    ActiveBorderShader {
+        /// `None` emits `"clear"`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shader: Option<ShaderRef>,
+    },
+    /// `activewindowshader(path|"clear")` — an overlay on the focused
+    /// window's content, the inner half of a border pair.
+    ActiveWindowShader {
+        /// `None` emits `"clear"`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shader: Option<ShaderRef>,
+    },
 }
 
 impl Action {
+    /// The plugin function it calls.
+    pub fn function(&self) -> &'static str {
+        match self {
+            Action::ToggleWindowShader { .. } => "togglewindowshader",
+            Action::ClassShader { .. } => "classshader",
+            Action::ToggleClassShader { .. } => "toggleclassshader",
+            Action::LayerShader { .. } => "layershader",
+            Action::ToggleLayerShader { .. } => "togglelayershader",
+            Action::ReloadShaders => "reloadshaders",
+            Action::ToggleBorderShader { .. } => "bordershader",
+            Action::ClassBorderShader { .. } => "classbordershader",
+            Action::ActiveBorderShader { .. } => "activebordershader",
+            Action::ActiveWindowShader { .. } => "activewindowshader",
+        }
+    }
+
+    /// The shader it names, if any (`None` for a clear).
+    pub fn shader(&self) -> Option<&ShaderRef> {
+        match self {
+            Action::ToggleWindowShader { shader }
+            | Action::ToggleClassShader { shader, .. }
+            | Action::ToggleLayerShader { shader, .. }
+            | Action::ToggleBorderShader { shader } => Some(shader),
+            Action::ClassShader { shader, .. }
+            | Action::LayerShader { shader, .. }
+            | Action::ClassBorderShader { shader, .. }
+            | Action::ActiveBorderShader { shader }
+            | Action::ActiveWindowShader { shader } => shader.as_ref(),
+            Action::ReloadShaders => None,
+        }
+    }
+
+    /// Its arguments as text, the shader last: what the call is given before
+    /// any of it is quoted. A missing shader is `"clear"`.
+    pub fn arguments(&self) -> Vec<String> {
+        let shader = || self.shader().map(ShaderRef::to_value).unwrap_or_else(|| "clear".into());
+        match self {
+            Action::ReloadShaders => Vec::new(),
+            Action::ClassShader { class, .. }
+            | Action::ToggleClassShader { class, .. }
+            | Action::ClassBorderShader { class, .. } => vec![class.clone(), shader()],
+            Action::LayerShader { namespace, .. } | Action::ToggleLayerShader { namespace, .. } => {
+                vec![namespace.clone(), shader()]
+            }
+            Action::ToggleWindowShader { .. }
+            | Action::ToggleBorderShader { .. }
+            | Action::ActiveBorderShader { .. }
+            | Action::ActiveWindowShader { .. } => vec![shader()],
+        }
+    }
+
+    /// Whether the shader it names goes on a border rather than on a window.
+    pub fn is_border(&self) -> bool {
+        matches!(
+            self,
+            Action::ToggleBorderShader { .. }
+                | Action::ClassBorderShader { .. }
+                | Action::ActiveBorderShader { .. }
+        )
+    }
+
     /// The Lua call text, assuming `ns` is the plugin table.
     pub fn to_lua_call(&self, ns: &str) -> String {
-        let q = lua_quote;
-        match self {
-            Action::ToggleWindowShader { shader } => {
-                format!("{ns}.togglewindowshader({})", q(&shader.to_value()))
-            }
-            Action::ClassShader { class, shader } => format!(
-                "{ns}.classshader({}, {})",
-                q(class),
-                q(shader.as_ref().map(|s| s.to_value()).unwrap_or_else(|| "clear".into()).as_str())
-            ),
-            Action::ToggleClassShader { class, shader } => {
-                format!("{ns}.toggleclassshader({}, {})", q(class), q(&shader.to_value()))
-            }
-            Action::LayerShader { namespace, shader } => format!(
-                "{ns}.layershader({}, {})",
-                q(namespace),
-                q(shader.as_ref().map(|s| s.to_value()).unwrap_or_else(|| "clear".into()).as_str())
-            ),
-            Action::ToggleLayerShader { namespace, shader } => {
-                format!("{ns}.togglelayershader({}, {})", q(namespace), q(&shader.to_value()))
-            }
-            Action::ReloadShaders => format!("{ns}.reloadshaders()"),
-        }
+        let args: Vec<String> = self.arguments().iter().map(|a| lua_quote(a)).collect();
+        format!("{ns}.{}({})", self.function(), args.join(", "))
     }
 
     /// A short human description.
@@ -590,7 +656,121 @@ impl Action {
                 format!("toggle {} on layer {namespace}", base_name(&shader.path))
             }
             Action::ReloadShaders => "reload all shaders".into(),
+            Action::ToggleBorderShader { shader } => {
+                format!("toggle border {} on focused window", base_name(&shader.path))
+            }
+            Action::ClassBorderShader { class, shader } => match shader {
+                Some(s) => format!("border {} on class {class}", base_name(&s.path)),
+                None => format!("clear border shader on {class}"),
+            },
+            Action::ActiveBorderShader { shader } => match shader {
+                Some(s) => format!("border {} on the focused window", base_name(&s.path)),
+                None => "clear the focused window's border shader".into(),
+            },
+            Action::ActiveWindowShader { shader } => match shader {
+                Some(s) => format!("{} inside the focused window", base_name(&s.path)),
+                None => "clear the focused window's inner shader".into(),
+            },
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Border shaders
+// ---------------------------------------------------------------------------
+
+/// A border shader on every window of one app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AppBorder {
+    /// Stable id.
+    pub id: String,
+    /// Disabled entries are kept but not emitted.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// The window class, as `classbordershader` takes it.
+    pub class: String,
+    /// The border shader, once one is picked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shader: Option<ShaderRef>,
+}
+
+/// The border shaders set at session start: HyprWindowShade's
+/// `activebordershader`, `activewindowshader` and `classbordershader`.
+///
+/// Border shaders carry no rule tags, so like layers they are plugin calls.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Borders {
+    /// The border that follows the focused window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focused: Option<ShaderRef>,
+    /// The overlay on the focused window's content that pairs with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focused_inside: Option<ShaderRef>,
+    /// Borders on every window of an app.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apps: Vec<AppBorder>,
+}
+
+impl Borders {
+    /// True when nothing is set.
+    pub fn is_empty(&self) -> bool {
+        self.focused.is_none() && self.focused_inside.is_none() && self.apps.is_empty()
+    }
+
+    /// The plugin calls that set these at session start.
+    pub fn actions(&self) -> Vec<Action> {
+        let mut out = Vec::new();
+        if let Some(s) = &self.focused {
+            out.push(Action::ActiveBorderShader { shader: Some(s.clone()) });
+        }
+        if let Some(s) = &self.focused_inside {
+            out.push(Action::ActiveWindowShader { shader: Some(s.clone()) });
+        }
+        for a in self.apps.iter().filter(|a| a.enabled && !a.class.trim().is_empty()) {
+            if let Some(s) = &a.shader {
+                out.push(Action::ClassBorderShader {
+                    class: a.class.trim().to_string(),
+                    shader: Some(s.clone()),
+                });
+            }
+        }
+        out
+    }
+
+    /// The plugin calls that take a running session from `before` to these:
+    /// what changed is set, and what went is cleared.
+    pub fn changes_from(&self, before: &Borders) -> Vec<Action> {
+        let mut out = Vec::new();
+        if self.focused != before.focused {
+            out.push(Action::ActiveBorderShader { shader: self.focused.clone() });
+        }
+        if self.focused_inside != before.focused_inside {
+            out.push(Action::ActiveWindowShader { shader: self.focused_inside.clone() });
+        }
+        let classes = |b: &Borders| -> Vec<(String, ShaderRef)> {
+            b.actions()
+                .into_iter()
+                .filter_map(|a| match a {
+                    Action::ClassBorderShader { class, shader: Some(s) } => Some((class, s)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let (old, new) = (classes(before), classes(self));
+        for (class, _) in &old {
+            if !new.iter().any(|(c, _)| c == class) {
+                out.push(Action::ClassBorderShader { class: class.clone(), shader: None });
+            }
+        }
+        for (class, shader) in &new {
+            if !old.iter().any(|(c, s)| c == class && s == shader) {
+                out.push(Action::ClassBorderShader {
+                    class: class.clone(),
+                    shader: Some(shader.clone()),
+                });
+            }
+        }
+        out
     }
 }
 
@@ -663,7 +843,7 @@ pub struct Config {
     /// Seconds to wait before applying startup actions.
     ///
     /// Zero applies them directly inside the `hyprland.start` handler. A
-    /// non-zero value re-issues them through a shell-delayed `hyprctl dispatch`
+    /// non-zero value re-issues them through a shell-delayed `hyprctl eval`
     /// instead, which is the escape hatch for a plugin that finishes loading
     /// after the handler has already run.
     #[serde(default)]
@@ -680,6 +860,9 @@ pub struct Config {
     /// Keybinds.
     #[serde(default)]
     pub binds: Vec<Bind>,
+    /// Border shaders.
+    #[serde(default, skip_serializing_if = "Borders::is_empty")]
+    pub borders: Borders,
     /// Name or path of the GUI's own color theme.
     #[serde(default = "default_theme")]
     pub theme: String,
@@ -707,6 +890,7 @@ impl Default for Config {
             layers: Vec::new(),
             startup: Vec::new(),
             binds: Vec::new(),
+            borders: Borders::default(),
             theme: default_theme(),
         }
     }
@@ -722,7 +906,8 @@ impl Config {
             let taken = self.rules.iter().any(|r| r.id == candidate)
                 || self.layers.iter().any(|l| l.id == candidate)
                 || self.binds.iter().any(|b| b.id == candidate)
-                || self.startup.iter().any(|s| s.id == candidate);
+                || self.startup.iter().any(|s| s.id == candidate)
+                || self.borders.apps.iter().any(|a| a.id == candidate);
             if !taken {
                 return candidate;
             }
@@ -750,17 +935,12 @@ impl Config {
                 push(&s.path);
             }
         }
-        let action_shader = |a: &Action| -> Option<String> {
-            match a {
-                Action::ToggleWindowShader { shader }
-                | Action::ToggleClassShader { shader, .. }
-                | Action::ToggleLayerShader { shader, .. } => Some(shader.path.clone()),
-                Action::ClassShader { shader, .. } | Action::LayerShader { shader, .. } => {
-                    shader.as_ref().map(|s| s.path.clone())
-                }
-                Action::ReloadShaders => None,
-            }
-        };
+        let b = &self.borders;
+        let apps = b.apps.iter().filter_map(|a| a.shader.as_ref());
+        for s in b.focused.iter().chain(&b.focused_inside).chain(apps) {
+            push(&s.path);
+        }
+        let action_shader = |a: &Action| a.shader().map(|s| s.path.clone());
         for b in &self.binds {
             if let Some(p) = action_shader(&b.action) {
                 push(&p);
@@ -861,6 +1041,82 @@ mod tests {
             Tag { slot: TagSlot::Replace, is_default: true, value: TagValue::Flag { on: true } };
         // is_default is ignored for a slot that has no _default form.
         assert_eq!(f.to_tag_string(), "+shader_replace:1");
+    }
+
+    #[test]
+    fn border_calls_are_written_the_way_the_plugin_takes_them() {
+        let s = || Some(ShaderRef::new("/s/vine.glsl"));
+        let calls = [
+            Action::ToggleBorderShader { shader: ShaderRef::new("/s/vine.glsl") },
+            Action::ClassBorderShader { class: "kitty".into(), shader: None },
+            Action::ActiveBorderShader { shader: s() },
+            Action::ActiveWindowShader { shader: s() },
+        ];
+        let lua: Vec<String> = calls.iter().map(|a| a.to_lua_call("hws")).collect();
+        assert_eq!(
+            lua,
+            [
+                r#"hws.bordershader("/s/vine.glsl")"#,
+                r#"hws.classbordershader("kitty", "clear")"#,
+                r#"hws.activebordershader("/s/vine.glsl")"#,
+                r#"hws.activewindowshader("/s/vine.glsl")"#,
+            ]
+        );
+        assert!(calls[..3].iter().all(Action::is_border));
+        assert!(!calls[3].is_border());
+        // The calls the app always made are written as before.
+        let old = Action::ClassShader { class: "kitty".into(), shader: None };
+        assert_eq!(old.to_lua_call("hws"), r#"hws.classshader("kitty", "clear")"#);
+        assert_eq!(Action::ReloadShaders.to_lua_call("hws"), "hws.reloadshaders()");
+    }
+
+    #[test]
+    fn a_saved_border_change_sets_what_changed_and_clears_what_went() {
+        let vine = || Some(ShaderRef::new("/s/vine.glsl"));
+        let app = |class: &str, shader: Option<ShaderRef>| AppBorder {
+            id: class.into(),
+            enabled: true,
+            class: class.into(),
+            shader,
+        };
+        let before = Borders {
+            focused: vine(),
+            focused_inside: None,
+            apps: vec![app("kitty", vine()), app("firefox", vine())],
+        };
+        assert!(before.changes_from(&before).is_empty());
+
+        let mut after = before.clone();
+        after.focused = None;
+        after.apps.retain(|a| a.class != "firefox");
+        after.apps.push(app("foot", vine()));
+        // Not picked yet, so nothing to set.
+        after.apps.push(app("mpv", None));
+        let lua: Vec<String> =
+            after.changes_from(&before).iter().map(|a| a.to_lua_call("hws")).collect();
+        assert_eq!(
+            lua,
+            [
+                r#"hws.activebordershader("clear")"#,
+                r#"hws.classbordershader("firefox", "clear")"#,
+                r#"hws.classbordershader("foot", "/s/vine.glsl")"#,
+            ]
+        );
+        // Turning an entry off takes its border away.
+        let mut off = before.clone();
+        off.apps[0].enabled = false;
+        assert_eq!(
+            off.changes_from(&before),
+            [Action::ClassBorderShader { class: "kitty".into(), shader: None }]
+        );
+    }
+
+    #[test]
+    fn a_config_without_borders_keeps_its_old_json() {
+        let json = serde_json::to_value(Config::default()).unwrap();
+        assert!(json.get("borders").is_none(), "{json}");
+        let back: Config = serde_json::from_value(json).unwrap();
+        assert!(back.borders.is_empty());
     }
 
     #[test]

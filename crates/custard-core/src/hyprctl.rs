@@ -187,15 +187,15 @@ pub fn fullscreen_in(monitors: &str, workspaces: &str) -> bool {
 
 /// Run a plugin action against the live session.
 ///
-/// `hyprctl dispatch` evaluates its argument as Lua and reports the result on
-/// **stdout**, not stderr; its exit status is 7 for every plugin call whether
-/// or not the call worked, because `hl.dispatch` rejects the nil return. So
-/// stdout is the only thing that distinguishes a real failure — a bad path or
-/// malformed Lua — from the harmless complaint about the return value.
+/// Through `hyprctl eval`, which runs the call as Lua and answers `ok`, or
+/// the error on **stdout**. Not `hyprctl dispatch`: it hands the call's
+/// result to `hl.dispatch`, which rejects the nothing a plugin call returns,
+/// and Hyprland then shows that as a Lua error on the desktop, after the
+/// call has done its work.
 pub fn dispatch(action: &Action) -> Result<()> {
     let expr = action.to_lua_call("hl.plugin.HyprWindowShade");
     let out =
-        Command::new("hyprctl").args(["dispatch", &expr]).output().map_err(|e| match e.kind() {
+        Command::new("hyprctl").args(["eval", &expr]).output().map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => {
                 Error::Hyprctl("hyprctl is not on PATH — is Hyprland installed?".into())
             }
@@ -207,7 +207,7 @@ pub fn dispatch(action: &Action) -> Result<()> {
     check_dispatch_output(&stdout, &stderr)
 }
 
-/// Decide whether a `hyprctl dispatch` run actually failed.
+/// Decide whether a `hyprctl eval` (or an older `dispatch`) run failed.
 ///
 /// Split out from [`dispatch`] so it can be tested against real hyprctl output
 /// without a compositor.

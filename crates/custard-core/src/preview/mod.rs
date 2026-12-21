@@ -102,6 +102,8 @@ pub struct Request {
     /// `plugin_so` is CustardBars, and the demo is two windows that stay open,
     /// one focused and one not, since that is what a bar looks different on.
     pub bars: bool,
+    /// A border shader, shown on the demo window's border.
+    pub border: bool,
 }
 
 impl Request {
@@ -247,6 +249,7 @@ impl Preview {
             app_pid: std::process::id(),
             look,
             bars: request.bars,
+            border: request.border,
         };
 
         let config_path = dir.join("preview.lua");
@@ -787,6 +790,7 @@ mod tests {
             desktop_backdrop: false,
             background: 0x1e1e2e,
             bars: false,
+            border: false,
         }
     }
 

@@ -11,9 +11,10 @@ const EXTENSIONS: &[&str] = &["glsl", "frag", "fs"];
 
 /// Scan a directory for shaders and parse each one.
 ///
-/// Sub-directories are walked one level deep, which covers the common habit of
-/// grouping shaders into folders without turning a mistyped path into a walk of
-/// the whole home directory. Unreadable files become entries with a note rather
+/// Sub-directories are walked two levels deep, which covers the common habit of
+/// grouping shaders into folders, and the Umbriel collection's
+/// `umbriel/effects/`, without turning a mistyped path into a walk of the
+/// whole home directory. Unreadable files become entries with a note rather
 /// than failing the whole scan.
 pub fn scan_dir(dir: &Path) -> Result<Vec<ShaderInfo>> {
     let mut out = Vec::new();
@@ -23,7 +24,7 @@ pub fn scan_dir(dir: &Path) -> Result<Vec<ShaderInfo>> {
             crate::paths::contract(dir)
         )));
     }
-    collect(dir, 1, &mut out)?;
+    collect(dir, 2, &mut out)?;
     out.sort_by_key(|a| a.name.to_lowercase());
     Ok(out)
 }
@@ -106,15 +107,24 @@ mod tests {
     }
 
     #[test]
-    fn walks_one_level_of_subdirectories() {
+    fn walks_two_levels_of_subdirectories() {
         let d = tempfile::tempdir().unwrap();
         let sub = d.path().join("animations");
         std::fs::create_dir(&sub).unwrap();
         write(&sub, "open.glsl", "// @duration 0.5\n");
+        // The Umbriel collection's layout.
+        let effects = d.path().join("umbriel").join("effects");
+        std::fs::create_dir_all(&effects).unwrap();
+        write(&effects, "vine.glsl", "vec4 border(vec2 uv) { return vec4(0.0); }\n");
+        // And no further.
+        let deep = effects.join("old");
+        std::fs::create_dir(&deep).unwrap();
+        write(&deep, "x.glsl", "");
 
         let found = scan_dir(d.path()).unwrap();
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].duration, Some(0.5));
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found.iter().any(|s| s.duration == Some(0.5)));
+        assert!(found.iter().any(|s| s.border));
     }
 
     #[test]

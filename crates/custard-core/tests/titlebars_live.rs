@@ -83,6 +83,7 @@ fn the_bars_preview_runs_and_follows_an_edit() {
         background: 0x1e1e2e,
         desktop_backdrop: false,
         bars: true,
+        border: false,
     };
     preview.start(&request).expect("the preview should start");
     std::thread::sleep(Duration::from_secs(4));
@@ -154,6 +155,7 @@ fn the_guard_keeps_a_config_quiet_before_the_plugin_loads() {
         background: 0x1e1e2e,
         desktop_backdrop: false,
         bars: true,
+        border: false,
     };
     preview.start(&request).expect("the preview should start");
     std::thread::sleep(Duration::from_secs(2));
@@ -218,6 +220,7 @@ fn an_unfocused_bar_dims_with_its_window() {
         background: 0x1e1e2e,
         desktop_backdrop: false,
         bars: true,
+        border: false,
     };
     preview.start(&request).expect("the preview should start");
     std::thread::sleep(Duration::from_secs(4));
@@ -312,6 +315,7 @@ fn a_see_through_bar_dims_with_the_blur_behind_it() {
         background: 0xc0c0c8,
         desktop_backdrop: false,
         bars: true,
+        border: false,
     };
     preview.start(&request).expect("the preview should start");
     std::thread::sleep(Duration::from_secs(4));
@@ -379,6 +383,7 @@ fn a_neubrutalist_window_is_square_under_its_bar_with_one_shadow() {
         background: 0xc0c0c8,
         desktop_backdrop: false,
         bars: true,
+        border: false,
     };
     preview.start(&request).expect("the preview should start");
     std::thread::sleep(Duration::from_secs(3));
@@ -440,6 +445,7 @@ fn no_desktop_shows_between_a_bar_and_its_windows_round_corners() {
         background: 0xff00ff,
         desktop_backdrop: false,
         bars: true,
+        border: false,
     };
     preview.start(&request).expect("the preview should start");
     std::thread::sleep(Duration::from_secs(3));
@@ -531,6 +537,7 @@ fn a_bars_blur_carries_on_into_its_windows() {
         background: 0xffffff,
         desktop_backdrop: false,
         bars: true,
+        border: false,
     };
     preview.start(&request).expect("the preview should start");
     std::thread::sleep(Duration::from_secs(3));

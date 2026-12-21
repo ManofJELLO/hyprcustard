@@ -51,6 +51,7 @@ QtObject {
     readonly property var layers: state.layers || []
     readonly property var binds: state.binds || []
     readonly property var startup: state.startup || []
+    readonly property var borders: state.borders || ({})
     readonly property var shaders: state.shaders || []
     readonly property var missingShaders: state.missingShaders || []
     readonly property var tagCatalog: state.tagCatalog || []

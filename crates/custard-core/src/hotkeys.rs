@@ -898,6 +898,10 @@ fn function_in(text: &str, name: &str, first: usize, last: usize) -> Does {
         ("classshader(", "Set an app's shader"),
         ("layershader(", "Set a layer's shader"),
         ("reloadshaders(", "Read the shaders again"),
+        ("bordershader(", "Turn the window's border shader on or off"),
+        ("classbordershader(", "Set an app's border shader"),
+        ("activebordershader(", "Set the focused window's border shader"),
+        ("activewindowshader(", "Set the shader inside the focused window"),
     ] {
         if body.contains(&format!(".{call}")) {
             return does("Desktop", label);

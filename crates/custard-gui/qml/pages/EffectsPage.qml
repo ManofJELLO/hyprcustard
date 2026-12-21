@@ -10,7 +10,7 @@ Item {
     TabRow {
         id: tabs
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        labels: ["Windows", "Layers", "What gets written"]
+        labels: ["Windows", "Layers", "Borders", "What gets written"]
     }
 
     // A tab's cards scroll under the buttons, so they are cut there. The cut
@@ -37,6 +37,7 @@ Item {
 
             LazyPage { RulesPage {} }
             LazyPage { LayersPage {} }
+            LazyPage { BordersPage {} }
             LazyPage { PreviewPage {} }
         }
     }

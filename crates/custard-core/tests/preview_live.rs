@@ -81,6 +81,7 @@ fn a_preview_runs_and_answers_to_an_edit() {
         background: 0x1e1e2e,
         desktop_backdrop: true,
         bars: false,
+        border: false,
     };
 
     preview.start(&request).expect("the preview should start");
@@ -156,6 +157,7 @@ fn the_demo_window_opens_holds_and_closes_again() {
         background: 0x1e1e2e,
         desktop_backdrop: true,
         bars: false,
+        border: false,
     };
 
     preview.start(&request).expect("the preview should start");
@@ -201,6 +203,7 @@ fn a_compositor_that_dies_is_reported() {
         background: 0x1e1e2e,
         desktop_backdrop: false,
         bars: false,
+        border: false,
     };
 
     preview.start(&request).expect("the preview should start");
@@ -217,4 +220,53 @@ fn a_compositor_that_dies_is_reported() {
     assert!(gone, "its end should be an error");
     preview.stop();
     assert!(!preview.is_running());
+}
+
+/// A border shader: a solid magenta ring, wide enough to find.
+const BORDER: &str = r#"#version 320 es
+// @label Live border test
+// @border 12
+vec4 border(vec2 uv) {
+    return vec4(1.0, 0.0, 1.0, 1.0);
+}
+"#;
+
+/// How many pixels of a frame are near `rgb`.
+fn count_near(png_bytes: &[u8], rgb: [u8; 3]) -> usize {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png_bytes)).read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    let channels = info.color_type.samples();
+    buf[..info.buffer_size()]
+        .chunks(channels)
+        .filter(|p| p.iter().zip(rgb).all(|(a, b)| a.abs_diff(b) < 40))
+        .count()
+}
+
+#[test]
+#[ignore = "starts a nested Hyprland; needs a session, the plugin and grim"]
+fn a_border_shader_is_drawn_on_the_border() {
+    let mut preview = Preview::new();
+    let request = Request {
+        original: PathBuf::from("/tmp/preview_border.glsl"),
+        source: BORDER.to_string(),
+        is_animation: false,
+        is_motion_driven: false,
+        plugin_so: plugin_so(),
+        size: (760, 480),
+        hold_secs: 10.0,
+        background: 0x1e1e2e,
+        desktop_backdrop: false,
+        bars: false,
+        border: true,
+    };
+    preview.start(&request).expect("the preview should start");
+    std::thread::sleep(Duration::from_secs(4));
+    let frame = std::fs::read(preview.capture().expect("a frame")).expect("the frame file");
+    std::fs::write(out_dir().join("preview-border.png"), &frame).unwrap();
+    preview.stop();
+
+    // A 12 px ring round a window of a few hundred px is thousands of pixels.
+    let ring = count_near(&frame, [255, 0, 255]);
+    assert!(ring > 2000, "only {ring} magenta pixels: the border shader is not drawn");
 }

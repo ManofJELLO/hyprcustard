@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
 use crate::look::{self, Look, LookValue};
-use crate::model::{Config, LayerEntry, ShaderRef, TagValue, WindowRule};
+use crate::model::{Borders, Config, LayerEntry, ShaderRef, TagValue, WindowRule};
 use crate::motion::{self, AnimSetting, LiveMotion, Points};
 use crate::paths;
 
@@ -424,6 +424,9 @@ pub struct ShaderSetup {
     /// Layer shaders, written the same way.
     #[serde(default)]
     pub layers: Vec<LayerEntry>,
+    /// Border shaders, written the same way.
+    #[serde(default, skip_serializing_if = "Borders::is_empty")]
+    pub borders: Borders,
     /// Every shader they use, by file name, as source text. Carried in the
     /// theme because a shader's tuned values live inside its file: without
     /// them a theme would look different on another machine, or on this one
@@ -432,10 +435,11 @@ pub struct ShaderSetup {
     pub files: BTreeMap<String, String>,
 }
 
-/// Every shader reference in a set of rules and layers.
+/// Every shader reference in a set of rules, layers and borders.
 fn for_each_ref(
     rules: &mut [WindowRule],
     layers: &mut [LayerEntry],
+    borders: &mut Borders,
     mut f: impl FnMut(&mut ShaderRef),
 ) {
     for r in rules {
@@ -450,6 +454,24 @@ fn for_each_ref(
             f(s);
         }
     }
+    let apps = borders.apps.iter_mut().filter_map(|a| a.shader.as_mut());
+    for s in borders.focused.iter_mut().chain(borders.focused_inside.iter_mut()).chain(apps) {
+        f(s);
+    }
+}
+
+/// A theme's shaders once installed: its rules, layers and borders, their
+/// paths pointing into the shader folder.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Installed {
+    /// Window rules.
+    pub rules: Vec<WindowRule>,
+    /// Layer shaders.
+    pub layers: Vec<LayerEntry>,
+    /// Border shaders.
+    pub borders: Borders,
+    /// A note per file that needed handling.
+    pub notes: Vec<String>,
 }
 
 /// The shader setup in `config`, with the files it uses read in, or `None`
@@ -459,14 +481,15 @@ fn for_each_ref(
 /// since deleted — is kept as it is written. Two different files with the
 /// same name are told apart with a number.
 pub fn capture_shaders(config: &Config) -> Option<ShaderSetup> {
-    if config.rules.is_empty() && config.layers.is_empty() {
+    if config.rules.is_empty() && config.layers.is_empty() && config.borders.is_empty() {
         return None;
     }
     let mut rules = config.rules.clone();
     let mut layers = config.layers.clone();
+    let mut borders = config.borders.clone();
     let mut files: BTreeMap<String, String> = BTreeMap::new();
     let mut named: BTreeMap<String, String> = BTreeMap::new();
-    for_each_ref(&mut rules, &mut layers, |s| {
+    for_each_ref(&mut rules, &mut layers, &mut borders, |s| {
         if let Some(name) = named.get(&s.path) {
             s.path = format!("{SHADER_PREFIX}{name}");
             return;
@@ -484,7 +507,7 @@ pub fn capture_shaders(config: &Config) -> Option<ShaderSetup> {
         named.insert(s.path.clone(), name.clone());
         s.path = format!("{SHADER_PREFIX}{name}");
     });
-    Some(ShaderSetup { rules, layers, files })
+    Some(ShaderSetup { rules, layers, borders, files })
 }
 
 /// `crt.glsl` as `crt-2.glsl`.
@@ -531,15 +554,15 @@ pub enum OnConflict {
     KeepBoth,
 }
 
-/// Write the theme's shaders into `dir` and return its rules and layers
-/// pointing at them, plus a note per file that needed handling.
+/// Write the theme's shaders into `dir` and return its rules, layers and
+/// borders pointing at them, plus a note per file that needed handling.
 pub fn install_shaders(
     setup: &ShaderSetup,
     dir: &Path,
     theme: &str,
     on_conflict: OnConflict,
     backups_to_keep: usize,
-) -> Result<(Vec<WindowRule>, Vec<LayerEntry>, Vec<String>)> {
+) -> Result<Installed> {
     let mut notes = Vec::new();
     let mut final_name: BTreeMap<&str, String> = BTreeMap::new();
     for (name, source) in &setup.files {
@@ -583,26 +606,22 @@ pub fn install_shaders(
         };
         final_name.insert(name.as_str(), chosen);
     }
-    let (rules, layers) = resolve(setup, dir, &final_name);
-    Ok((rules, layers, notes))
+    Ok(Installed { notes, ..resolve(setup, dir, &final_name) })
 }
 
-/// The setup's rules and layers with `$SHADERS/` paths pointing into `dir`,
-/// under the names in `renamed` where a file was renamed.
-fn resolve(
-    setup: &ShaderSetup,
-    dir: &Path,
-    renamed: &BTreeMap<&str, String>,
-) -> (Vec<WindowRule>, Vec<LayerEntry>) {
+/// The setup's rules, layers and borders with `$SHADERS/` paths pointing
+/// into `dir`, under the names in `renamed` where a file was renamed.
+fn resolve(setup: &ShaderSetup, dir: &Path, renamed: &BTreeMap<&str, String>) -> Installed {
     let mut rules = setup.rules.clone();
     let mut layers = setup.layers.clone();
-    for_each_ref(&mut rules, &mut layers, |s| {
+    let mut borders = setup.borders.clone();
+    for_each_ref(&mut rules, &mut layers, &mut borders, |s| {
         if let Some(name) = s.path.strip_prefix(SHADER_PREFIX) {
             let name = renamed.get(name).cloned().unwrap_or_else(|| name.to_string());
             s.path = dir.join(name).to_string_lossy().into_owned();
         }
     });
-    (rules, layers)
+    Installed { rules, layers, borders, notes: Vec::new() }
 }
 
 fn one() -> f64 {
@@ -809,8 +828,8 @@ pub fn matches(preset: &Preset, current: &Look, config: &Config) -> bool {
     let animations_match =
         preset.animations.iter().all(|(name, a)| current.animations.get(name) == Some(a));
     let shaders_match = preset.shaders.as_ref().is_none_or(|setup| {
-        let (rules, layers) = resolve(setup, &paths::expand(&config.shader_dir), &BTreeMap::new());
-        rules == config.rules && layers == config.layers
+        let i = resolve(setup, &paths::expand(&config.shader_dir), &BTreeMap::new());
+        i.rules == config.rules && i.layers == config.layers && i.borders == config.borders
     });
     let rules_match = preset.rules.as_ref().is_none_or(|r| *r == current.rules);
     options_match && animations_match && shaders_match && rules_match && !preset.options.is_empty()
@@ -1230,7 +1249,7 @@ mod tests {
         // On another machine, with an empty shader folder.
         let to = tempfile::tempdir().unwrap();
         assert!(shader_conflicts(&setup, to.path()).is_empty());
-        let (rules, layers, notes) =
+        let Installed { rules, layers, notes, .. } =
             install_shaders(&setup, to.path(), "Mine", OnConflict::Replace, 0).unwrap();
         assert_eq!(notes.len(), 2);
         assert_eq!(std::fs::read_to_string(to.path().join("crt.glsl")).unwrap(), "// crt\n");
@@ -1239,9 +1258,38 @@ mod tests {
         assert_eq!(layers[0].close_anim.as_ref().unwrap().path, "clear");
 
         // Applying it over the same folder again needs nothing.
-        let (_, _, notes) =
-            install_shaders(&setup, to.path(), "Mine", OnConflict::Replace, 0).unwrap();
+        let notes =
+            install_shaders(&setup, to.path(), "Mine", OnConflict::Replace, 0).unwrap().notes;
         assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    #[test]
+    fn a_themes_border_shaders_travel_with_their_files() {
+        use crate::model::{AppBorder, Borders};
+        let from = tempfile::tempdir().unwrap();
+        std::fs::write(from.path().join("vine.glsl"), "vec4 border(vec2 uv) {}\n").unwrap();
+        let vine = Some(ShaderRef::new(from.path().join("vine.glsl").to_string_lossy()));
+        let mut config = Config::default();
+        config.borders = Borders {
+            focused: vine.clone(),
+            focused_inside: None,
+            apps: vec![AppBorder {
+                id: "border1".into(),
+                enabled: true,
+                class: "kitty".into(),
+                shader: vine,
+            }],
+        };
+        let setup = capture_shaders(&config).expect("borders alone are a shader setup");
+        assert_eq!(setup.files.len(), 1);
+        assert_eq!(setup.borders.focused.as_ref().unwrap().path, "$SHADERS/vine.glsl");
+
+        let to = tempfile::tempdir().unwrap();
+        let put = install_shaders(&setup, to.path(), "Vines", OnConflict::Replace, 0).unwrap();
+        let at = to.path().join("vine.glsl");
+        assert_eq!(std::path::Path::new(&put.borders.focused.unwrap().path), at);
+        assert_eq!(std::path::Path::new(&put.borders.apps[0].shader.as_ref().unwrap().path), at);
+        assert!(at.is_file());
     }
 
     #[test]
@@ -1252,7 +1300,7 @@ mod tests {
         std::fs::write(to.path().join("crt.glsl"), "// my own crt\n").unwrap();
         assert_eq!(shader_conflicts(&setup, to.path()), vec!["crt.glsl"]);
 
-        let (rules, _, notes) =
+        let Installed { rules, notes, .. } =
             install_shaders(&setup, to.path(), "Soft glass", OnConflict::KeepBoth, 0).unwrap();
         assert_eq!(std::fs::read_to_string(to.path().join("crt.glsl")).unwrap(), "// my own crt\n");
         let kept = to.path().join("crt-soft-glass.glsl");

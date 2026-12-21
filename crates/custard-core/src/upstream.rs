@@ -131,26 +131,14 @@ const HWS_ACK_UNIFORMS: &[(&str, &str)] = &[
 ];
 
 /// HyprWindowShade Lua calls hyprcustard does not write.
-const HWS_ACK_LUA: &[(&str, &str)] = &[
-    // PR #9, HyprWindowShade 0.30. Not left out for good: the Rules page has
-    // no border shaders yet. Take these out as it gains them.
-    ("bordershader", "border shaders are not in the app yet"),
-    ("classbordershader", "border shaders are not in the app yet"),
-    ("activebordershader", "border shaders are not in the app yet"),
-    ("activewindowshader", "the focus-following overlay is not in the app yet"),
-];
+const HWS_ACK_LUA: &[(&str, &str)] = &[];
 
 /// Style numbers FSC's qml/Look.qml may lack or keep, by property name. The
 /// rest of the block is still held to the window's.
 const FSC_ACK_STYLE: &[(&str, &str)] = &[];
 
 /// Shader directives the shader editor does not read.
-const HWS_ACK_DIRECTIVES: &[(&str, &str)] = &[
-    // Border shaders only, which the app does not assign yet (HWS_ACK_LUA).
-    ("border", "a border shader's ring width; border shaders are not in the app yet"),
-    ("padding", "a border shader's canvas padding; border shaders are not in the app yet"),
-    ("speed", "a border shader's time scale; border shaders are not in the app yet"),
-];
+const HWS_ACK_DIRECTIVES: &[(&str, &str)] = &[];
 
 // ---------------------------------------------------------------------------
 // Reporting
@@ -771,7 +759,17 @@ fn hws_lua(root: &Path, r: &mut Report) {
             r.changed(format!("Lua namespace hl.plugin.{ns}: the plugin registers {namespaces:?}"));
         }
     }
-    let mine = caps1(r"\{NS_VAR\}\.(\w+)\(", emit);
+    // The layer calls are written out in the emitter; every other call by
+    // the name `Action::function` gives it.
+    let model = ours(include_str!("model.rs"));
+    let names = model
+        .split_once("pub fn function(&self)")
+        .and_then(|(_, rest)| rest.split_once("pub fn"))
+        .map(|(body, _)| body)
+        .unwrap_or_default();
+    let mut mine = caps1(r"\{NS_VAR\}\.(\w+)\(", emit);
+    mine.extend(caps1(r#"=> "(\w+)","#, names));
+    assert!(mine.contains("activebordershader"), "found no Action::function names");
     for f in mine.difference(&theirs) {
         r.gone(format!("Lua {f}(): hyprcustard writes it, the plugin no longer registers it"));
     }

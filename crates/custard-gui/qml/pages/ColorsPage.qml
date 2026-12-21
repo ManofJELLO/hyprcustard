@@ -916,6 +916,7 @@ Item {
                                           : row.t.id === "papirus" ? "Not the icon theme"
                                           : row.t.id === "dunst" ? "Needs its own dunstrc"
                                           : row.t.id === "quickshell" ? "Not used yet"
+                                          : row.t.id === "umbriel" ? "Yours is there"
                                           : row.t.replaces ? "Its gtk.css is a theme"
                                           : row.t.id === "kvantum" ? "Not the Kvantum theme"
                                           : row.t.id === "starship" ? "Not on the palette"
@@ -1214,6 +1215,8 @@ Item {
                                         text: row.t.id === "quickshell"
                                               ? "No QML file of your shell uses HyprcustardColors yet. "
                                                 + "Point a color at it, such as HyprcustardColors.primary."
+                                              : row.t.id === "umbriel"
+                                              ? "You have a palette of your own there, so it is left alone."
                                               : "Dunst reads extra settings only beside your own "
                                                 + row.t.config + ", and you are using the system one."
                                         wrapMode: Text.WordWrap
@@ -1222,12 +1225,16 @@ Item {
                                     }
                                     PillButton {
                                         visible: row.t.id !== "quickshell"
-                                        text: row.t.line === "" ? "Make my own dunstrc"
+                                        text: row.t.id === "umbriel" ? "Set mine aside"
+                                              : row.t.line === "" ? "Make my own dunstrc"
                                               : row.t.id === "papirus" ? "Use it"
                                               : row.t.replaces ? "Set it aside for me" : "Add it for me"
                                         tooltip: row.t.id === "papirus"
                                                  ? "Sets the icon theme to " + row.t.line + ", after backing up "
                                                    + "the files that name it"
+                                                 : row.t.id === "umbriel"
+                                                 ? "Backs up " + row.t.config + " and puts the scheme's "
+                                                   + "colors in its place"
                                                  : row.t.line === ""
                                                  ? "Copies the system dunstrc to " + row.t.config
                                                  : row.t.replaces

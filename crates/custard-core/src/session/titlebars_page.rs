@@ -297,6 +297,7 @@ impl Session {
             background,
             desktop_backdrop,
             bars: true,
+            border: false,
         })
     }
 }

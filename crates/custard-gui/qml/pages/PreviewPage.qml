@@ -201,6 +201,21 @@ Item {
                 }
 
                 Repeater {
+                    model: page.importResult && page.importResult.borders
+                           ? page.importResult.borders : []
+
+                    Text {
+                        required property var modelData
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        color: Theme.fgDim
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Theme.fontSizeSmall
+                        text: "• " + modelData.summary
+                    }
+                }
+
+                Repeater {
                     model: page.importResult && page.importResult.skipped
                            ? page.importResult.skipped : []
 

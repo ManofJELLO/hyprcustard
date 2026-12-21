@@ -16,7 +16,8 @@ use regex::Regex;
 
 use crate::block;
 use crate::model::{
-    Action, Bind, LayerEntry, Match, ShaderRef, StartupAction, Tag, TagSlot, TagValue, WindowRule,
+    Action, AppBorder, Bind, Borders, LayerEntry, Match, ShaderRef, StartupAction, Tag, TagSlot,
+    TagValue, WindowRule,
 };
 
 /// What an import found, plus what it could not make sense of.
@@ -30,6 +31,8 @@ pub struct Imported {
     pub binds: Vec<Bind>,
     /// Plugin calls that were not inside a bind.
     pub startup: Vec<StartupAction>,
+    /// Border shaders set outside a bind.
+    pub borders: Borders,
     /// Lines that looked relevant but could not be read.
     pub skipped: Vec<String>,
 }
@@ -41,6 +44,7 @@ impl Imported {
             && self.layers.is_empty()
             && self.binds.is_empty()
             && self.startup.is_empty()
+            && self.borders.is_empty()
     }
 
     /// A one-line summary for the UI.
@@ -67,6 +71,10 @@ impl Imported {
         }
         if !self.startup.is_empty() {
             parts.push(plural(self.startup.len(), "startup call", "startup calls"));
+        }
+        let borders = self.borders.actions().len();
+        if borders > 0 {
+            parts.push(plural(borders, "border shader", "border shaders"));
         }
         parts.join(", ")
     }
@@ -161,6 +169,37 @@ pub fn scan(source: &str) -> Imported {
             continue;
         };
 
+        // A border set outside a bind is a border the desktop wears: it goes
+        // with the others on the Effects page's Borders tab.
+        if call.bind_key.is_none() {
+            let b = &mut out.borders;
+            match &action {
+                Action::ActiveBorderShader { shader: Some(s) } => {
+                    b.focused = Some(s.clone());
+                    continue;
+                }
+                Action::ActiveWindowShader { shader: Some(s) } => {
+                    b.focused_inside = Some(s.clone());
+                    continue;
+                }
+                Action::ClassBorderShader { class, shader: Some(s) } => {
+                    b.apps.retain(|a| a.class != *class);
+                    b.apps.push(AppBorder {
+                        id: id("border"),
+                        enabled: true,
+                        class: class.clone(),
+                        shader: Some(s.clone()),
+                    });
+                    continue;
+                }
+                // A clear at start undoes nothing: there is nothing yet.
+                Action::ActiveBorderShader { shader: None }
+                | Action::ActiveWindowShader { shader: None }
+                | Action::ClassBorderShader { shader: None, .. } => continue,
+                _ => {}
+            }
+        }
+
         match call.bind_key {
             Some(key) => out.binds.push(Bind { id: id("bind"), enabled: true, key, action }),
             None => out.startup.push(StartupAction { id: id("start"), enabled: true, action }),
@@ -197,6 +236,14 @@ fn action_from(func: &str, args: &[String]) -> Option<Action> {
             namespace: args[0].clone(),
             shader: ShaderRef::parse(&args[1]),
         }),
+        ("bordershader", 1) if opt(&args[0]).is_some() => {
+            Some(Action::ToggleBorderShader { shader: ShaderRef::parse(&args[0]) })
+        }
+        ("classbordershader", 2) => {
+            Some(Action::ClassBorderShader { class: args[0].clone(), shader: opt(&args[1]) })
+        }
+        ("activebordershader", 1) => Some(Action::ActiveBorderShader { shader: opt(&args[0]) }),
+        ("activewindowshader", 1) => Some(Action::ActiveWindowShader { shader: opt(&args[0]) }),
         _ => None,
     }
 }
@@ -684,6 +731,10 @@ const PLUGIN_FUNCS: &[&str] = &[
     "layeropenanim",
     "layercloseanim",
     "reloadshaders",
+    "classbordershader",
+    "activebordershader",
+    "activewindowshader",
+    "bordershader",
 ];
 
 fn find_plugin_calls(source: &str) -> Vec<PluginCall> {
@@ -804,6 +855,34 @@ fn split_args(inner: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn border_shaders_are_read_into_the_borders_and_keys() {
+        let src = r#"
+local vine = "/s/umbriel/vine.glsl"
+hl.on("hyprland.start", function()
+    hl.plugin.HyprWindowShade.activebordershader(vine)
+    hl.plugin.HyprWindowShade.activewindowshader("/s/inner.glsl")
+    hl.plugin.HyprWindowShade.classbordershader("kitty", vine)
+    hl.plugin.HyprWindowShade.classshader("kitty", "/s/dim.glsl")
+end)
+hl.bind("SUPER + B", function()
+    hl.plugin.HyprWindowShade.bordershader(vine)
+end)
+"#;
+        let got = scan(src);
+        let b = &got.borders;
+        assert_eq!(b.focused.as_ref().unwrap().path, "/s/umbriel/vine.glsl");
+        assert_eq!(b.focused_inside.as_ref().unwrap().path, "/s/inner.glsl");
+        assert_eq!(b.apps.len(), 1);
+        assert_eq!(b.apps[0].class, "kitty");
+        // classbordershader is not classshader, nor the other way round.
+        assert_eq!(got.startup.len(), 1, "{:?}", got.startup);
+        assert!(matches!(got.startup[0].action, Action::ClassShader { .. }));
+        assert_eq!(got.binds.len(), 1);
+        assert!(matches!(got.binds[0].action, Action::ToggleBorderShader { .. }));
+        assert!(got.summary().contains("3 border shaders"), "{}", got.summary());
+    }
 
     #[test]
     fn reads_a_plain_rule() {

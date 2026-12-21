@@ -13,6 +13,21 @@ workflow puts each version's section on its GitHub release.
   keeps following when the app's theme, style or color scheme changes. Find it
   on the GTK and Qt page, with a preview drawn by GTK itself. It is built on
   adw-gtk3 (the adw-gtk-theme package). Apps built on libadwaita take no theme.
+- **Border shaders.** HyprWindowShade can draw a shader on the ring around a
+  window in place of its border, and the Effects page has a new Borders tab
+  for it: a border that follows the focused window, with a shader inside the
+  window for presets that come in pairs, and a border for every window of an
+  app. Border effects from Umbriel's collection work, and the shader folder is
+  now read two folders deep so `umbriel/effects` is found. Saving puts them on
+  your running desktop at once. The Colors page writes their colors, the Keys
+  page can toggle one on the focused window, themes carry them, and the shader
+  editor shows a border shader's ring width and previews it on a border.
+- **No Lua error after Try it or Reload shaders.** Running a plugin call on
+  your desktop from the app showed Hyprland's "expected a dispatcher" error,
+  though the call had worked. It no longer does, and neither does a delayed
+  startup at login.
+- **Custard Qt style: the chosen day in a calendar is rounded**, like a chosen
+  row in a list, rather than a square block.
 
 ## 0.40.0
 

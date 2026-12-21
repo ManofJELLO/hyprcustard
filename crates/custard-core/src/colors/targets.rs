@@ -307,6 +307,24 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
             replaces: false,
         },
     ];
+    let palette = umbriel_palette(config_home);
+    list.push(Target {
+        id: "umbriel",
+        name: "Border shaders",
+        installed: crate::hyprpm::plugin_so(crate::settings::DEFAULT_PLUGIN_NAME).is_some(),
+        config: palette.clone(),
+        wired: !palette.exists() || is_ours(&palette),
+        file: palette,
+        line: String::new(),
+        place: "",
+        usage: "HyprWindowShade's border shaders read their colors from this file: the accent, \
+                the second accent, a warning yellow and the error red, in that order. The \
+                plugin watches it, so the borders follow a new scheme at once."
+            .into(),
+        warning: String::new(),
+        fix: String::new(),
+        replaces: false,
+    });
     let pins = super::pins::find(&super::qt_style::hypr_sources(hypr_config));
     list.extend(toolkit_targets(config_home, desk, &pins));
     for t in &mut list {
@@ -322,6 +340,20 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
         }
     }
     list
+}
+
+/// Where HyprWindowShade reads its border shaders' palette: Umbriel's place
+/// for it, under the shader folder.
+pub fn umbriel_palette(config_home: &Path) -> PathBuf {
+    config_home.join("hypr").join("shaders").join("umbriel").join("palette.txt")
+}
+
+/// What the first line of a palette file the app wrote says.
+const UMBRIEL_MARK: &str = "# Colors from hyprcustard";
+
+/// Whether the app wrote this palette file, rather than its owner.
+fn is_ours(file: &Path) -> bool {
+    std::fs::read_to_string(file).is_ok_and(|t| t.starts_with(UMBRIEL_MARK))
 }
 
 /// GTK 3, GTK 4, qt6ct, qt5ct and Kvantum. See [`toolkits`].
@@ -870,6 +902,17 @@ pub fn render(id: &str, scheme: &Scheme, alphas: impl Into<Alphas>) -> String {
             out
         }
         "hyprtoolkit" => super::hyprtoolkit::render(&super::hyprtoolkit::Look::plain(scheme)),
+        "umbriel" => {
+            // Umbriel's stop order: accent_primary, accent_secondary,
+            // warning, error; each `r g b a` in 0..1.
+            let mut out = header("#");
+            for hex in [r("primary"), r("tertiary"), b(0xA), r("error")] {
+                let Some(c) = super::scheme::parse(&hex) else { continue };
+                let f = |v: u8| crate::model::trim_float(f32::from(v) / 255.0);
+                out.push_str(&format!("{} {} {} 1\n", f(c.red), f(c.green), f(c.blue)));
+            }
+            out
+        }
         "starship" => starship::render(scheme, &header("#"), &terminal),
         "gtk3" | "gtk4" => toolkits::gtk_css(scheme, id == "gtk4", &header(" *")),
         "qt6ct" => format!("{}{}", header(";"), toolkits::qt_palette(scheme, 22)),
@@ -891,6 +934,10 @@ pub fn write(target: &Target, scheme: &Scheme, alphas: impl Into<Alphas>) -> Res
             "a test would write {}",
             target.file.display()
         );
+    }
+    // A palette of the user's own is theirs until they hand it over.
+    if target.id == "umbriel" && target.file.exists() && !is_ours(&target.file) {
+        return Ok(());
     }
     if let Some(dir) = target.file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
@@ -1025,6 +1072,13 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
         let next = starship::splice(&text, &colors)?;
         let backup = crate::paths::backup(&target.config, keep)?;
         crate::paths::write_atomic(&target.config, &next)?;
+        return Ok(backup);
+    }
+    if target.id == "umbriel" {
+        // Their palette is kept as a backup, and gone, so the next write
+        // puts the scheme's in its place.
+        let backup = crate::paths::backup(&target.file, keep.max(1))?;
+        std::fs::remove_file(&target.file).map_err(|e| Error::io(&target.file, e))?;
         return Ok(backup);
     }
     if target.id == "quickshell" || target.id == "bar" {
@@ -1440,6 +1494,49 @@ mod tests {
         wire(d, 0).unwrap();
         assert!(d.config.is_file());
         assert!(all_again(&list, "dunst").wired);
+    }
+
+    #[test]
+    fn the_border_palette_is_written_unless_the_user_has_their_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("config");
+        let t = |home: &Path| {
+            all(home, &home.join("hypr").join("hyprland.lua"))
+                .into_iter()
+                .find(|t| t.id == "umbriel")
+                .unwrap()
+        };
+        let s = gruvbox();
+        let p = t(&home);
+        assert_eq!(p.file, home.join("hypr/shaders/umbriel/palette.txt"));
+        assert!(p.wired, "nothing there yet, so nothing in the way");
+
+        // Four lines of `r g b a` in 0..1, in Umbriel's order.
+        write(&p, &s, 1.0).unwrap();
+        let text = std::fs::read_to_string(&p.file).unwrap();
+        let stops: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(stops.len(), 4, "{text}");
+        for line in &stops {
+            let v: Vec<f32> = line.split(' ').map(|n| n.parse().unwrap()).collect();
+            assert_eq!(v.len(), 4);
+            assert!(v.iter().all(|n| (0.0..=1.0).contains(n)), "{line}");
+        }
+        let primary = crate::colors::scheme::parse(s.role("primary")).unwrap();
+        let first: Vec<f32> = stops[0].split(' ').map(|n| n.parse().unwrap()).collect();
+        assert!((first[0] - f32::from(primary.red) / 255.0).abs() < 0.001);
+        assert!(t(&home).wired);
+
+        // One of their own is left alone until handed over.
+        std::fs::write(&p.file, "1 0 0 1\n0 1 0 1\n0 0 1 1\n1 1 1 1\n").unwrap();
+        let theirs = t(&home);
+        assert!(!theirs.wired);
+        write(&theirs, &s, 1.0).unwrap();
+        assert!(std::fs::read_to_string(&p.file).unwrap().starts_with("1 0 0 1"));
+        let backup = wire(&theirs, 1).unwrap().expect("kept as a backup");
+        assert!(std::fs::read_to_string(backup).unwrap().starts_with("1 0 0 1"));
+        assert!(!p.file.exists());
+        write(&t(&home), &s, 1.0).unwrap();
+        assert!(t(&home).wired);
     }
 
     #[test]

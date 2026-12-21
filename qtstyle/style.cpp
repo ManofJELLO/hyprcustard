@@ -1380,19 +1380,24 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
             const bool branchFirst = selected && tree && tree->rootIsDecorated()
                                      && tree->indentation() > 0
                                      && styleHint(SH_ItemView_ShowDecorationSelected, opt, w);
-            const bool left = !branchFirst
-                              && (pos == QStyleOptionViewItem::Beginning
-                                  || pos == QStyleOptionViewItem::OnlyOne
-                                  || pos == QStyleOptionViewItem::Invalid);
-            const bool right = pos == QStyleOptionViewItem::End
+            // A calendar's days are cells of a table, each told it sits in
+            // the middle of a row, but a chosen day stands alone: rounded
+            // all round, a little in from its neighbors.
+            const bool day = w && w->objectName() == QLatin1String("qt_calendar_calendarview");
+            const bool left = day
+                              || (!branchFirst
+                                  && (pos == QStyleOptionViewItem::Beginning
+                                      || pos == QStyleOptionViewItem::OnlyOne
+                                      || pos == QStyleOptionViewItem::Invalid));
+            const bool right = day || pos == QStyleOptionViewItem::End
                                || pos == QStyleOptionViewItem::OnlyOne
                                || pos == QStyleOptionViewItem::Invalid;
             const bool ltr = v->direction != Qt::RightToLeft;
             const QBrush brush = !selected   ? QBrush(wash(c.fg, 0.07))
                                  : comboList(w) ? QBrush(c.brutal ? c.pop : wash(c.accent, 0.16))
                                                 : opt->palette.brush(QPalette::Highlight);
-            roundedSpan(p, v->rect, radiusFor(v->rect, 6), ltr ? left : right, ltr ? right : left,
-                        brush);
+            const QRect r = day ? v->rect.adjusted(2, 2, -2, -2) : v->rect;
+            roundedSpan(p, r, radiusFor(r, 6), ltr ? left : right, ltr ? right : left, brush);
             return;
         }
         break;

@@ -57,6 +57,7 @@ fn main() {
         "qml/pages/InputPage.qml",
         "qml/pages/WallpaperPage.qml",
         "qml/pages/LayersPage.qml",
+        "qml/pages/BordersPage.qml",
         "qml/pages/LockPage.qml",
         "qml/pages/LookOptionRow.qml",
         "qml/pages/LookPage.qml",

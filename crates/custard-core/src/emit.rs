@@ -231,24 +231,25 @@ fn emit_startup(out: &mut String, config: &Config, ctx: &Ctx) {
     out.push_str("end)\n");
 }
 
-/// Re-issue the startup calls through a delayed `hyprctl dispatch`.
+/// Re-issue the startup calls through a delayed `hyprctl eval`.
 ///
-/// `hyprctl dispatch` evaluates its argument as Lua, so the same calls work
-/// from a shell. It reports failure after succeeding — see the plugin README —
-/// so output and exit status are discarded.
+/// `hyprctl eval` runs its argument as Lua, so the same calls work from a
+/// shell; `dispatch` would show each one as a Lua error on the desktop, for
+/// returning nothing. A failure has no one to tell at login, so output and
+/// exit status are discarded.
 fn emit_delayed(out: &mut String, config: &Config, calls: &[String]) {
     let delay = trim_float(config.startup_delay_secs);
     out.push_str(&format!(
         "    -- Applied {delay}s late so a slow plugin load has finished first.\n"
     ));
-    out.push_str("    -- hyprctl dispatch evaluates Lua, and reports failure even when it\n");
-    out.push_str("    -- worked, so its output and exit status are discarded on purpose.\n");
+    out.push_str("    -- hyprctl eval runs each call as Lua; its output and exit status are\n");
+    out.push_str("    -- discarded, with no one to read them at login.\n");
 
     let script = calls
         .iter()
         .map(|c| {
             let expr = c.replacen(&format!("{NS_VAR}."), "hl.plugin.HyprWindowShade.", 1);
-            format!("hyprctl dispatch {} >/dev/null 2>&1", shell_single_quote(&expr))
+            format!("hyprctl eval {} >/dev/null 2>&1", shell_single_quote(&expr))
         })
         .collect::<Vec<_>>()
         .join("; ");
@@ -260,7 +261,8 @@ fn emit_delayed(out: &mut String, config: &Config, calls: &[String]) {
     ));
 }
 
-/// Every plugin call the session-start handler makes, layers first.
+/// Every plugin call the session-start handler makes: layers, then border
+/// shaders, then the startup actions.
 ///
 /// Rendered against a caller-supplied [`Ctx`] because the delayed variant needs
 /// the same calls with full paths rather than the directory variable.
@@ -272,7 +274,9 @@ fn startup_calls(config: &Config, ctx: &Ctx) -> Vec<String> {
         // Routed through the same renderer the keybinds use, so a startup
         // shader path also goes through the directory variable.
         .map(|s| plugin_call(&s.action, ctx));
-    layer_calls(config, ctx).into_iter().chain(actions).collect()
+    let borders =
+        config.borders.actions().into_iter().map(|a| plugin_call(&a, ctx)).collect::<Vec<_>>();
+    layer_calls(config, ctx).into_iter().chain(borders).chain(actions).collect()
 }
 
 fn layer_calls(config: &Config, ctx: &Ctx) -> Vec<String> {
@@ -345,25 +349,12 @@ fn emit_binds(out: &mut String, config: &Config, ctx: &Ctx) {
 /// Like [`Action::to_lua_call`] but routing shader paths through the directory
 /// variable.
 fn plugin_call(action: &Action, ctx: &Ctx) -> String {
-    let q = lua_quote;
-    match action {
-        Action::ToggleWindowShader { shader } => {
-            format!("{NS_VAR}.togglewindowshader({})", ctx.arg_expr(Some(shader)))
-        }
-        Action::ClassShader { class, shader } => {
-            format!("{NS_VAR}.classshader({}, {})", q(class), ctx.arg_expr(shader.as_ref()))
-        }
-        Action::ToggleClassShader { class, shader } => {
-            format!("{NS_VAR}.toggleclassshader({}, {})", q(class), ctx.arg_expr(Some(shader)))
-        }
-        Action::LayerShader { namespace, shader } => {
-            format!("{NS_VAR}.layershader({}, {})", q(namespace), ctx.arg_expr(shader.as_ref()))
-        }
-        Action::ToggleLayerShader { namespace, shader } => {
-            format!("{NS_VAR}.togglelayershader({}, {})", q(namespace), ctx.arg_expr(Some(shader)))
-        }
-        Action::ReloadShaders => format!("{NS_VAR}.reloadshaders()"),
+    let mut args: Vec<String> = action.arguments().iter().map(|a| lua_quote(a)).collect();
+    // Every call that takes arguments takes the shader last.
+    if let Some(last) = args.last_mut() {
+        *last = ctx.arg_expr(action.shader());
     }
+    format!("{NS_VAR}.{}({})", action.function(), args.join(", "))
 }
 
 /// Wrap a string in single quotes for `sh -c`, escaping embedded quotes.
@@ -380,6 +371,39 @@ mod tests {
         let mut c = Config::default();
         c.shader_dir = "/home/u/.config/hypr/shaders".into();
         c
+    }
+
+    #[test]
+    fn border_shaders_are_set_at_session_start() {
+        use crate::model::{AppBorder, Borders};
+        let mut c = cfg();
+        let vine = || Some(ShaderRef::new("/home/u/.config/hypr/shaders/umbriel/vine.glsl"));
+        c.borders = Borders {
+            focused: vine(),
+            focused_inside: Some(ShaderRef::new("/opt/inner.glsl")),
+            apps: vec![
+                AppBorder { id: "b1".into(), enabled: true, class: "kitty".into(), shader: vine() },
+                AppBorder { id: "b2".into(), enabled: false, class: "mpv".into(), shader: vine() },
+            ],
+        };
+        let out = emit(&c).unwrap();
+        assert!(
+            out.contains(r#"    hws.activebordershader(hws_shaders .. "/umbriel/vine.glsl")"#),
+            "{out}"
+        );
+        assert!(out.contains(r#"    hws.activewindowshader("/opt/inner.glsl")"#), "{out}");
+        assert!(out.contains(
+            r#"    hws.classbordershader("kitty", hws_shaders .. "/umbriel/vine.glsl")"#
+        ));
+        assert!(!out.contains(r#"classbordershader("mpv""#), "{out}");
+
+        // Delayed, each in a fresh Lua state, so the paths are written out.
+        c.startup_delay_secs = 1.0;
+        let out = emit(&c).unwrap();
+        assert!(
+            out.contains("activebordershader(\\\"/home/u/.config/hypr/shaders/umbriel/vine.glsl"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -505,7 +529,7 @@ mod tests {
 
     #[test]
     fn a_delayed_call_does_not_reference_the_lua_local() {
-        // hyprctl dispatch evaluates each expression on its own, in a context
+        // hyprctl eval runs each expression on its own, in a context
         // where this file's locals do not exist. Referring to hws_shaders there
         // fails with "attempt to concatenate a nil value" — and because the
         // dispatch discards its output, it fails silently.
@@ -530,10 +554,10 @@ mod tests {
         let out = emit(&c).unwrap();
         let dispatched: Vec<&str> = out.lines().filter(|l| l.contains("hl.exec_cmd")).collect();
         assert_eq!(dispatched.len(), 1, "the calls go out in one exec_cmd");
-        assert_eq!(dispatched[0].matches("hyprctl dispatch").count(), 3, "one per call");
+        assert_eq!(dispatched[0].matches("hyprctl eval").count(), 3, "one per call");
 
         let line = dispatched[0];
-        assert!(!line.contains(DIR_VAR), "{DIR_VAR} is nil inside hyprctl dispatch: {line}");
+        assert!(!line.contains(DIR_VAR), "{DIR_VAR} is nil inside hyprctl eval: {line}");
         // The paths are still there, just written in full.
         assert!(line.contains("/home/u/.config/hypr/shaders/blur.glsl"));
         assert!(line.contains("/home/u/.config/hypr/shaders/open.glsl@0.2"));
@@ -549,7 +573,7 @@ mod tests {
 
         let out = emit(&c).unwrap();
         assert!(out.contains(r#"hws.layershader("rofi", hws_shaders .. "/blur.glsl")"#));
-        assert!(!out.contains("hyprctl dispatch"));
+        assert!(!out.contains("hyprctl eval"));
     }
 
     #[test]
