@@ -22,7 +22,9 @@
 //! of the bar's, which have nothing to do with
 //! wallpapers but need a program that is installed and small: joining a
 //! Wi-Fi network ([`wifi`]), telling what every key does ([`hotkeys`]), and
-//! following the user's print jobs ([`print`]).
+//! following the user's print jobs ([`print`]). And it keeps the clipboard
+//! ([`keep`]): it feeds cliphist, and keeps the last copy when its app
+//! closes.
 
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
@@ -32,6 +34,7 @@ use std::time::{Duration, Instant};
 
 mod dbus;
 mod ipp;
+mod keep;
 mod print;
 mod wifi;
 
@@ -76,6 +79,8 @@ Options:
                      for each change, until standard input closes. A line
                      of cancel and a job's number there cancels it
   --print-done       with that, notify when one is printed
+  --keep-clipboard   instead, read each copy once, hand it to cliphist, and
+                     put the last copy back when its app closes
   --version          print the version
   --help             this
 ";
@@ -127,6 +132,10 @@ fn main() {
                 open(&app)
             }
             follow::PRINT_JOBS => printing = true,
+            follow::KEEP_CLIPBOARD => {
+                keep::run();
+                return;
+            }
             "--print-done" => print_done = true,
             other => fail(&format!("unknown option {other}; see --help")),
         }

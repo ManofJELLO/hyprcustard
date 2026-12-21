@@ -9,8 +9,16 @@ workflow puts each version's section on its GitHub release.
   copied, kept by cliphist, pictures with a thumbnail. Type to search, Enter or
   a click copies an entry again, Shift+Delete removes one, and
   Ctrl+Shift+Delete twice clears them all. Turn the key on under Clipboard
-  history on the Keys page. Without cliphist it names the packages to install,
-  and the Overview page offers the lines that start it.
+  history on the Keys page. Without cliphist it names the package to install.
+- **What you copied stays after its app closes.** On Wayland a copy goes when
+  the app it came from closes. hyprcustard's clipboard keeper reads each copy
+  once, hands it to cliphist, and when the clipboard goes empty puts the last
+  copy back, its text and its picture. Unlike wl-clip-persist it never takes a
+  copy over while its app is still open, so a slow app's next copy is not held
+  up. A copy a password manager marks as secret is neither kept nor stored. A
+  form only its own app reads, such as a web page's formatting, still goes
+  with the app. The Overview page offers to start it at login, in place of
+  cliphist's own watchers and wl-clip-persist.
 
 ## 0.39.1
 

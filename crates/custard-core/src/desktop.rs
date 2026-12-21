@@ -83,6 +83,10 @@ const SHOOTERS: &[(&str, &str)] = &[
 /// <program>`, so their name is an argument there.
 const HISTORIES: &[&str] = &["cliphist", "clipse", "copyq", "clipman", "clipvault"];
 
+/// hyprcustard's clipboard keeper, as it runs and as a line starts it. Among
+/// the running programs it goes by this whole line.
+const KEEPER: &str = "custard-watch --keep-clipboard";
+
 /// Where programs live that are not meant to be typed.
 const LIBEXEC: &[&str] = &["/usr/lib", "/usr/libexec", "/usr/local/lib", "/usr/local/libexec"];
 
@@ -131,7 +135,7 @@ impl Scan {
                 .chain(HISTORIES)
                 .copied()
                 .chain(SHOOTERS.iter().map(|(p, _)| *p))
-                .chain(["wl-paste", "fsc", "wl-clip-persist"])
+                .chain(["wl-paste", "fsc", "wl-clip-persist", crate::colors::follow::PROGRAM])
                 .filter(|p| paths::which(p).is_some())
                 .map(str::to_string)
                 .collect(),
@@ -185,6 +189,11 @@ fn read_argv(argv: &[String], names: &mut BTreeSet<String>, watching: &mut BTree
                 names.insert(base(script));
             }
         }
+    }
+    if first == crate::colors::follow::PROGRAM
+        && argv.get(1).map(String::as_str) == Some(crate::colors::follow::KEEP_CLIPBOARD)
+    {
+        names.insert(KEEPER.into());
     }
     if first == "wl-paste" {
         if let Some(i) = argv.iter().position(|a| a == "--watch" || a == "-w") {
@@ -820,16 +829,60 @@ impl Finder<'_> {
 
     fn clipboard(&self, p: &mut Part) {
         let s = self.scan;
-        if let Some(name) = HISTORIES.iter().find(|n| s.runs(n) || s.watching.contains(**n)) {
-            p.filled(name, Tone::Ok, "running");
-            p.lines = self.lines_for(name, false);
-            p.detail = format!("{name} keeps a history of what you copy.");
-            if *name == "cliphist" && self.known.bar_installed {
+        let launcher = |p: &mut Part| {
+            if self.known.bar_installed {
                 p.detail.push_str(if self.known.keys.contains("clipboard") {
                     " The bar's launcher shows it on your Clipboard history key."
                 } else {
                     " The bar's launcher shows it: put it on a key, Super+V, on the Keys page."
                 });
+            }
+        };
+        if s.runs(KEEPER) {
+            p.filled("hyprcustard", Tone::Ok, "running");
+            p.lines = self.lines_for(KEEPER, false);
+            if s.has("cliphist") {
+                p.detail = "hyprcustard reads each copy once, gives it to cliphist for a \
+                            history, and keeps the last one after its app closes."
+                    .into();
+                launcher(p);
+            } else {
+                p.detail = "hyprcustard keeps the last thing you copied after its app closes. \
+                            There is no history; cliphist keeps one."
+                    .into();
+                p.packages = "cliphist";
+            }
+            if s.runs("wl-clip-persist") {
+                p.detail.push_str(
+                    " wl-clip-persist is not needed beside it, and holds up a slow app's next \
+                     copy: take its line out of your config.",
+                );
+            }
+            return;
+        }
+        // Started from here, it replaces cliphist's watchers: it gives
+        // cliphist each copy itself.
+        let keeper = s.has(crate::colors::follow::PROGRAM);
+        if let Some(name) = HISTORIES.iter().find(|n| s.runs(n) || s.watching.contains(**n)) {
+            p.filled(name, Tone::Ok, "running");
+            p.lines = self.lines_for(name, false);
+            p.detail = format!("{name} keeps a history of what you copy.");
+            if *name == "cliphist" {
+                launcher(p);
+                if keeper && !s.runs("wl-clip-persist") {
+                    p.detail.push_str(
+                        " What you copied goes when its app closes; hyprcustard can keep it, \
+                         without holding up the next copy.",
+                    );
+                    p.offer_start(&[KEEPER]);
+                }
+            }
+            if *name == "cliphist" && keeper && s.runs("wl-clip-persist") {
+                p.detail.push_str(
+                    " hyprcustard can keep the last copy in place of wl-clip-persist, which \
+                     holds up a slow app's next copy.",
+                );
+                p.offer_start(&[KEEPER]);
             }
             return;
         }
@@ -851,6 +904,12 @@ impl Finder<'_> {
                     p.filled(name, Tone::Warn, "not running");
                     p.lines = lines;
                     p.detail = format!("{name} is set to start at login, but is not running.");
+                } else if name == "cliphist" && keeper {
+                    p.detail.push_str(
+                        " cliphist is installed; hyprcustard can give it each copy, text and \
+                         pictures, and keep the last one after its app closes.",
+                    );
+                    p.offer_start(&[KEEPER]);
                 } else if name == "cliphist" && s.has("wl-paste") {
                     p.detail.push_str(
                         " cliphist is installed; these lines would start it, keeping text and \
@@ -915,6 +974,11 @@ fn started(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The commands the block starts for part `id`.
+pub fn started_by(text: &str, id: &str) -> Vec<String> {
+    started(text).into_iter().filter(|(i, _)| i == id).map(|(_, c)| c).collect()
+}
+
 /// `text` with the block starting part `id` by its `commands`, or not at
 /// all when there are none. The block goes when nothing is left in it.
 pub fn set_started(text: &str, id: &str, commands: &[String]) -> Result<String> {
@@ -933,6 +997,18 @@ pub fn set_started(text: &str, id: &str, commands: &[String]) -> Result<String> 
     }
     body.push_str("end)\n");
     block::splice_with(text, &body, &MARKERS)
+}
+
+/// What adding `commands` starts, to tell the user: the part's program, or
+/// the clipboard keeper, which a part offers beside a program already there.
+pub fn what_starts(part: &Part, commands: &[String]) -> String {
+    if commands.iter().any(|c| c == KEEPER) {
+        "hyprcustard's clipboard keeper".into()
+    } else if part.by.is_empty() {
+        part.label.into()
+    } else {
+        part.by.clone()
+    }
 }
 
 /// The commands part `id` offers to start, if it offers any.
@@ -1075,7 +1151,7 @@ mod tests {
 
         // Another part beside it, then each out again, to the same text.
         let clip = offers(&with, "clipboard").unwrap();
-        assert_eq!(clip.len(), 2);
+        assert_eq!(clip.len(), 2, "cliphist's own watchers, with no keeper installed");
         let both = set_started(&with, "clipboard", &clip).unwrap();
         assert_eq!(set_started(&both, "clipboard", &clip).unwrap(), both, "adding twice is once");
         assert_eq!(started(&both).len(), 3);
@@ -1143,6 +1219,55 @@ mod tests {
         assert!(get(&scan, "", &bar, "clipboard").detail.contains("Super+V, on the Keys page"));
         bar.keys.insert("clipboard");
         assert!(get(&scan, "", &bar, "clipboard").detail.contains("your Clipboard history key"));
+    }
+
+    #[test]
+    fn the_clipboard_keeper_is_offered_and_known() {
+        let argv = |s: &str| s.split(' ').map(str::to_string).collect::<Vec<_>>();
+        let known = Known::default();
+        let keeper = || Some(vec![KEEPER.to_string()]);
+        let offer = |scan: &Scan| offered(&parts(Some(scan), &[], &known, ""), "clipboard");
+        // cliphist installed, nothing running: the keeper, in place of the
+        // two watchers, which it does the work of.
+        let mut scan = Scan {
+            installed: set(&["cliphist", "wl-paste", "custard-watch"]),
+            ..Default::default()
+        };
+        assert_eq!(offer(&scan), keeper());
+        // Without it, the watchers, as before.
+        let plain = Scan { installed: set(&["cliphist", "wl-paste"]), ..Default::default() };
+        assert_eq!(offer(&plain).unwrap().len(), 2);
+        // Beside cliphist's watchers, and in place of wl-clip-persist.
+        let (mut names, mut watching) = (BTreeSet::new(), BTreeSet::new());
+        read_argv(&argv("wl-paste --type text --watch cliphist store"), &mut names, &mut watching);
+        scan.running = names.clone();
+        scan.watching = watching.clone();
+        assert_eq!(offer(&scan), keeper());
+        scan.running.insert("wl-clip-persist".into());
+        assert_eq!(offer(&scan), keeper());
+        assert!(get(&scan, "", &known, "clipboard").detail.contains("in place of wl-clip-persist"));
+
+        // Running, it is what keeps the clipboard, and offers nothing.
+        read_argv(&argv("/usr/bin/custard-watch --keep-clipboard"), &mut names, &mut watching);
+        assert!(names.contains(KEEPER), "{names:?}");
+        let mut other = (BTreeSet::new(), BTreeSet::new());
+        read_argv(&argv("custard-watch --print-jobs"), &mut other.0, &mut other.1);
+        assert!(!other.0.contains(KEEPER), "another errand is not the keeper");
+        scan.running.extend(names);
+        let p = get(&scan, "", &known, "clipboard");
+        assert_eq!(brief(&p), ("hyprcustard", "running", Tone::Ok));
+        assert!(p.offer.is_none());
+        assert!(p.detail.contains("gives it to cliphist"), "{}", p.detail);
+        assert!(p.detail.contains("take its line out"), "wl-clip-persist is not needed");
+        scan.installed.remove("cliphist");
+        let p = get(&scan, "", &known, "clipboard");
+        assert!(p.detail.contains("no history") && p.packages == "cliphist", "{}", p.detail);
+
+        // Added, it is named for what it is, not for cliphist.
+        let part = get(&Scan::default(), "", &known, "clipboard");
+        assert_eq!(what_starts(&part, &[KEEPER.into()]), "hyprcustard's clipboard keeper");
+        let added = set_started("", "clipboard", &[KEEPER.into()]).unwrap();
+        assert_eq!(started_by(&added, "clipboard"), [KEEPER]);
     }
 
     #[test]

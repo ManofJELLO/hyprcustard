@@ -34,7 +34,7 @@ impl Session {
                     .iter()
                     .find(|p| p.id == id)
                     .ok_or_else(|| Error::other(format!("there is no desktop part `{id}`")))?;
-                let (label, by) = (part.label, part.by.clone());
+                let label = part.label;
                 let commands = match (on, desktop::offered(&self.desk.desktop_parts, id)) {
                     (false, _) => Vec::new(),
                     (true, Some(c)) => c,
@@ -47,7 +47,9 @@ impl Session {
                     if path.exists() { paths::read_to_string(&path)? } else { String::new() };
                 let next = desktop::set_started(&text, id, &commands)?;
                 self.write_config_text(&path, &text, &next)?;
-                let what = if by.is_empty() { label.to_string() } else { by };
+                let started = if on { commands.clone() } else { desktop::started_by(&text, id) };
+                let part = self.desk.desktop_parts.iter().find(|p| p.id == id);
+                let what = part.map(|p| desktop::what_starts(p, &started)).unwrap_or_default();
                 Ok(Some(if on {
                     format!(
                         "{what} starts at your next login, from a block at the end of {}",

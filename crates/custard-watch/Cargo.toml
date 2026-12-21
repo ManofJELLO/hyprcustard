@@ -16,6 +16,12 @@ chrono.workspace = true
 serde_json.workspace = true
 # Only the blocking API: no async runtime in something meant to sit idle.
 inotify = { version = "0.11", default-features = false }
+# The clipboard keeper: a Wayland client of the data-control protocol only.
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+# The pipes a copy is read through (std's need Rust 1.87), and a wait for
+# Wayland with a time limit.
+rustix = { version = "1", default-features = false, features = ["std", "pipe", "event"] }
 
 [dev-dependencies]
 tempfile = "3"
