@@ -122,6 +122,11 @@ impl Desktop {
             return true;
         }
         let Some(dir) = self.find_theme(&self.gtk_theme) else { return false };
+        // Custard for GTK is adw-gtk3 underneath, which draws with the
+        // names, in the app's look over it.
+        if self.gtk_theme == super::gtk_theme::NAME && super::gtk_theme::ours(&dir) {
+            return true;
+        }
         let css = ["gtk-3.0/gtk.css", "gtk-3.0/gtk-dark.css"]
             .iter()
             .find_map(|f| std::fs::read_to_string(dir.join(f)).ok())

@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::Session;
 use crate::colors::targets;
-use crate::colors::{self, pins, toolkits};
+use crate::colors::{self, gtk_theme, pins, toolkits};
 use crate::error::{Error, Result};
 use crate::fonts;
 use crate::look;
@@ -34,6 +34,8 @@ pub(super) struct ToolkitScan {
     pub custard_palette: Option<std::path::PathBuf>,
     /// The desktop's fonts.
     pub fonts: Option<fonts::SystemFonts>,
+    /// Whether adw-gtk3, which Custard for GTK is built on, is installed.
+    pub custard_gtk_base: bool,
 }
 
 /// What the page has cards for, as installed.
@@ -109,6 +111,20 @@ impl Session {
                         ));
                     }
                 }
+                msg.push_str(&self.gtk_pins_note());
+                Ok(Some(msg))
+            }
+            "toolkits.useCustardGtk" => {
+                let desk = toolkits::Desktop::read(&home);
+                gtk_theme::write(&gtk_theme::dir(), &self.app_look(), &desk)?;
+                tt::use_gtk(&home, gtk_theme::NAME, keep)?;
+                let mut msg = format!(
+                    "GTK apps now use Custard, in this app's {} look, set in gsettings and GTK's \
+                     settings.ini. It follows this app's theme, style and colors from now on. \
+                     Most open GTK 3 apps switch at once; the rest when they next start. Apps \
+                     built on libadwaita take no theme",
+                    super::style::label(&self.settings.style)
+                );
                 msg.push_str(&self.gtk_pins_note());
                 Ok(Some(msg))
             }
@@ -456,8 +472,14 @@ impl Session {
         let desk = toolkits::Desktop::read(&home);
         let sources = colors::qt_style::hypr_sources(&self.settings.resolved_config_path());
         let prefer_dark = tt::gtk_prefers_dark(&home);
+        // Custard for GTK has a card of its own.
+        let ours = |t: &tt::GtkTheme| {
+            t.id == gtk_theme::NAME
+                && desk.find_theme(gtk_theme::NAME).is_some_and(|d| gtk_theme::ours(&d))
+        };
         ToolkitScan {
-            gtk: tt::gtk_themes(&desk, prefer_dark),
+            gtk: tt::gtk_themes(&desk, prefer_dark).into_iter().filter(|t| !ours(t)).collect(),
+            custard_gtk_base: gtk_theme::base(&desk, true).is_some(),
             kvantum: tt::kvantum_themes(&home, &desk),
             gtk_pins: pins::find(&sources).into_iter().filter(|p| p.key == "gtk-theme").collect(),
             qt_now: tt::qt_now(&home, &desk),
@@ -501,8 +523,13 @@ impl Session {
     /// for. Drawing it is slow: see [`PreviewJob::run`].
     pub fn toolkit_preview_job(&self, payload: &Value) -> Result<PreviewJob> {
         let home = paths::apps_config_home();
-        if payload.get("kind").and_then(Value::as_str) == Some("custard") {
-            return Ok(PreviewJob::custard(&home));
+        match payload.get("kind").and_then(Value::as_str) {
+            Some("custard") => return Ok(PreviewJob::custard(&home)),
+            Some("custardGtk") => {
+                let desk = toolkits::Desktop::read(&home);
+                return PreviewJob::custard_gtk(&home, &self.look_shown(), &desk);
+            }
+            _ => {}
         }
         let theme = payload
             .get("theme")
@@ -569,6 +596,12 @@ impl Session {
                 "styleOverride": qt.style_override,
                 "styles": qt.styles.iter().map(|(ct, s)| json!({ "ct": ct, "style": s })).collect::<Vec<_>>(),
                 "scheme": self.kvantum_scheme().map(|s| s.name),
+            },
+            "custardGtk": {
+                "inUse": scan.gtk_now == gtk_theme::NAME,
+                "base": scan.custard_gtk_base,
+                "style": super::style::label(&self.settings.style),
+                "theme": self.theme.name,
             },
             "custard": {
                 "inUse": qt.uses_custard(),

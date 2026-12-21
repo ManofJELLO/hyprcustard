@@ -16,6 +16,7 @@
 pub mod adopt;
 pub mod extract;
 pub mod follow;
+pub mod gtk_theme;
 pub mod hyprtoolkit;
 pub mod named;
 pub mod papirus;
@@ -434,6 +435,18 @@ pub fn apply(
         } else {
             out.written.push((t.name.to_string(), None));
             out.unwired.push(t.name.to_string());
+        }
+    }
+    // Custard for GTK wears the app's look, its colors included, once it
+    // has been used: the watcher applies schemes with no app open. Not in
+    // the unit tests, which share one theme folder and would race over it
+    // with the session's own test of it.
+    let dir = gtk_theme::dir();
+    if !cfg!(test) && gtk_theme::ours(&dir) {
+        let look = hyprtoolkit::Look::saved(built);
+        let desk = toolkits::Desktop::read(&crate::paths::apps_config_home());
+        if let Err(e) = gtk_theme::write(&dir, &look, &desk) {
+            out.failed.push(("GTK (Custard)".to_string(), e.to_string()));
         }
     }
     Ok(out)

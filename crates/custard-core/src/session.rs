@@ -700,6 +700,7 @@ impl Session {
         self.follow_applied();
         loop {
             self.restyle_hyprtoolkit();
+            self.restyle_gtk();
             self.restyle_titlebars();
             let _ = self.restyle_lock();
             if !self.follow_applied() {
@@ -2121,6 +2122,18 @@ impl Session {
                 colors::targets::reload(target, &scheme);
             }
         }
+    }
+
+    /// Write Custard for GTK again in the app's look as it is now, once it
+    /// has been used. GTK reads it as an app starts, so open apps keep
+    /// theirs.
+    fn restyle_gtk(&mut self) {
+        let dir = colors::gtk_theme::dir();
+        if !colors::gtk_theme::ours(&dir) {
+            return;
+        }
+        let desk = colors::toolkits::Desktop::read(&paths::apps_config_home());
+        let _ = colors::gtk_theme::write(&dir, &self.app_look(), &desk);
     }
 
     /// The app's look as it is now: theme, style, font. Asks the desktop for
@@ -5498,6 +5511,28 @@ mod tests {
         let text = std::fs::read_to_string(&t.file).unwrap();
         assert!(text.contains("rounding_large = 12\n"), "{text}");
         std::fs::remove_file(&t.file).unwrap();
+    }
+
+    /// Custard for GTK is written and set when used, and follows the app's
+    /// style after that.
+    #[test]
+    fn custard_for_gtk_follows_the_app_style() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        let desk = colors::toolkits::Desktop::read(&paths::apps_config_home());
+        if colors::gtk_theme::base(&desk, true).is_none() {
+            return; // nothing to build on without adw-gtk3
+        }
+        let dir = colors::gtk_theme::dir();
+        let css = || std::fs::read_to_string(dir.join("gtk-3.0/gtk.css")).unwrap();
+        s.command("toolkits.useCustardGtk", &json!({})).unwrap();
+        assert!(colors::gtk_theme::ours(&dir));
+        assert!(css().contains("in the neumorphic style"), "{}", css());
+        let mut settings = serde_json::to_value(&s.settings).unwrap();
+        settings["style"] = json!("neubrutalism");
+        s.command("settings.update", &json!({ "settings": settings })).unwrap();
+        assert!(css().contains("in the neubrutalism style"), "{}", css());
+        assert!(css().contains("solid #000000"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A choice that saves at once writes itself alone: theming edits waiting

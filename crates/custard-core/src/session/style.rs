@@ -1,7 +1,8 @@
 //! One style for everything that draws one.
 //!
 //! The app's own style is the desktop's: the bar, the title bars, Qt apps
-//! drawn by Custard, hyprtoolkit apps and FSC's popup follow it. Each is
+//! drawn by Custard, GTK apps drawn by Custard (always: it has no style of
+//! its own to keep), hyprtoolkit apps and FSC's popup follow it. Each is
 //! still written where it always was, on its own page; a change of style
 //! here, or in Settings, reaches all that follow.
 //!

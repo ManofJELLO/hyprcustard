@@ -44,9 +44,9 @@ What you can do with it:
   following your wallpaper as it changes.
 * **Icons and cursors**: choose an icon theme and a cursor theme for every app at once.
 * **GTK and Qt themes**: preview the GTK 3 and Kvantum themes you have installed, drawn
-  by the toolkit itself, and use one with a click. Qt apps can also use **Custard**, hyprcustard's
-  own Qt style, which looks like this app and draws in your color scheme. A Kvantum theme can take
-  on your color scheme too.
+  by the toolkit itself, and use one with a click. GTK and Qt apps can also use **Custard**,
+  hyprcustard's own GTK theme and Qt style, which look like this app and draw in your color
+  scheme. A Kvantum theme can take on your color scheme too.
 * **Bar**: a ready-made bar for the top or bottom of the screen, running in Quickshell, that
   follows your color scheme, with its own app launcher, power menu and notifications. Set it up,
   choose what it shows, and have it start at login.
@@ -63,7 +63,7 @@ What you can do with it:
 hyprcustard edits your config in clearly marked blocks of its own, backs up every file before
 it writes, and can undo each thing it does.
 
-The app itself comes in three styles, and so do its bar and its Qt style:
+The app itself comes in three styles, and so do its bar, its Qt style and its GTK theme:
 
 | Neumorphic (the default) | Neubrutalism | Frosted acrylic |
 |---|---|---|
@@ -171,7 +171,7 @@ Each of these is optional, and only matters for the page that uses it:
 | Window shaders | the HyprWindowShade plugin, which the **Plugins** page installs for you through `hyprpm` (on Arch, the `hyprpm` package) |
 | The shader preview | `grim`; `swaybg` to show your wallpaper behind it; a terminal such as kitty, foot, alacritty, ghostty, wezterm or xterm |
 | SVG icon previews | `qt6-svg` |
-| The GTK and Qt page | GTK 3 (`gtk3`) for GTK themes; for Qt, the Custard style ships with hyprcustard, and Kvantum (`kvantum`) adds its themes. Qt apps read the style through qt6ct (`qt6ct`). |
+| The GTK and Qt page | GTK 3 (`gtk3`) for GTK themes, and adw-gtk3 (`adw-gtk-theme`) for Custard's; for Qt, the Custard style ships with hyprcustard, and Kvantum (`kvantum`) adds its themes. Qt apps read the style through qt6ct (`qt6ct`). |
 | The Bar page | Quickshell (`quickshell` on Arch). hyprcustard does not install it for you. |
 | The Lock and idle page | `hyprlock` for the lock screen, `hypridle` for what happens while you are away; `brightnessctl` to dim a laptop's screen |
 | The Keys page | `hyprshot`, `grimblast`, or `grim` with `slurp` for screenshots; `wpctl` (wireplumber) or `pactl` for volume. The playback and brightness keys go through the bar, or `playerctl` and `brightnessctl` without it. |
@@ -571,7 +571,7 @@ Pick an icon theme and a cursor theme from what's installed, with a preview of e
 
 ![The GTK and Qt page](docs/gtk-and-qt.png)
 
-This page has a card for each of GTK 3, Custard and Kvantum that is installed. Fonts are on the [Themes](#themes) page.
+This page has a card for each of GTK, Custard and Kvantum that is installed. Fonts are on the [Themes](#themes) page.
 
 Click a theme to preview it. The preview is a set of real widgets drawn by GTK or Qt
 themselves, offscreen, so nothing opens on your screen. Nothing changes until you press **Use**.
@@ -582,6 +582,17 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
   it shows what your apps will look like. A theme with colors of its own keeps them whatever your
   color scheme is; the page says which themes follow the scheme. GTK 4 apps built on libadwaita
   take no theme, so they follow the Colors page instead.
+* **GTK apps (Custard)**: hyprcustard's own GTK 3 and GTK 4 theme, written to
+  `~/.local/share/themes/Custard` when you press **Use**, which also makes it the GTK theme. It
+  wears this app's look: its theme's colors and its style, with raised buttons over pressed-in
+  fields and lists (Neumorphic), see-through windows blurred by Hyprland with frosted controls
+  (Frosted acrylic), or black outlines and hard shadows (Neubrutalism). It is written again
+  whenever the app's theme, style or color scheme changes, so it keeps following. It is built on
+  the adw-gtk3 theme (`adw-gtk-theme`), which covers every widget, and gives the main ones this
+  app's shapes; the one thing that does not come through is the fine grain of this app's
+  shadows, since GTK's shadows are plain blurs. GTK reads a theme as an app starts, so open apps
+  keep their look until they restart, and apps built on libadwaita take no theme at all. In
+  Neubrutalism, GTK 4 buttons lift under the pointer; GTK 3 cannot move them.
 * **Qt apps (Custard)**: hyprcustard's own Qt 6 style, installed with it. Buttons and closed
   combo boxes are raised, and fields, checks, scrollbars and held buttons are pressed in, with
   the same soft shading as this app; group boxes are cards, and menus are edged and highlighted as

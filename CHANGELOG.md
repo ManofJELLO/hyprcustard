@@ -3,6 +3,17 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Custard for GTK.** hyprcustard now has a GTK theme of its own, for GTK 3
+  and GTK 4 apps, beside its Qt style. It wears the app's look: the theme's
+  colors and the style, with raised buttons over pressed-in fields and lists
+  (Neumorphic), see-through windows that Hyprland blurs with frosted controls
+  (Frosted acrylic), or black outlines and hard shadows (Neubrutalism). It
+  keeps following when the app's theme, style or color scheme changes. Find it
+  on the GTK and Qt page, with a preview drawn by GTK itself. It is built on
+  adw-gtk3 (the adw-gtk-theme package). Apps built on libadwaita take no theme.
+
 ## 0.40.0
 
 - **Clipboard history, on Super+V.** The bar's launcher shows what you have

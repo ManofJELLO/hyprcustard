@@ -7,6 +7,10 @@
 //!   `settings.ini` that names a theme, as the Colors page's switch to
 //!   adw-gtk3 does. GTK 4 apps built on libadwaita take no theme at all, so
 //!   only GTK 3 is offered.
+//! - **Custard for GTK**: hyprcustard's own GTK 3 and GTK 4 theme, in the
+//!   app's look, written by [`gtk_theme`] and then set as any GTK theme is.
+//!   It is kept out of the list of installed themes, having a card of its
+//!   own.
 //! - **Kvantum**: a theme is a folder `<name>/<name>.kvconfig` in
 //!   `~/.config/Kvantum` or a data folder's `Kvantum`. Setting one writes
 //!   `kvantum.kvconfig`, and makes Kvantum the style in qt6ct and qt5ct.
@@ -31,6 +35,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 
+use crate::colors::gtk_theme;
+use crate::colors::hyprtoolkit::Look;
 use crate::colors::scheme::{self, Scheme};
 use crate::colors::toolkits::{self, ini_get, ini_set, Desktop, KvantumBase, KVANTUM_THEME};
 use crate::error::{Error, Result};
@@ -612,6 +618,9 @@ pub enum Source {
         theme: String,
         /// Its dark version.
         dark: bool,
+        /// A data folder whose `themes` holds it, for one that is not
+        /// installed (Custard for GTK, drawn before it is used).
+        data_home: Option<PathBuf>,
     },
     /// Custard, in the palette it would draw in.
     Custard {
@@ -665,8 +674,26 @@ impl PreviewJob {
         stamp(&files, &mut h);
         PreviewJob {
             out: preview_dir().join(format!("gtk-{:016x}.png", h.finish())),
-            source: Source::Gtk { theme: theme.to_string(), dark },
+            source: Source::Gtk { theme: theme.to_string(), dark, data_home: None },
         }
+    }
+
+    /// Custard for GTK's preview, in `look`: the theme written into the
+    /// previews' own folder, so it is drawn before it is ever used.
+    pub fn custard_gtk(config_home: &Path, look: &Look, desk: &Desktop) -> Result<PreviewJob> {
+        let data = preview_dir().join("custard-gtk");
+        let dir = data.join("themes").join(gtk_theme::NAME);
+        gtk_theme::write(&dir, look, desk)?;
+        let mut job = PreviewJob::gtk(config_home, gtk_theme::NAME, Some(&dir), false);
+        job.out.set_file_name(
+            job.out
+                .file_name()
+                .map(|n| format!("custard-{}", n.to_string_lossy()))
+                .unwrap_or_default(),
+        );
+        job.source =
+            Source::Gtk { theme: gtk_theme::NAME.into(), dark: false, data_home: Some(data) };
+        Ok(job)
     }
 
     /// Custard's preview, in the palette and font qt6ct gives it.
@@ -732,9 +759,12 @@ impl PreviewJob {
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log_file);
         let mut scratch = None;
         match &self.source {
-            Source::Gtk { theme, dark } => {
+            Source::Gtk { theme, dark, data_home } => {
                 let value = if *dark { format!("{theme}:dark") } else { theme.clone() };
                 cmd.arg(GTK_PREVIEW_FLAG).arg(&part).env("GTK_THEME", value);
+                if let Some(data) = data_home {
+                    cmd.env("XDG_DATA_HOME", data);
+                }
                 cmd.env("NO_AT_BRIDGE", "1").env("GTK_A11Y", "none");
                 // A connection to the session's display, which GTK needs to
                 // start; the window is offscreen and never shown on it.

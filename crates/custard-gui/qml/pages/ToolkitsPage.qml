@@ -14,6 +14,7 @@ Item {
     readonly property var gtk: page.view.gtk || ({ themes: [], pins: [] })
     readonly property var qt: page.view.qt || ({ themes: [], styles: [] })
     readonly property var custard: page.view.custard || ({ swatches: [] })
+    readonly property var custardGtk: page.view.custardGtk || ({})
     readonly property var custardLook: page.custard.look || ({ look: "neumorphic", opacity: 70, skip: [] })
 
     // The theme on show in each preview: picked by a click, the one in use
@@ -47,6 +48,14 @@ Item {
     // What Custard's preview was last drawn for: its palette, and whether
     // it is in use. A new scheme from the Colors page draws it again.
     property string custardFor: ""
+    // Custard for GTK's, drawn again when the app's look changes.
+    property string custardGtkRequest: ""
+    property var custardGtkShown: ({ path: "", error: "", busy: false })
+    property string custardGtkFor: ""
+    readonly property string custardGtkKey: JSON.stringify([
+        page.custardGtk.style || "", page.custardGtk.theme || "", String(Theme.bg), String(Theme.accent),
+        (App.state.settings || {}).acrylic_opacity || 0, Theme.windowOpacity])
+    onCustardGtkKeyChanged: page.showCurrent()
 
     // Set once the Connections below are listening: a preview drawn before is
     // answered at once, and one asked for while the page is being built would
@@ -68,6 +77,12 @@ Item {
             page.previewGtk(page.gtk.now)
         if (page.qtPick === "" && page.found.kvantum && page.qtNow !== "")
             page.previewQt(page.qtNow)
+        if (page.found.gtk && page.custardGtk.base && page.custardGtkKey !== page.custardGtkFor) {
+            page.custardGtkFor = page.custardGtkKey
+            page.custardGtkRequest = JSON.stringify({ kind: "custardGtk", at: page.custardGtkFor })
+            page.custardGtkShown = { path: page.custardGtkShown.path, error: "", busy: true }
+            App.backend.toolkitPreview(page.custardGtkRequest)
+        }
         var key = JSON.stringify([page.custard.palette || "", page.custard.swatches || []])
         if (page.found.custard && key !== page.custardFor) {
             page.custardFor = key
@@ -114,6 +129,8 @@ Item {
                 page.qtShown = { path: path, error: error, busy: false }
             else if (request === page.custardRequest)
                 page.custardShown = { path: path, error: error, busy: false }
+            else if (request === page.custardGtkRequest)
+                page.custardGtkShown = { path: path, error: error, busy: false }
         }
     }
 
@@ -139,6 +156,49 @@ Item {
                 title: "Nothing to theme here"
                 body: "This page shows when GTK 3 (the gtk3 package), Kvantum (the kvantum package) "
                       + "or hyprcustard's own Qt style, Custard, is installed."
+            }
+
+            // ---------------------------------------------------------------
+            // GTK: Custard
+            // ---------------------------------------------------------------
+            Card {
+                Layout.fillWidth: true
+                visible: page.found.gtk === true
+                title: "GTK apps: Custard"
+                subtitle: "hyprcustard's own GTK 3 and GTK 4 theme, in this app's look: its theme, its "
+                          + "style and its colors, which it follows from then on. Built on adw-gtk3. GTK "
+                          + "apps read it as they start; apps built on libadwaita take no theme."
+
+                Text {
+                    width: parent.width
+                    visible: page.view.scanned === true && page.custardGtk.base === false
+                    text: "Custard for GTK is built on the adw-gtk3 theme, which is not installed. On "
+                          + "Arch it is the adw-gtk-theme package."
+                    color: Theme.warn
+                    font.pixelSize: Theme.fontSize
+                    wrapMode: Text.WordWrap
+                }
+
+                PreviewRow {
+                    width: parent.width
+                    visible: page.custardGtk.base === true
+                    shown: page.custardGtkShown
+                    theme: ({ id: "Custard", name: "Custard",
+                              swatches: [String(Theme.bg), String(Theme.fg), String(Theme.surface),
+                                         String(Theme.accent)] })
+                    inUse: page.custardGtk.inUse === true
+                    notes: {
+                        var out = ["In " + (page.custardGtk.theme || "this app's theme") + ", "
+                                   + (page.custardGtk.style || "Neumorphic") + "."]
+                        if (page.custardGtk.style === "Frosted acrylic")
+                            out.push("GTK windows are see-through, as this one is, and Hyprland blurs "
+                                     + "what is behind them when its blur is on.")
+                        if (page.custardGtk.style === "Neubrutalism")
+                            out.push("GTK 4 buttons lift under the pointer; GTK 3 cannot move them.")
+                        return out
+                    }
+                    onUse: App.run("toolkits.useCustardGtk")
+                }
             }
 
             // ---------------------------------------------------------------
