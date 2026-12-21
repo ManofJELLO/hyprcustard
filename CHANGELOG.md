@@ -3,6 +3,12 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Custard Qt style: alternating row colors stay inside a list's well.**
+  They squared off its rounded corners and covered its shading, or
+  Neubrutalism's outline, on every other row, so the edge looked dashed.
+
 ## 0.41.0
 
 - **Custard for GTK.** hyprcustard now has a GTK theme of its own, for GTK 3

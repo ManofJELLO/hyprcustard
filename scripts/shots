@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# make shots: render every page of the app to a PNG, then quit.
+#
+#   scripts/shots <folder for the PNGs> <the hyprcustard binary>
+#
+# The app draws on the GPU as an ordinary Wayland client of a private,
+# headless Hyprland. That Hyprland is nested in the running session, but its
+# window there is disabled before it opens, XWayland is off, and it is gone
+# once the shots are taken. Nothing shows on the screen.
+#
+# Not Qt's offscreen platform: it does OpenGL only through an X server
+# (GLX), so the shots leaned on the session's XWayland and failed whenever
+# it was gone. Its software renderer cannot run the shape shader, so every
+# card and button came out flat.
+#
+# The app runs with the environment it is given: set HOME and the XDG_*
+# folders to render a throwaway profile rather than your own.
+set -euo pipefail
+
+out=${1:?usage: scripts/shots <folder> <binary>}
+bin=${2:?usage: scripts/shots <folder> <binary>}
+
+die() {
+    echo "make shots: $*" >&2
+    exit 1
+}
+command -v Hyprland >/dev/null || die "needs Hyprland"
+command -v jq >/dev/null || die "needs jq"
+[ -n "${WAYLAND_DISPLAY:-}" ] ||
+    die "run it inside a Wayland session: the private Hyprland nests in it, with no window of its own"
+
+dir=$(mktemp -d)
+pid=
+cleanup() {
+    if [ -n "$pid" ]; then
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    fi
+    rm -f "$dir/hyprland.lua" "$dir/hyprland.log"
+    rmdir "$dir"
+}
+trap cleanup EXIT
+
+# The app's own window size, so a tiled window with no gaps is exactly it.
+cat >"$dir/hyprland.lua" <<'EOF'
+-- WAYLAND-1 is this instance's window on the session's screen: off before it opens.
+hl.monitor({ output = "WAYLAND-1", disabled = true })
+hl.monitor({ output = "", mode = "1180x780@60", position = "0x0", scale = 1 })
+hl.config({
+    xwayland   = { enabled = false },
+    general    = { gaps_in = 0, gaps_out = 0, border_size = 0 },
+    decoration = { rounding = 0 },
+    animations = { enabled = false },
+    misc = {
+        disable_hyprland_logo           = true,
+        disable_splash_rendering        = true,
+        force_default_wallpaper         = 0,
+        disable_watchdog_warning        = true,
+        disable_xdg_env_checks          = true,
+        disable_hyprland_guiutils_check = true,
+        disable_scale_notification      = true,
+        disable_autoreload              = true,
+    },
+})
+EOF
+
+# No DISPLAY: nothing here may reach, or claim, the session's X server.
+env -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u HYPRLAND_CMD \
+    Hyprland -c "$dir/hyprland.lua" >"$dir/hyprland.log" 2>&1 </dev/null &
+pid=$!
+
+sig= sock=
+for _ in $(seq 75); do
+    line=$(hyprctl instances -j 2>/dev/null |
+        jq -r --argjson pid "$pid" '.[] | select(.pid == $pid) | "\(.instance) \(.wl_socket)"' || true)
+    if [ -n "$line" ]; then
+        read -r sig sock <<<"$line"
+        break
+    fi
+    kill -0 "$pid" 2>/dev/null || die "the private Hyprland stopped: $(tail -n 3 "$dir/hyprland.log")"
+    sleep 0.2
+done
+[ -n "$sig" ] || die "the private Hyprland did not come up"
+
+hyprctl -i "$sig" output create headless >/dev/null
+sleep 0.5
+
+env -u DISPLAY \
+    WAYLAND_DISPLAY="$sock" HYPRLAND_INSTANCE_SIGNATURE="$sig" \
+    QT_QPA_PLATFORM=wayland CUSTARD_SHOT_DIR="$out" \
+    timeout 180 "$bin"
+echo "make shots: $(find "$out" -maxdepth 1 -name '*.png' -newer "$dir" | wc -l) pages in $out"

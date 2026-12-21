@@ -234,7 +234,10 @@ int main(int argc, char** argv)
     bare->setIndentation(0);
     bare->setColumnCount(2);
     bare->setHeaderLabels({ QStringLiteral("Frameless"), QStringLiteral("Version") });
-    for (int i = 0; i < 3; ++i)
+    // With alternating rows, the last of which reaches the well's rounded
+    // bottom corners.
+    bare->setAlternatingRowColors(true);
+    for (int i = 0; i < 12; ++i)
         new QTreeWidgetItem(bare, { QStringLiteral("package-%1").arg(i + 1), QStringLiteral("1.%1-1").arg(i) });
     bare->topLevelItem(0)->setSelected(true);
     bare->setMinimumHeight(90);
@@ -288,6 +291,7 @@ int main(int argc, char** argv)
         table->setItem(i, 0, new QTableWidgetItem(QStringLiteral("key%1").arg(i)));
         table->setItem(i, 1, new QTableWidgetItem(QString::number(i * 7)));
     }
+    table->setAlternatingRowColors(true);
     table->setMinimumSize(200, 120);
     bl->addWidget(table, 0, 3, 5, 1);
     grid->addWidget(group(QStringLiteral("Scrollbars, frames and lines"), { bars }), 4, 0);

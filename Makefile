@@ -196,14 +196,11 @@ local-pkg:
 	@cd $(LOCAL_PKG) && for p in $$(CUSTARD_REPO=$(CURDIR) makepkg --packagelist); do \
 		echo "  sudo pacman -U $$p"; done
 
-# Render every page to a PNG without a compositor. On OpenGL rather than the
-# software renderer, which cannot run the shape shader and would show every
-# card flat.
+# Render every page to a PNG, on the GPU, in a private headless Hyprland
+# that shows nothing on the screen (scripts/shots says why).
 shots: build
 	@mkdir -p shots
-	CUSTARD_SHOT_DIR=$(PWD)/shots QT_QPA_PLATFORM=offscreen \
-		QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=opengl \
-		./target/debug/$(BIN) || true
+	scripts/shots $(PWD)/shots ./target/debug/$(BIN)
 
 # Make the AUR package ready to push: PKGBUILD and .SRCINFO, written back
 # into packaging/aur-bin so the repository holds what the AUR gets.

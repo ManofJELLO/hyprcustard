@@ -909,6 +909,59 @@ void Style::polish(QPalette& palette)
 namespace {
 
 const char* const kWell = "custard-well";
+// How far a view's well (depth kFrame) shades in from its edge.
+constexpr int kWellRim = 2;
+
+// The floor an item view's rows lie on, in its viewport's coordinates:
+// inside the rim of the well this style draws, framed (PE_Frame) or
+// frameless (framelessView), so a row painted on it leaves the well's
+// rounded corners, its shading and Neubrutalism's outline showing. Empty
+// where the view has no such well.
+struct Floor {
+    QRectF rect;
+    qreal radius = 0;
+};
+
+Floor rowFloor(const QWidget* w, const Colors& c)
+{
+    const auto* view = qobject_cast<const QAbstractItemView*>(w);
+    if (!view)
+        return {};
+    const QWidget* port = view->viewport();
+    QRect face;
+    if (port->property(kWell).isValid())
+        face = port->rect();
+    else if (view->frameShape() != QFrame::NoFrame && view->lineWidth() > 0
+             && view->frameShadow() != QFrame::Raised)
+        face = view->frameRect().translated(port->mapFrom(view, QPoint(0, 0)));
+    else
+        return {};
+    // As draw() has it: Neubrutalism's outline, a soft well's shading.
+    const int rim = c.brutal ? std::clamp(std::min(face.width(), face.height()) / 8, 1, int(spec::brutalInkWidth))
+                             : kWellRim;
+    return { QRectF(face.adjusted(rim, rim, -rim, -rim)), std::max<qreal>(0, radiusFor(face) - rim) };
+}
+
+// Fill the part of `row` that lies on `floor`: rounded only where the row
+// reaches one of its corners.
+void fillOnFloor(QPainter* p, const QRect& row, const Floor& floor, const QBrush& brush)
+{
+    const QRectF r = QRectF(row).intersected(floor.rect);
+    if (r.isEmpty())
+        return;
+    if (r.top() >= floor.rect.top() + floor.radius && r.bottom() <= floor.rect.bottom() - floor.radius) {
+        p->fillRect(r, brush);
+        return;
+    }
+    // A filled shape, not a clip: clips are not smoothed.
+    QPainterPath shape, band;
+    shape.addRoundedRect(floor.rect, floor.radius, floor.radius);
+    band.addRect(r);
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    p->fillPath(shape.intersected(band), brush);
+    p->restore();
+}
 
 QAbstractScrollArea* framelessView(QWidget* w)
 {
@@ -1359,6 +1412,19 @@ void Style::drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter
                 roundedSpan(p, v->rect, radiusFor(v->rect, 6), ltr, !ltr,
                             opt->palette.brush(QPalette::Highlight));
                 return;
+            }
+            // Alternate rows, which lists, trees and tables all draw here:
+            // on the well's floor, inside its rounded corners, rather than
+            // squaring them off where a row reaches one.
+            if (v->features & QStyleOptionViewItem::Alternate) {
+                const Floor floor = rowFloor(w, Colors::from(opt->palette));
+                if (!floor.rect.isEmpty()) {
+                    const QPalette::ColorGroup g = !on(opt, State_Enabled) ? QPalette::Disabled
+                                                   : on(opt, State_Active) ? QPalette::Normal
+                                                                           : QPalette::Inactive;
+                    fillOnFloor(p, v->rect, floor, opt->palette.brush(g, QPalette::AlternateBase));
+                    return;
+                }
             }
         }
         break;
