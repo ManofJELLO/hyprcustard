@@ -324,11 +324,17 @@ impl Session {
         self.lock_pictures_later();
     }
 
-    /// Give a bar set up by an older version this version's QML; a running
-    /// one reloads itself. For the window to call once it starts: reading
-    /// the state (`--print-state`) must not write files.
-    pub fn update_bar_files(&mut self) {
+    /// Give a bar set up by an older version this version's QML. For the
+    /// window to call once it starts, and `--update-bar`: reading the state
+    /// (`--print-state`) must not write files.
+    ///
+    /// Returns whether the files were rewritten under a running bar, which
+    /// then wants a restart: Quickshell reloads changed files in place, and a
+    /// reload can keep some of the old bar.
+    pub fn update_bar_files(&mut self) -> bool {
         let home = paths::apps_config_home();
+        let running = !crate::bar::running_pids(&home).is_empty();
+        let mut rewritten = false;
         // Its rule first, so the bar is blurred from its first frame under
         // the new name.
         if crate::bar::renames_its_layer(&home) {
@@ -345,6 +351,7 @@ impl Session {
             if !updated {
                 return Ok(());
             }
+            rewritten = true;
             let scheme = match colors::current() {
                 Some(s) => s,
                 None => {
@@ -365,6 +372,7 @@ impl Session {
         // The rules may have changed since the app last ran. After the files,
         // so an older bar is never told of a layer it does not have.
         self.bar_blur_after();
+        rewritten && running
     }
 
     /// Take out the block that started an older version in the tray at login

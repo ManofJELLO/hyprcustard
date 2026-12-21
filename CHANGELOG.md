@@ -19,6 +19,16 @@ workflow puts each version's section on its GitHub release.
   form only its own app reads, such as a web page's formatting, still goes
   with the app. The Overview page offers to start it at login, in place of
   cliphist's own watchers and wl-clip-persist.
+- **The bar restarts itself on an update.** After an update, the bar used to
+  keep some of its old behavior until Restart was pressed on the Bar page. As
+  it starts, it now asks hyprcustard whether its files are older than the
+  installed version; if they are, it gets the new ones and starts again on
+  them. Opening the app does the same for a bar that is already running. No
+  message, unless the restart fails.
+- **A drawn battery.** The bar's battery is now a drawing, not a font symbol.
+  On battery it is filled as far as the charge goes: green from 75%, in the
+  text's color from 40%, yellow from 20% and red below. Plugged in, it shows
+  a lightning bolt.
 
 ## 0.39.1
 

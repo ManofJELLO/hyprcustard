@@ -419,14 +419,20 @@ impl cxx_qt::Initialize for qobject::Backend {
         let mut session = Session::load();
         session.update_titlebar_style();
         // Edits to the Hyprland config, so not from a screenshot run.
+        let mut restart_bar = false;
         if !crate::instance::offscreen() {
-            session.update_bar_files();
+            restart_bar = session.update_bar_files();
             session.retire_autostart();
         }
         let problems = session.messages();
         self.as_mut().rust_mut().session = Some(session);
         self.as_mut().push_state();
         self.as_mut().set_ready(true);
+        // A bar running the files just replaced starts again on them, without
+        // a word unless it fails.
+        if restart_bar {
+            self.as_mut().run_bar_control("restart", true);
+        }
 
         for problem in problems {
             let msg = QString::from(&problem);
@@ -693,7 +699,13 @@ impl qobject::Backend {
 
     /// Make the bar start or stop away from the Qt thread: each waits for
     /// Quickshell to really appear or go.
-    pub fn bar_control(mut self: Pin<&mut Self>, op: &QString) {
+    pub fn bar_control(self: Pin<&mut Self>, op: &QString) {
+        self.run_bar_control(&op.to_string(), false);
+    }
+
+    /// Start, stop, restart or remove the bar on a thread. `quiet` keeps
+    /// back the message that it worked; a failure is always told.
+    fn run_bar_control(mut self: Pin<&mut Self>, op: &str, quiet: bool) {
         let name = format!("bar.{op}");
         let job = match self.as_mut().rust_mut().session.as_mut() {
             Some(session) => session.bar_control(&name),
@@ -719,8 +731,8 @@ impl qobject::Backend {
                 };
                 backend.as_mut().push_state();
                 match result {
-                    Ok(Some(m)) => backend.as_mut().notify(&QString::from(&m), false),
-                    Ok(None) => {}
+                    Ok(Some(m)) if !quiet => backend.as_mut().notify(&QString::from(&m), false),
+                    Ok(_) => {}
                     Err(e) => backend.as_mut().notify(&QString::from(&e.to_string()), true),
                 }
             });

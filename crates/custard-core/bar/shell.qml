@@ -8,6 +8,14 @@ import Quickshell
 import Quickshell.Io
 
 ShellRoot {
+    // An update to hyprcustard brings new files for this bar. As it starts,
+    // the bar asks hyprcustard to write them if they are older than it, and
+    // to start the bar again on them; that is quick when they are not.
+    // Detached, so it outlives the bar it restarts. It names this folder:
+    // hyprcustard leaves a bar alone that is not the one it set up.
+    Component.onCompleted: Quickshell.execDetached(["hyprcustard", "--update-bar",
+                                                    Quickshell.shellDir])
+
     // One bar per chosen monitor, or on every monitor when none is chosen.
     // Variants rebuilds a bar when its monitor goes away and comes back.
     Variants {

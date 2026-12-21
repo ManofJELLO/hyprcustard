@@ -98,6 +98,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Controls.qml", include_str!("../bar/Controls.qml").as_bytes()),
     ("temps.sh", include_str!("../bar/temps.sh").as_bytes()),
     ("BatteryModule.qml", include_str!("../bar/BatteryModule.qml").as_bytes()),
+    ("BatteryMark.qml", include_str!("../bar/BatteryMark.qml").as_bytes()),
     ("laptop.sh", include_str!("../bar/laptop.sh").as_bytes()),
     ("NotificationCenter.qml", include_str!("../bar/NotificationCenter.qml").as_bytes()),
     ("NotificationPopups.qml", include_str!("../bar/NotificationPopups.qml").as_bytes()),
@@ -793,7 +794,7 @@ pub fn install(
 /// Whether the app is newer than the bar's files, so they are to be
 /// rewritten. An older app leaves a newer bar alone: it would put back older
 /// files, and take out the ones only the newer version has.
-fn stale(config_home: &Path) -> bool {
+pub fn stale(config_home: &Path) -> bool {
     installed_version(config_home).is_some_and(|v| newer(crate::VERSION, &v))
 }
 

@@ -20,6 +20,11 @@ Usage:
   hyprcustard                 open the app, or the window of the one running
   hyprcustard --print-state   print the whole state document as JSON
   hyprcustard --print-block   print the Lua that would be written
+  hyprcustard --update-bar [folder]
+                              give the bar this version's files if they are
+                              older, and restart it on them; the bar runs
+                              this as it starts, naming its folder, and a
+                              folder other than the bar's is left alone
   hyprcustard --version       print the version
   hyprcustard --help          print this
 
@@ -83,7 +88,7 @@ fn main() {
             // it at login until the window next opens and takes it out, so it
             // leaves quietly rather than putting a window on screen.
             "--tray" => return,
-            "--print-state" | "--print-block" => {}
+            "--print-state" | "--print-block" | "--update-bar" => {}
             other if other.starts_with("--") => {
                 eprintln!("hyprcustard: unknown option {other}; see --help");
                 std::process::exit(2);
@@ -106,6 +111,38 @@ fn main() {
     if std::env::args().any(|a| a == "--print-state") {
         let session = custard_core::Session::load();
         println!("{:#}", session.state());
+        return;
+    }
+    // The bar runs this as it starts, so an update reaches it without the
+    // window being opened. Only a bar older than this version costs more
+    // than a look at its stamp.
+    if let Some(i) = args.iter().position(|a| a == "--update-bar") {
+        let home = custard_core::paths::apps_config_home();
+        // A copy of the bar, or one a test runs, is not this one.
+        let ours = |folder: &String| {
+            let canon = |p: &std::path::Path| std::fs::canonicalize(p).ok();
+            let theirs = canon(std::path::Path::new(folder.trim_end_matches('/')));
+            theirs.is_some() && theirs == canon(&custard_core::bar::dir(&home))
+        };
+        if !args.get(i + 1).is_none_or(ours) || !custard_core::bar::stale(&home) {
+            return;
+        }
+        let mut session = custard_core::Session::load();
+        let restart = session.update_bar_files();
+        let mut failed = false;
+        if restart {
+            let done = session.bar_control("bar.restart").and_then(|job| job.run());
+            if let Err(e) = done {
+                eprintln!("hyprcustard: the bar could not be restarted: {e}");
+                failed = true;
+            }
+        }
+        for problem in session.messages() {
+            eprintln!("hyprcustard: {problem}");
+        }
+        if failed {
+            std::process::exit(1);
+        }
         return;
     }
     if std::env::args().any(|a| a == "--print-block") {
