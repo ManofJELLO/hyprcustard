@@ -17,10 +17,10 @@ pkgdesc="A theming GUI for Hyprland, with HyprWindowShade shader support (built 
 arch=('x86_64')
 url="https://github.com/ManofJELLO/hyprcustard"
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'glibc' 'libstdc++' 'libgcc' 'ffmpeg' 'adw-gtk-theme')
+depends=('qt6-base' 'qt6-declarative' 'glibc' 'libstdc++' 'libgcc' 'ffmpeg' 'adw-gtk-theme' 'ttf-font')
 makedepends=('cargo' 'git')
 optdepends=('hyprland: the compositor this configures'
-            'hyprwindowshade: the shader plugin the Shaders, Layers and Plugin pages configure'
+            'hyprwindowshade: the shader plugin the Effects, Shaders and Plugins pages configure (0.30 or newer for border shaders)'
             'hyprpm: the Plugin page, which installs and reloads the plugin'
             'qt6-svg: previews of SVG icon themes on the Icons page'
             'grim: the shader preview, which reads frames out of a nested compositor'
@@ -31,7 +31,17 @@ optdepends=('hyprland: the compositor this configures'
             'quickshell: the bar on the Bar page'
             'gtk3: GTK themes and their previews on the GTK and Qt page'
             'kvantum: Kvantum themes on the GTK and Qt page (the Custard Qt style ships with hyprcustard and needs nothing more)'
-            'kitty: a terminal for the preview window and "Run in a terminal" (foot, alacritty, ghostty, wezterm, konsole or xterm will do as well)')
+            'kitty: a terminal for the preview window and "Run in a terminal" (foot, alacritty, ghostty, wezterm, konsole or xterm will do as well)'
+            'qt6ct: how Qt apps take on the Custard style and your colors'
+            'hyprlock: the lock screen on the Lock and idle page'
+            'hypridle: what happens while you are away, on the Lock and idle page'
+            'brightnessctl: dimming a laptop screen while idle, and the brightness keys'
+            'cliphist: clipboard history on Super+V'
+            'wl-clipboard: screenshots copied to the clipboard'
+            'playerctl: the playback keys when the bar is not running'
+            'hyprshot: the screenshot keys (grimblast, or grim with slurp, will do as well)'
+            'slurp: picking an area for a screenshot with grim'
+            'fishsticks-and-custard: the voice assistant the Fishsticks & Custard page sets up')
 provides=("$_name=${pkgver%%.r*}")
 conflicts=("$_name" "$_name-bin")
 # makepkg's link-time optimization compiles the Qt bridge's C++ into GCC's

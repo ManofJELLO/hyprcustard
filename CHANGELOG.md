@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.41.0
 
 - **Custard for GTK.** hyprcustard now has a GTK theme of its own, for GTK 3
   and GTK 4 apps, beside its Qt style. It wears the app's look: the theme's
@@ -28,6 +28,17 @@ workflow puts each version's section on its GitHub release.
   startup at login.
 - **Custard Qt style: the chosen day in a calendar is rounded**, like a chosen
   row in a list, rather than a square block.
+- **Dictation and reading aloud keys** on the Fishsticks & Custard page, for
+  FSC 0.23: hold a key to type what you say into the app you're in, or press
+  one to hear the selected text read aloud. A fresh setup binds them to
+  Alt+Shift+D and Alt+Shift+S, as FSC's own snippet does, along with Alt+S to
+  ask about the screen. Updating adds no keys: new ones arrive off, with their
+  key filled in, ready to turn on.
+- **The clipboard history key checks for wl-clipboard too**, which puts a
+  chosen entry back on the clipboard, rather than only for cliphist.
+- **Packaging lists what each page uses.** The package's optional dependencies
+  now include qt6ct, hyprlock, hypridle, brightnessctl, cliphist,
+  wl-clipboard, playerctl, hyprshot, slurp and fishsticks-and-custard.
 
 ## 0.40.0
 

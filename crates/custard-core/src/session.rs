@@ -5216,8 +5216,9 @@ mod tests {
         assert!(!s.settings.fsc.keys[1].enabled, "talk was not bound by hand");
 
         let mut next = s.settings.fsc.clone();
-        next.keys[5].key = "SUPER + period".into();
-        next.keys[5].enabled = true;
+        assert_eq!(next.keys[7].action, crate::fsc::Action::Stop);
+        next.keys[7].key = "SUPER + period".into();
+        next.keys[7].enabled = true;
         let settings = serde_json::to_value(&next).unwrap();
         s.command("fsc.set", &json!({ "settings": settings })).unwrap();
         let text = std::fs::read_to_string(&cfg).unwrap();
@@ -5267,8 +5268,9 @@ mod tests {
 
         // A key of FSC's that another file binds is named with its file.
         let mut next = s.settings.fsc.clone();
-        next.keys[5].key = "SUPER + period".into();
-        next.keys[5].enabled = true;
+        assert_eq!(next.keys[7].action, crate::fsc::Action::Stop);
+        next.keys[7].key = "SUPER + period".into();
+        next.keys[7].enabled = true;
         let settings = serde_json::to_value(&next).unwrap();
         s.command("fsc.set", &json!({ "settings": settings })).unwrap();
         let clashes = s.state()["fsc"]["clashes"].to_string();

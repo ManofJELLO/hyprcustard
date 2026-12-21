@@ -57,6 +57,8 @@ const FSC_ACK_KEYS: &[(&str, &str)] = &[
     ("keys.type_key", "the Rust name of keys.type, macOS and Windows only"),
     ("keys.talk", "macOS and Windows only; on Hyprland the FSC page binds fsc listen"),
     ("keys.look", "macOS and Windows only; on Hyprland the FSC page binds fsc look"),
+    ("keys.dictate", "macOS and Windows only; on Hyprland the FSC page binds fsc dictate"),
+    ("keys.read", "macOS and Windows only; on Hyprland the FSC page binds fsc read"),
     // FSC 0.10.0-beta.5..7: the popup on macOS's system glass.
     ("ui.glass", "macOS only: the system's glass behind the popup; nothing on Hyprland"), // FSC 0.16.5: the Windows zip updates itself; on Linux the package
     // manager does.

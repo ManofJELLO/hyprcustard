@@ -174,7 +174,10 @@ Each of these is optional, and only matters for the page that uses it:
 | The GTK and Qt page | GTK 3 (`gtk3`) for GTK themes, and adw-gtk3 (`adw-gtk-theme`) for Custard's; for Qt, the Custard style ships with hyprcustard, and Kvantum (`kvantum`) adds its themes. Qt apps read the style through qt6ct (`qt6ct`). |
 | The Bar page | Quickshell (`quickshell` on Arch). hyprcustard does not install it for you. |
 | The Lock and idle page | `hyprlock` for the lock screen, `hypridle` for what happens while you are away; `brightnessctl` to dim a laptop's screen |
-| The Keys page | `hyprshot`, `grimblast`, or `grim` with `slurp` for screenshots; `wpctl` (wireplumber) or `pactl` for volume. The playback and brightness keys go through the bar, or `playerctl` and `brightnessctl` without it. |
+| The Keys page | `hyprshot`, `grimblast`, or `grim` with `slurp` for screenshots, and `wl-clipboard` to copy them; `wpctl` (wireplumber) or `pactl` for volume. The playback and brightness keys go through the bar, or `playerctl` and `brightnessctl` without it. |
+| Clipboard history | `cliphist` (on Arch it brings `wl-clipboard`, which puts a chosen entry back on the clipboard). Keeping what you copied after its app closes needs nothing more. |
+| Border shaders | HyprWindowShade 0.30 or newer |
+| The Fishsticks & Custard page | Fishsticks & Custard (`fishsticks-and-custard`) |
 
 Hyprland doesn't have to be running. Without it you can still edit your config and shaders,
 but nothing is shown live and the list of open windows is empty.

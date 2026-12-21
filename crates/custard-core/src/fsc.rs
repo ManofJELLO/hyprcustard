@@ -70,6 +70,11 @@ pub enum Action {
     Talk,
     /// Pick a part of the screen to ask about (FSC 0.12).
     Look,
+    /// Type what you say into the focused app: hold, or tap, talk and tap
+    /// again (FSC 0.23).
+    Dictate,
+    /// Read the selected text aloud; again to stop (FSC 0.23).
+    Read,
     /// Show the popup, or hide it.
     Toggle,
     /// Start a fresh conversation.
@@ -86,10 +91,12 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the order the page lists them.
-    pub const ALL: [Action; 9] = [
+    pub const ALL: [Action; 11] = [
         Action::Type,
         Action::Talk,
         Action::Look,
+        Action::Dictate,
+        Action::Read,
         Action::Toggle,
         Action::New,
         Action::Stop,
@@ -104,6 +111,8 @@ impl Action {
             Action::Type => "Type to it",
             Action::Talk => "Talk (hold)",
             Action::Look => "Ask about the screen",
+            Action::Dictate => "Dictate (hold)",
+            Action::Read => "Read the selection aloud",
             Action::Toggle => "Show or hide",
             Action::New => "New conversation",
             Action::Stop => "Stop",
@@ -119,6 +128,8 @@ impl Action {
             Action::Type => "fsc type",
             Action::Talk => "fsc listen",
             Action::Look => "fsc look",
+            Action::Dictate => "fsc dictate",
+            Action::Read => "fsc read",
             Action::Toggle => "fsc toggle",
             Action::New => "fsc new",
             Action::Stop => "fsc stop",
@@ -128,22 +139,25 @@ impl Action {
         }
     }
 
-    /// The `fsc` command letting go of the key runs, for hold-to-talk.
+    /// The `fsc` command letting go of the key runs, for hold-to-talk and
+    /// hold-to-dictate.
     pub(crate) fn release(self) -> Option<&'static str> {
-        (self == Action::Talk).then_some("fsc release")
+        matches!(self, Action::Talk | Action::Dictate).then_some("fsc release")
     }
 
     /// The key FSC's own Hyprland snippet suggests, and whether it is on
-    /// unless someone says otherwise.
+    /// in a fresh setup. An action an update adds comes in off, with its
+    /// key filled in (see [`FscSettings::sanitized`]), so an update never
+    /// adds a key to anyone's config.
     pub(crate) fn default_key(self) -> (&'static str, bool) {
         match self {
-            // As FSC's own snippet and `fsc setup-keys` suggest (FSC 0.11).
+            // As FSC's own snippet and `fsc setup-keys` suggest (FSC 0.11,
+            // and Look's since FSC 0.23 binds it too).
             Action::Type => ("ALT + A", true),
             Action::Talk => ("ALT + SHIFT + A", true),
-            // FSC 0.12's `[keys] look` default, filled in but off: FSC's
-            // Hyprland snippet does not bind it, so an update does not add
-            // a key to anyone's config.
-            Action::Look => ("ALT + S", false),
+            Action::Look => ("ALT + S", true),
+            Action::Dictate => ("ALT + SHIFT + D", true),
+            Action::Read => ("ALT + SHIFT + S", true),
             _ => ("", false),
         }
     }
@@ -190,14 +204,16 @@ impl Default for FscSettings {
 }
 
 impl FscSettings {
-    /// Every action once, in order, with what was there kept.
+    /// Every action once, in order, with what was there kept. An action
+    /// missing from saved keys is one an update added: it comes in off.
     pub fn sanitized(mut self) -> Self {
+        let fresh = self.keys.is_empty();
         let mut keys = Vec::new();
         for action in Action::ALL {
             let found = self.keys.iter().find(|k| k.action == action).cloned();
             keys.push(found.unwrap_or_else(|| {
-                let (key, enabled) = action.default_key();
-                Key { action, key: key.into(), enabled }
+                let (key, on) = action.default_key();
+                Key { action, key: key.into(), enabled: on && fresh }
             }));
         }
         for k in &mut keys {
@@ -354,6 +370,8 @@ fn classify(t: &str) -> Option<Does> {
             (Some("type"), 2, false) => Some(Action::Type),
             (Some("listen"), 2, false) | (Some("release"), 2, true) => Some(Action::Talk),
             (Some("look"), 2, false) => Some(Action::Look),
+            (Some("dictate"), 2, false) => Some(Action::Dictate),
+            (Some("read"), 2, false) => Some(Action::Read),
             (Some("toggle"), 2, false) => Some(Action::Toggle),
             (Some("new"), 2, false) => Some(Action::New),
             (Some("stop"), 2, false) => Some(Action::Stop),
@@ -429,9 +447,18 @@ pub fn hand_over_with(
             k.enabled = false;
         }
     }
-    for l in &lines {
+    // Presses first: a release line belongs to the hold key pressed on the
+    // same key, talk or dictate, and only names talk's key on its own.
+    let (presses, releases): (Vec<&&Line>, Vec<&&Line>) =
+        lines.iter().partition(|l| !matches!(l.does, Does::Bind { release: true, .. }));
+    for l in presses.into_iter().chain(releases) {
         match &l.does {
             Does::Start => next.autostart = true,
+            Does::Bind { release: true, key, .. }
+                if next
+                    .keys
+                    .iter()
+                    .any(|k| k.enabled && k.action.release().is_some() && k.key == *key) => {}
             Does::Bind { action, key, release } => {
                 // The press half names the key; a lone release line does too.
                 if let Some(k) = next.keys.iter_mut().find(|k| k.action == *action) {
@@ -1650,9 +1677,45 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
         let s = s.sanitized();
         let actions: Vec<Action> = s.keys.iter().map(|k| k.action).collect();
         assert_eq!(actions, Action::ALL.to_vec());
-        assert_eq!(s.keys[6].key, "SUPER + M");
-        assert!(!s.keys[4].enabled, "a key with no combination cannot be on");
-        assert_eq!(s.keys[0].key, "ALT + A", "a missing action gets its default");
+        let of = |a: Action| s.keys.iter().find(|k| k.action == a).unwrap();
+        assert_eq!(of(Action::Mute).key, "SUPER + M");
+        assert!(!of(Action::New).enabled, "a key with no combination cannot be on");
+        assert_eq!(of(Action::Type).key, "ALT + A", "a missing action gets its default");
+        // An update's new action comes in with its key, but off.
+        assert_eq!(of(Action::Dictate).key, "ALT + SHIFT + D");
+        assert!(!of(Action::Dictate).enabled, "an update adds no key by itself");
+        // A fresh setup binds what FSC's own snippet binds.
+        let fresh = FscSettings::default().sanitized();
+        let on: Vec<Action> = fresh.keys.iter().filter(|k| k.enabled).map(|k| k.action).collect();
+        assert_eq!(on, [Action::Type, Action::Talk, Action::Look, Action::Dictate, Action::Read]);
+    }
+
+    #[test]
+    fn dictate_holds_like_talk_and_read_is_a_press() {
+        let mut s = FscSettings::default();
+        for k in &mut s.keys {
+            k.enabled = matches!(k.action, Action::Dictate | Action::Read);
+        }
+        let b = body(&s);
+        assert!(b.contains("hl.bind(\"ALT + SHIFT + D\", hl.dsp.exec_cmd(\"fsc dictate\"))\n"));
+        assert!(b.contains(
+            "hl.bind(\"ALT + SHIFT + D\", hl.dsp.exec_cmd(\"fsc release\"), { release = true })"
+        ));
+        assert!(b.contains("hl.bind(\"ALT + SHIFT + S\", hl.dsp.exec_cmd(\"fsc read\"))\n"));
+        assert_eq!(b.matches("fsc release").count(), 1, "read has no release half");
+
+        // Handed over, dictate's release line stays dictate's: it does not
+        // turn talk on with dictate's key.
+        let config = "hl.bind(\"SUPER + SHIFT + D\", hl.dsp.exec_cmd(\"fsc release\"), { release = true })\n\
+                      hl.bind(\"SUPER + SHIFT + D\", hl.dsp.exec_cmd(\"fsc dictate\"))\n\
+                      hl.bind(\"SUPER + SHIFT + S\", hl.dsp.exec_cmd(\"fsc read\"))\n";
+        let (_, got) = hand_over(config, &FscSettings::default()).unwrap();
+        let on: Vec<(Action, &str)> =
+            got.keys.iter().filter(|k| k.enabled).map(|k| (k.action, k.key.as_str())).collect();
+        assert_eq!(
+            on,
+            [(Action::Dictate, "SUPER + SHIFT + D"), (Action::Read, "SUPER + SHIFT + S")]
+        );
     }
 
     #[test]

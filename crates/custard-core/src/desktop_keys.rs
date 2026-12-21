@@ -442,7 +442,9 @@ pub fn command(
         Action::Lock if tools.lock.is_empty() => Err("Needs a lock screen, such as hyprlock"),
         Action::Lock => Ok(tools.lock.clone()),
         Action::Launcher => bar("launcher", "toggle").ok_or(BAR),
-        Action::Clipboard if !tools.has("cliphist") => Err("Needs cliphist and wl-clipboard"),
+        Action::Clipboard if !tools.has("cliphist") || !tools.has("wl-copy") => {
+            Err("Needs cliphist and wl-clipboard")
+        }
         Action::Clipboard => bar("clipboard", "toggle").ok_or(BAR),
         Action::PowerMenu => bar("power", "toggle").ok_or(BAR),
         Action::Notifications | Action::DoNotDisturb
@@ -996,6 +998,9 @@ mod tests {
         assert!(of(Action::ShotWindow, &t).is_err(), "grim alone knows no windows");
         let t = Tools { bar_notifies: false, ..tools(&[]) };
         assert!(of(Action::Notifications, &t).is_err());
+        // cliphist alone cannot put a chosen entry back on the clipboard.
+        assert!(of(Action::Clipboard, &tools(&["cliphist"])).is_err());
+        assert!(of(Action::Clipboard, &tools(&["cliphist", "wl-copy"])).is_ok());
         let t = Tools { backlight: false, ..tools(&["brightnessctl"]) };
         assert!(of(Action::BrightnessUp, &t).is_err());
     }
@@ -1003,8 +1008,8 @@ mod tests {
     #[test]
     fn every_command_it_writes_is_one_it_recognizes() {
         for programs in [
-            &["wpctl", "hyprshot", "cliphist"][..],
-            &["pactl", "grimblast", "brightnessctl", "cliphist"],
+            &["wpctl", "hyprshot", "cliphist", "wl-copy"][..],
+            &["pactl", "grimblast", "brightnessctl", "cliphist", "wl-copy"],
         ] {
             let t = tools(programs);
             for a in Action::ALL {
