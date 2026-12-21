@@ -183,6 +183,16 @@ impl Session {
                 };
                 self.lower_layer_blur(FSC_LAYER, faintest, fsc_ignore(faintest), "FSC's popup")
             }
+            // Learn the user's voice, in FSC's popup, or forget it.
+            "fsc.myVoice" => {
+                let action = payload.get("action").and_then(Value::as_str).unwrap_or("");
+                let msg = fsc::my_voice(action)?;
+                if let Some(facts) = self.desk.fsc_facts.as_mut() {
+                    facts.voice_learned = fsc::voice_print().is_file();
+                    facts.missing_models = fsc::facts(&self.desk.fsc_values).missing_models;
+                }
+                Ok(Some(msg))
+            }
             "fsc.restart" => {
                 let msg = fsc::restart()?;
                 self.fsc_recheck_running();

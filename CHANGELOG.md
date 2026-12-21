@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.40.0
 
 - **Clipboard history, on Super+V.** The bar's launcher shows what you have
   copied, kept by cliphist, pictures with a thumbnail. Type to search, Enter or
@@ -29,6 +29,10 @@ workflow puts each version's section on its GitHub release.
   On battery it is filled as far as the charge goes: green from 75%, in the
   text's color from 40%, yellow from 20% and red below. Plugged in, it shows
   a lightning bolt.
+- **Fishsticks & Custard can learn your voice, from its page.** For FSC 0.22:
+  the Voice card has Learn my voice and Forget it, and an Only my voice
+  setting for what the learned voice is used for. The speaker model it needs
+  counts toward the speech models once your voice is learned.
 
 ## 0.39.1
 

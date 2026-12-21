@@ -561,8 +561,10 @@ fn fsc_desktop(root: &Path, r: &mut Report) {
     let whisper = fsc::FIELDS.iter().find(|f| f.key == "whisper_model").unwrap().default;
     let wake = fsc::FIELDS.iter().find(|f| f.key == "wake_model").unwrap().default;
     let voice = fsc::voice_for("", "", "en_US.UTF-8");
+    // With the speaker model, which the page counts once the voice is learned.
     let mine: BTreeSet<String> = fsc::needed_models_in(&Map::new(), "en_US.UTF-8")
         .into_iter()
+        .chain([fsc::SPEAKER_MODEL.to_string()])
         .map(|m| {
             m.replace(whisper.trim_matches('"'), "{}")
                 .replace(wake.trim_matches('"'), "{name}")

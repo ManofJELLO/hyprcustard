@@ -745,6 +745,47 @@ Item {
                         }
                     }
 
+                    // Whether FSC knows the user's voice, and the buttons that
+                    // teach it or make it forget. Learning happens in FSC's
+                    // popup, which shows a passage to read aloud.
+                    RowLayout {
+                        visible: sectionCard.modelData.section === "voice" && page.installed
+                        width: parent.width
+                        spacing: Theme.controlGap
+
+                        readonly property bool learned: page.facts !== null && page.facts.voice_learned === true
+                        readonly property bool running: page.facts !== null && page.facts.running === true
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: parent.learned
+                                  ? "FSC knows your voice. Only my voice above says what it is used for."
+                                  : "FSC can learn your voice, so a TV or someone else in the room doesn't wake "
+                                    + "it or carry on a conversation for you. You read a passage aloud in its "
+                                    + "popup for about 20 seconds; the first time, it downloads a 28 MB model."
+                                    + (parent.running ? "" : " Start it first.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.muted
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                        PillButton {
+                            text: parent.learned ? "Learn it again" : "Learn my voice"
+                            enabled: parent.running
+                            tooltip: "From where you usually talk to it, with nothing else playing"
+                            onClicked: App.run("fsc.myVoice", { action: "learn" })
+                        }
+                        PillButton {
+                            visible: parent.learned
+                            text: "Forget it"
+                            enabled: parent.running
+                            onClicked: App.confirm("Forget your voice?",
+                                                   "FSC deletes what it learned, and anyone's voice wakes "
+                                                   + "it again.",
+                                                   "Forget it", true,
+                                                   function () { App.run("fsc.myVoice", { action: "forget" }) })
+                        }
+                    }
+
                     // A blur rule that skips the popup: its cut-off is above how
                     // faintly the popup is drawn, so nothing behind it blurs.
                     RowLayout {

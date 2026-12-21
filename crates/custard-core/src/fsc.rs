@@ -593,6 +593,8 @@ pub struct Facts {
     pub missing_models: Vec<String>,
     /// The whisper models already downloaded, by name.
     pub whisper_models: Vec<String>,
+    /// Whether FSC has learned the user's voice (`fsc my-voice learn`).
+    pub voice_learned: bool,
 }
 
 /// The agent FSC answers through, and whether its program is here.
@@ -757,9 +759,23 @@ pub fn voice_for(language_setting: &str, piper_voice: &str, locale: &str) -> Str
         .to_string()
 }
 
-/// The model files a config needs, by file name.
+/// The model that tells the user's voice from others. FSC downloads it the
+/// first time it learns their voice, and needs it from then on.
+pub const SPEAKER_MODEL: &str = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
+
+/// Where FSC keeps the user's voice print, once it has learned it.
+pub fn voice_print() -> PathBuf {
+    paths::data_home().join("fsc").join("my-voice.json")
+}
+
+/// The model files a config needs, by file name: with the speaker model
+/// once FSC knows the user's voice.
 pub fn needed_models(config: &Map<String, Value>) -> Vec<String> {
-    needed_models_in(config, &locale())
+    let mut out = needed_models_in(config, &locale());
+    if voice_print().is_file() {
+        out.push(SPEAKER_MODEL.into());
+    }
+    out
 }
 
 /// [`needed_models`], for the desktop language `locale`.
@@ -829,6 +845,7 @@ pub fn facts(values: &Map<String, Value>) -> Facts {
             .filter(|f| !dir.join(f).exists())
             .collect(),
         whisper_models,
+        voice_learned: voice_print().is_file(),
     }
 }
 
@@ -916,6 +933,42 @@ pub fn job(op: &str) -> Result<Run> {
         },
         other => return Err(Error::other(format!("unknown Fishsticks & Custard job `{other}`"))),
     })
+}
+
+/// `fsc my-voice learn` or `fsc my-voice forget`, which a running FSC does:
+/// learning shows a passage in its popup to read aloud. What FSC answers.
+pub fn my_voice(action: &str) -> Result<String> {
+    if !matches!(action, "learn" | "forget") {
+        return Err(Error::other(format!("fsc my-voice cannot {action}")));
+    }
+    if crate::procs::named("fscd").is_empty() {
+        return Err(Error::other("Start Fishsticks & Custard first: it does this itself"));
+    }
+    let out = std::process::Command::new("fsc")
+        .arg("my-voice")
+        .arg(action)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| Error::other(format!("fsc could not be run: {e}")))?;
+    let say = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
+    if out.status.success() {
+        let text = say(&out.stdout);
+        Ok(match action {
+            "learn" => "Read the passage in Fishsticks & Custard's popup aloud, for about 20 \
+                        seconds, from where you usually talk to it"
+                .into(),
+            _ if text.is_empty() => "Fishsticks & Custard forgot your voice".into(),
+            _ => upper_first(&text),
+        })
+    } else {
+        let why = say(&out.stderr);
+        Err(Error::other(if why.is_empty() { say(&out.stdout) } else { why }))
+    }
+}
+
+fn upper_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// Have a running FSC draw its popup in `style` now: its config is read only
@@ -1114,6 +1167,7 @@ pub const FIELDS: &[Field] = &[
     f("voice", "max_utterance_secs", "Longest question", "Seconds", Kind::Int(1, 300), "30"),
     f("voice", "cancel_echo", "Talk over a reply", "Takes its own voice out of what the mic hears, so it hears you over its reply on speakers", Kind::Bool, "true"),
     f("voice", "ignore_quieter_by", "Ignore quieter voices", "In a conversation, a voice this many decibels quieter than yours is ignored: a TV, or someone across the room. Lower it if a TV still gets through, raise it if you are ignored; 0 ignores nobody", Kind::Float(0.0, 40.0), "9"),
+    f("voice", "only_my_voice", "Only my voice", "Once FSC has learned your voice: all means only your voice wakes it and goes on with a conversation. follow-ups lets anyone wake it. off lets anyone do both. The talk key works for anyone", Kind::Choice(&["all", "follow-ups", "off"]), "\"all\""),
     f("voice", "hold_mic_while_speaking", "Keep the mic open while speaking", "Needed for Bluetooth headsets", Kind::Bool, "true"),
     f("voice", "conversation", "Conversation mode", "After a spoken reply, listen again until the popup closes", Kind::Bool, "true"),
     f("voice", "hang_up_after_secs", "Hang up after", "Seconds of silence in a conversation; 0 waits for the popup to close", Kind::Int(0, 3600), "60"),
