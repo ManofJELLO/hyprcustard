@@ -18,7 +18,8 @@
 //! it waits until nothing is, or the last change was too recent, in which
 //! case it waits out the minimum gap.
 //!
-//! It also starts the default app a hotkey asks for, and has three errands
+//! It also starts the default app a hotkey asks for, and the apps that ask
+//! to start at login ([`login_apps`]), and has three errands
 //! of the bar's, which have nothing to do with
 //! wallpapers but need a program that is installed and small: joining a
 //! Wi-Fi network ([`wifi`]), telling what every key does ([`hotkeys`]), and
@@ -41,7 +42,7 @@ mod wifi;
 use custard_core::colors::follow::{self, Follower, Next, Status};
 use custard_core::colors::{self, named, targets, wallpaper, ColorSettings};
 use custard_core::settings::Settings;
-use custard_core::{default_apps, hotkeys, hyprctl, paths};
+use custard_core::{config_tree, default_apps, desktop, hotkeys, hyprctl, login_apps, paths};
 use inotify::{Inotify, WatchDescriptor, WatchMask};
 
 /// What wakes the main loop.
@@ -81,6 +82,9 @@ Options:
   --print-done       with that, notify when one is printed
   --keep-clipboard   instead, read each copy once, hand it to cliphist, and
                      put the last copy back when its app closes
+  --autostart        instead, start the apps that ask to start at login
+                     (~/.config/autostart and /etc/xdg/autostart), skipping
+                     those your Hyprland config starts itself
   --version          print the version
   --help             this
 ";
@@ -134,6 +138,10 @@ fn main() {
             follow::PRINT_JOBS => printing = true,
             follow::KEEP_CLIPBOARD => {
                 keep::run();
+                return;
+            }
+            login_apps::FLAG => {
+                autostart();
                 return;
             }
             "--print-done" => print_done = true,
@@ -500,6 +508,47 @@ fn open(id: &str) -> ! {
         .args(["-a", "hyprcustard", "Nothing opened", &why])
         .status();
     fail(&why)
+}
+
+/// Start the apps that ask to start at login, unless systemd or dex does,
+/// and leave them running.
+fn autostart() {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    if login_apps::systemd_runs() {
+        eprintln!("systemd starts them in this session; nothing to do");
+        return;
+    }
+    let (settings, _) = Settings::load();
+    let tree = config_tree::read(&settings.resolved_config_path());
+    let lines = tree.gather(desktop::lines, |l, f| l.file = f.to_string());
+    if !login_apps::dex_lines(&lines).is_empty() {
+        eprintln!("your config starts them with dex; nothing to do");
+        return;
+    }
+    let places = default_apps::Places::session();
+    let scan = login_apps::Scan::read(&places);
+    let entries = login_apps::to_start(&scan, &lines);
+    let apps = entries.iter().any(|e| e.terminal).then(|| default_apps::Scan::read(&places));
+    for entry in entries {
+        let Some(command) = login_apps::command(entry, apps.as_ref()) else {
+            eprintln!("{}: nothing to run", entry.id);
+            continue;
+        };
+        let mut c = Command::new(&command[0]);
+        c.args(&command[1..])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        if let Some(dir) = &entry.dir {
+            c.current_dir(dir);
+        }
+        match c.spawn() {
+            Ok(_) => eprintln!("started {} ({})", entry.name, entry.id),
+            Err(e) => eprintln!("{} did not start: {e}", entry.name),
+        }
+    }
 }
 
 fn fail(msg: &str) -> ! {

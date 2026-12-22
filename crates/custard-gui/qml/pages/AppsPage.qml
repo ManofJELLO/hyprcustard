@@ -3,9 +3,10 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import dev.hyprcustard.gui
 
-// Which app opens links, folders and each kind of file, and the terminal.
-// The engine finds the apps and says what is the case now
-// (default_apps.rs); a pick here is written at once.
+// Which app opens links, folders and each kind of file, the terminal, the
+// keyring and the apps that start at login. The engine finds the apps and
+// says what is the case now (default_apps.rs, keyring.rs, login_apps.rs); a
+// pick here is written at once.
 Item {
     id: page
 
@@ -13,6 +14,9 @@ Item {
     readonly property var rows: page.view.rows || []
     readonly property var terminal: page.view.terminal || ({})
     readonly property var envLines: page.view.envLines || []
+    readonly property var keyring: page.view.keyring || ({})
+    readonly property var login: page.view.login || ({})
+    readonly property var loginEntries: page.login.entries || []
 
     function look() {
         if (page.visible && App.ready)
@@ -83,8 +87,9 @@ Item {
 
             SaveNote {
                 Layout.fillWidth: true
-                text: "A choice is written to ~/.config/mimeapps.list as you make it, where every app "
-                      + "looks. The Save button at the top is only for the Hyprland pages."
+                text: "A choice is written as you make it, to ~/.config/mimeapps.list and the other "
+                      + "places every app looks. The Save button at the top is only for the Hyprland "
+                      + "pages."
             }
 
             Card {
@@ -148,6 +153,116 @@ Item {
                     visible: page.view.scanned === true && !page.view.terminalExec
                     text: "GTK apps find your terminal through xdg-terminal-exec, which is not installed. "
                           + "Nothing here needs it."
+                }
+            }
+
+            Card {
+                Layout.fillWidth: true
+                visible: !!page.keyring.status
+                title: "Keyring"
+                subtitle: "Keeps the passwords apps save, such as your browser's, mail's and Git's, "
+                          + "behind one password."
+
+                Note {
+                    text: page.keyring.status || ""
+                }
+                FieldRow {
+                    width: parent.width
+                    visible: page.keyring.installed === true
+                    label: "Keyring"
+                    hint: (page.keyring.notes || []).join(" ")
+
+                    Choice {
+                        width: 320
+                        labels: page.keyring.labels || []
+                        at: page.keyring.at || 0
+                        enabled: labels.length > 1 && !page.keyring.theirs
+                        onChose: function (i) { App.run("apps.keyring", { id: page.keyring.ids[i] }) }
+                    }
+                }
+                Note {
+                    visible: !!page.keyring.theirs
+                    text: "Your own " + (page.keyring.theirs || "") + " says which one starts, so "
+                          + "that is left to you."
+                }
+            }
+
+            Card {
+                Layout.fillWidth: true
+                visible: !!page.login.status
+                title: "Apps at login"
+                subtitle: "Apps that ask to start with the session, such as a chat or sync app, from "
+                          + "~/.config/autostart and /etc/xdg/autostart."
+
+                Note {
+                    text: page.login.status || ""
+                }
+                FieldRow {
+                    width: parent.width
+                    visible: page.login.runner === "nobody" || page.login.runner === "ours"
+                    label: "Start them"
+                    hint: "hyprcustard starts the ones turned on below at each login, from a block at "
+                          + "the end of " + App.configPathDisplay + ". One your config starts itself "
+                          + "is skipped."
+                    Toggle {
+                        checked: page.login.runner === "ours"
+                        onToggled: App.run("apps.loginRunner", { on: checked })
+                    }
+                }
+                Repeater {
+                    // A count rather than the list, as above.
+                    model: page.loginEntries.length
+
+                    FieldRow {
+                        id: entryRow
+                        required property int index
+                        readonly property var entry: page.loginEntries[entryRow.index] || ({})
+                        width: parent.width
+                        label: entryRow.entry.name || ""
+                        hint: [entryRow.entry.exec || ""].concat(entryRow.entry.notes || []).join("  ")
+
+                        Row {
+                            spacing: Theme.controlGap
+
+                            Toggle {
+                                checked: entryRow.entry.on === true
+                                onToggled: App.run("apps.login", { id: entryRow.entry.id, on: checked })
+                            }
+                            PillButton {
+                                visible: entryRow.entry.added === true
+                                text: "Remove"
+                                tooltip: "Takes out the entry hyprcustard added for it"
+                                onClicked: App.run("apps.loginRemove", { id: entryRow.entry.id })
+                            }
+                        }
+                    }
+                }
+                Note {
+                    visible: page.loginEntries.length === 0
+                    text: "No app asks to start at login."
+                }
+                Note {
+                    visible: (page.login.elsewhere || 0) > 0
+                    text: page.login.elsewhere === 1
+                          ? "One more is only for other desktops, such as GNOME or KDE."
+                          : (page.login.elsewhere || 0) + " more are only for other desktops, such as "
+                            + "GNOME or KDE."
+                }
+                FieldRow {
+                    width: parent.width
+                    visible: (page.login.addIds || []).length > 0
+                    label: "Add an app"
+                    hint: "Puts an entry for it in ~/.config/autostart, which every desktop reads."
+
+                    Choice {
+                        width: 320
+                        labels: ["Choose an app\u2026"].concat(page.login.addLabels || [])
+                        at: 0
+                        onChose: function (i) {
+                            if (i > 0)
+                                App.run("apps.loginAdd", { app: page.login.addIds[i - 1] })
+                        }
+                    }
                 }
             }
 

@@ -306,6 +306,13 @@ pub struct Line {
     key: bool,
 }
 
+impl Line {
+    /// Whether it starts `program` with the session, rather than on a key.
+    pub fn runs(&self, program: &str) -> bool {
+        !self.key && has_word(&self.command, program)
+    }
+}
+
 /// Every line of `text` that runs a command, at login or on a key, outside
 /// comments and managed blocks.
 pub fn lines(text: &str) -> Vec<Line> {
@@ -409,6 +416,10 @@ pub struct Known {
     pub apps: Vec<(String, bool)>,
     /// The user's lines that bind a launcher, as text.
     pub launcher_binds: Vec<(usize, String)>,
+    /// The keyring, once the Default apps page read it.
+    pub keyring: Option<crate::keyring::Scan>,
+    /// The apps that ask to start at login, once it read them.
+    pub login: Option<crate::login_apps::Scan>,
 }
 
 /// The name shown for the app's bar.
@@ -452,11 +463,27 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
              those apps fail with no word of why.",
         ),
         part(
+            "keyring",
+            "security",
+            "Keyring",
+            "apps",
+            "Keeps the passwords apps save, such as your browser's, mail's and Git's, behind \
+             one password. Without one, apps ask each time or keep them in plain files.",
+        ),
+        part(
             "apps",
             "tools",
             "Default apps",
             "apps",
             "The browser, file manager, editor and other apps that links and files open in.",
+        ),
+        part(
+            crate::login_apps::PART,
+            "tools",
+            "Apps at login",
+            "apps",
+            "Starts the apps that ask to start with the session, such as a chat or sync app. \
+             Hyprland does not start them by itself.",
         ),
         part("screenshots", "tools", "Screenshots", "keys", "Takes pictures of the screen."),
         part(
@@ -495,6 +522,8 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
             "lock" => find.lock(p),
             "idle" => find.idle(p),
             "polkit" => find.polkit(p),
+            "keyring" => find.keyring(p),
+            crate::login_apps::PART => find.login(p, p.added),
             "apps" => find.apps(p),
             "screenshots" => find.screenshots(p),
             "clipboard" => find.clipboard(p),
@@ -781,6 +810,57 @@ impl Finder<'_> {
         }
     }
 
+    fn keyring(&self, p: &mut Part) {
+        let Some(scan) = &self.known.keyring else { return };
+        p.detail = crate::keyring::status(scan);
+        if let Some(k) = scan.running() {
+            p.filled(k.name, Tone::Ok, "running");
+        } else if let Some(k) = scan.on_demand() {
+            p.filled(k.name, Tone::Ok, "starts on demand");
+        } else if !scan.serving.is_empty() {
+            p.filled(&scan.serving, Tone::Ok, "running");
+        } else if scan.installed.is_empty() {
+            p.packages = "gnome-keyring or keepassxc";
+        } else {
+            let names: Vec<&str> = scan.installed.iter().map(|(k, _)| k.name).collect();
+            p.filled(&names.join(", "), Tone::Off, "not chosen");
+        }
+    }
+
+    fn login(&self, p: &mut Part, added: bool) {
+        use crate::login_apps::{self as login, Runner};
+        let Some(scan) = &self.known.login else { return };
+        let starting = login::to_start(scan, self.lines);
+        let names: Vec<&str> = starting.iter().map(|e| e.name.as_str()).collect();
+        match login::runner(scan, self.lines, added) {
+            Runner::Systemd => {
+                p.filled("systemd", Tone::Ok, "starts them");
+                p.detail = "systemd starts them with your session.".into();
+            }
+            Runner::Dex(lines) => {
+                p.filled("dex", Tone::Ok, "starts them");
+                p.lines = lines;
+                p.detail = "A line in your config starts them with dex.".into();
+            }
+            Runner::Ours => {
+                p.filled("hyprcustard", Tone::Ok, "starts them");
+                p.detail = "hyprcustard starts them at login.".into();
+            }
+            Runner::Nobody if names.is_empty() => {
+                p.set(Tone::Off, "none");
+                p.detail = "No app asks to start at login.".into();
+            }
+            Runner::Nobody => {
+                p.set(Tone::Warn, "not started");
+                p.detail = format!(
+                    "These ask to start at login, and nothing starts them: {}.",
+                    names.join(", ")
+                );
+                p.offer_start(&[login::COMMAND]);
+            }
+        }
+    }
+
     fn apps(&self, p: &mut Part) {
         let apps = &self.known.apps;
         let mut names: Vec<&str> = Vec::new();
@@ -1004,6 +1084,8 @@ pub fn set_started(text: &str, id: &str, commands: &[String]) -> Result<String> 
 pub fn what_starts(part: &Part, commands: &[String]) -> String {
     if commands.iter().any(|c| c == KEEPER) {
         "hyprcustard's clipboard keeper".into()
+    } else if commands.iter().any(|c| c == crate::login_apps::COMMAND) {
+        "The apps that ask to start at login".into()
     } else if part.by.is_empty() {
         part.label.into()
     } else {
@@ -1036,7 +1118,7 @@ mod tests {
     #[test]
     fn nothing_on_a_bare_hyprland_is_a_warning() {
         let all = parts(Some(&Scan::default()), &[], &Known::default(), "");
-        assert_eq!(all.len(), 12);
+        assert_eq!(all.len(), 14);
         for p in &all {
             assert_eq!(p.tone, Tone::Off, "{}", p.id);
             assert!(p.by.is_empty() && p.offer.is_none(), "{p:?}");

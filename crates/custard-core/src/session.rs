@@ -174,6 +174,14 @@ struct Desk {
     /// whether the block that sets `TERMINAL` is there.
     apps_scan: Option<crate::default_apps::Scan>,
     apps_env: apps_page::Env,
+    /// The keyring and the apps that ask to start at login, read with the
+    /// apps.
+    keyring: Option<crate::keyring::Scan>,
+    login_apps: Option<crate::login_apps::Scan>,
+    /// The user's lines that run something, from every file of the config.
+    run_lines: Vec<crate::desktop::Line>,
+    /// The Overview's block starts the apps that ask to start at login.
+    login_apps_ours: bool,
     /// The Lock and idle page: whose configs hyprlock and hypridle are on,
     /// and what the machine can do.
     away: away_page::Away,
@@ -1391,6 +1399,9 @@ impl Session {
             key_scan: self.desk.key_scan.take(),
             apps_scan: self.desk.apps_scan.take(),
             apps_env: apps_page::Env::read(&text, &tree),
+            keyring: self.desk.keyring.take(),
+            login_apps: self.desk.login_apps.take(),
+            login_apps_ours: !crate::desktop::started_by(&text, crate::login_apps::PART).is_empty(),
             key_block: crate::desktop_keys::block_text(&text),
             away: away_page::Away::read(&self.settings.bar),
             bar_installed: crate::bar::installed(&paths::apps_config_home()),

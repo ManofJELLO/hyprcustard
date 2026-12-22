@@ -50,11 +50,14 @@ impl Session {
                 let started = if on { commands.clone() } else { desktop::started_by(&text, id) };
                 let part = self.desk.desktop_parts.iter().find(|p| p.id == id);
                 let what = part.map(|p| desktop::what_starts(p, &started)).unwrap_or_default();
+                let verb = if id == crate::login_apps::PART { "start" } else { "starts" };
                 Ok(Some(if on {
                     format!(
-                        "{what} starts at your next login, from a block at the end of {}",
+                        "{what} {verb} at your next login, from a block at the end of {}",
                         paths::contract(&path)
                     )
+                } else if id == crate::login_apps::PART {
+                    format!("{what} are not started from {} any more", paths::contract(&path))
                 } else {
                     format!("The start of {what} is out of {}", paths::contract(&path))
                 }))
@@ -73,6 +76,7 @@ impl Session {
     /// Work the parts out again, from what the rest of the desk found.
     pub(super) fn refresh_desktop(&mut self, tree: &Tree) {
         let lines = tree.gather(desktop::lines, |l, f| l.file = f.to_string());
+        self.desk.run_lines = lines.clone();
         let settings = &self.settings.bar;
         let machine = self.desk.bar_scan.as_ref().map(|s| s.machine.clone()).unwrap_or_default();
         let is = |b: &&bar_keys::Bind| b.kind == bar_keys::Kind::Launcher;
@@ -96,6 +100,8 @@ impl Session {
             keys,
             apps: self.desk.apps_scan.as_ref().map(default_apps::summary).unwrap_or_default(),
             launcher_button: settings.modules.iter().any(|m| m == "launcher"),
+            keyring: self.desk.keyring.clone(),
+            login: self.desk.login_apps.clone(),
             lock: bar::power_commands(settings, &machine)["lock"]
                 .as_str()
                 .unwrap_or_default()

@@ -60,7 +60,8 @@ What you can do with it:
 * **Clipboard**: what you copied stays after its app closes, without holding up the next copy,
   and a key brings back earlier copies from a history.
 * **Default apps**: which browser, file manager, editor, viewer and terminal things open in, chosen
-  in one place. Apps that run in a terminal work too.
+  in one place. Apps that run in a terminal work too. The same page picks the keyring that keeps
+  apps' passwords, and starts the apps that ask to start at login, which Hyprland skips.
 * **Window shaders**: if you use the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade)
   plugin, set up its shaders on windows, their borders, bars and launchers, tune them with
   sliders, and preview them on a real window before you save.
@@ -127,7 +128,7 @@ Open it from your app launcher, or run `hyprcustard`.
 Every [release](https://github.com/ManofJELLO/hyprcustard/releases) has a
 `hyprcustard-<version>-x86_64.tar.gz` with a `.sha256` beside it. It holds the two programs,
 `hyprcustard` and `custard-watch` (which keeps colors following the wallpaper, keeps what you
-copied, and joins Wi-Fi networks for the bar), plus a desktop
+copied, starts the apps that ask to start at login, and joins Wi-Fi networks for the bar), plus a desktop
 entry. Put both programs somewhere on your `PATH`, and the desktop entry in
 `~/.local/share/applications/` if you want it in your launcher. They need Qt 6 (Qt Quick and
 Qt Quick Controls) and ffmpeg.
@@ -272,8 +273,8 @@ Settings lists the files the app reads and any it couldn't follow.
 
 Hyprland gives you windows and workspaces; the rest of a desktop is programs you choose. This
 page, the first one, lists each part and what fills it now: the bar, notifications, launcher,
-wallpaper, voice assistant, lock screen, idle, password prompts, default apps, screenshots,
-clipboard and screen sharing. Every part is optional.
+wallpaper, voice assistant, lock screen, idle, password prompts, keyring, default apps, apps at
+login, screenshots, clipboard and screen sharing. Every part is optional.
 
 * **Open** goes to the page that sets a part up. **Show** opens what was found for a part without
   a page: the program, the line of your config that runs it, or what is missing.
@@ -837,6 +838,21 @@ Only the types you chose for change; the rest of the file stays as it is.
 * **Terminal** is the one those apps, hyprcustard and its bar use. It goes in
   `~/.config/xdg-terminals.list`, which `xdg-terminal-exec` reads too. **Set TERMINAL too** tells
   launchers such as rofi and fuzzel, and many scripts, through a block in `hyprland.lua`.
+* **Keyring** is the program that keeps the passwords apps save, such as your browser's, mail's and
+  Git's: GNOME Keyring, KeePassXC, KWallet or oo7, whichever are installed. Plain Hyprland starts
+  none, so apps ask each time or keep passwords in plain files. The one you choose starts when an
+  app first asks, through a file in `~/.local/share/dbus-1/services` that goes before the
+  system's, so an installed GNOME Keyring can't take over from KeePassXC. Nothing goes in your
+  config. GNOME Keyring unlocks with your login password only if your login screen hands it over;
+  otherwise it asks once.
+* **Apps at login** lists the apps that ask to start with the session, from `~/.config/autostart`
+  and `/etc/xdg/autostart`. Hyprland doesn't start them, so chat and sync apps quietly never
+  open. **Start them** has `custard-watch --autostart` start them at login, from the
+  `HyprCustard desktop` block; one your config already starts is skipped, so nothing runs twice.
+  Each can be turned off the standard way, with `Hidden=true` in a file of the same name in
+  `~/.config/autostart`, which every desktop honors, and **Add an app** puts any installed app
+  there. If uwsm or systemd already starts them, or a line of yours runs `dex`, the page says so
+  and leaves it at that.
 
 ## Fishsticks & Custard
 
@@ -965,6 +981,8 @@ Only one copy runs at a time: starting it again shows the window that is already
 | The lock screen or idle | **Take it out**, **Turn it off** or **Go back to mine** on the Lock and idle page |
 | The desktop keys | Turn them off on the Keys page |
 | A default app | Choose **Not chosen** on the Default apps page |
+| The keyring | Choose **Not chosen** under Keyring on the Default apps page |
+| An app at login | Turn it back on, or **Remove** one you added, on the Default apps page |
 | A program started from the Overview | **Take it out** on the Overview page |
 | The desktop's default fonts in `fonts.conf` | Turn the setting off on the Themes page |
 | A theme used on the GTK and Qt page | Use your old one again on the same page; Kvantum's and qt6ct's settings are backed up first |
@@ -981,7 +999,8 @@ written:
 * It takes its lock screen and idle configs out, and puts yours back if you had any.
 
 Each file is backed up first. Reload Hyprland afterwards. What it leaves is listed too:
-themes, icons, cursors, fonts and default apps you picked, which are ordinary settings; the bar's files;
+themes, icons, cursors, fonts, default apps, the keyring and apps at login you picked, which are
+ordinary settings; the bar's files;
 and `~/.config/hyprcustard/`, which holds your saved themes and the backups. Then uninstall
 the package, and delete that folder if you don't want the themes.
 

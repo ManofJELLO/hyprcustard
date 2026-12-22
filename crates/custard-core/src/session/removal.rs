@@ -190,8 +190,8 @@ impl Session {
         }
 
         kept.push(
-            "Themes, icons, cursors, fonts and default apps picked on its pages: they are settings like any \
-             other, so change them there or in your apps"
+            "Themes, icons, cursors, fonts, default apps, the keyring and apps at login picked on its \
+             pages: they are settings like any other, so change them there or in your apps"
                 .into(),
         );
         let bar = crate::bar::dir(&apps);

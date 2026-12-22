@@ -5,6 +5,18 @@ workflow puts each version's section on its GitHub release.
 
 ## Unreleased
 
+- **Keyring.** The Default apps page picks the program that keeps the
+  passwords apps save, such as your browser's, mail's and Git's: GNOME
+  Keyring, KeePassXC, KWallet or oo7, whichever are installed. Plain Hyprland
+  starts none, so apps asked each time or kept passwords in plain files. The
+  one chosen starts when an app first asks, and an installed GNOME Keyring no
+  longer takes over from KeePassXC. The Overview shows it too.
+- **Apps at login.** Apps that ask to start with the session, such as chat
+  and sync apps, never started on Hyprland. The Default apps page lists them,
+  starts them at login with `custard-watch --autostart`, turns each on or off
+  the way every desktop understands, and adds any installed app. One your
+  config already starts is skipped, and under uwsm, which starts them itself,
+  nothing is added. The Overview warns when some ask and nothing starts them.
 - **Custard Qt style: alternating row colors stay inside a list's well.**
   They squared off its rounded corners and covered its shading, or
   Neubrutalism's outline, on every other row, so the edge looked dashed.

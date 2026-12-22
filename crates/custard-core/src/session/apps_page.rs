@@ -10,7 +10,7 @@ use super::Session;
 use crate::config_tree::Tree;
 use crate::default_apps::{self as apps, Places, Scan};
 use crate::error::{Error, Result};
-use crate::{bar, paths};
+use crate::{bar, desktop, keyring, login_apps, paths};
 
 /// What the Hyprland config says about `TERMINAL`.
 #[derive(Debug, Clone, Default)]
@@ -60,9 +60,46 @@ impl Session {
                     "TERMINAL is out of your config again".to_string()
                 })
             }
+            "apps.keyring" => {
+                let id = text("id").unwrap_or("");
+                Some(keyring::choose(&places, &keyring::Scan::read(&places), id)?)
+            }
+            "apps.login" => {
+                let id = text("id").ok_or_else(|| Error::other("apps.login needs an id"))?;
+                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                let scan = login_apps::Scan::read(&places);
+                Some(login_apps::set_on(&places, &scan, id, on, keep)?)
+            }
+            "apps.loginAdd" => {
+                let app = text("app").ok_or_else(|| Error::other("apps.loginAdd needs an app"))?;
+                Some(login_apps::add(&places, &Scan::read(&places), app, keep)?)
+            }
+            "apps.loginRemove" => {
+                let id = text("id").ok_or_else(|| Error::other("apps.loginRemove needs an id"))?;
+                Some(login_apps::remove(&places, &login_apps::Scan::read(&places), id)?)
+            }
+            "apps.loginRunner" => {
+                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                let path = self.settings.resolved_config_path();
+                let text =
+                    if path.exists() { paths::read_to_string(&path)? } else { String::new() };
+                let commands = if on { vec![login_apps::COMMAND.to_string()] } else { Vec::new() };
+                let next = desktop::set_started(&text, login_apps::PART, &commands)?;
+                self.write_config_text(&path, &text, &next)?;
+                Some(if on {
+                    format!(
+                        "They start at your next login, from a block at the end of {}",
+                        paths::contract(&path)
+                    )
+                } else {
+                    format!("They are not started from {} any more", paths::contract(&path))
+                })
+            }
             other => return Err(Error::other(format!("unknown command `{other}`"))),
         };
         self.desk.apps_scan = Some(Scan::read(&places));
+        self.desk.keyring = Some(keyring::Scan::read(&places));
+        self.desk.login_apps = Some(login_apps::Scan::read(&places));
         Ok(said)
     }
 
@@ -100,6 +137,13 @@ impl Session {
             })).collect::<Vec<_>>(),
             // One typed on the Bar page goes before the one chosen here.
             "barTerminal": self.settings.bar.terminal,
+            "keyring": self.desk.keyring.as_ref().map(keyring::view),
+            "login": self.desk.login_apps.as_ref().map(|l| login_apps::view(
+                l,
+                &self.desk.run_lines,
+                self.desk.login_apps_ours,
+                Some(scan),
+            )),
         })
     }
 }
@@ -130,5 +174,25 @@ mod tests {
         }
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text, "hl.env(\"TERMINAL\", \"foot\")\n");
+    }
+
+    #[test]
+    fn the_apps_at_login_start_from_the_overviews_block_and_stop_again() {
+        let mine = "hl.config({ general = { gaps_in = 4 } })\n";
+        let (_dir, path, mut s) = rule_session(mine);
+        s.command("apps.refresh", &json!({})).unwrap();
+        assert_eq!(s.state()["apps"]["login"]["runner"], "nobody");
+        assert!(s.state()["apps"]["keyring"]["status"].is_string());
+        s.command("apps.loginRunner", &json!({ "on": true })).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with(mine) && text.contains(login_apps::COMMAND), "{text}");
+        assert_eq!(s.state()["apps"]["login"]["runner"], "ours");
+        s.command("apps.loginRunner", &json!({ "on": false })).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), mine);
+        assert_eq!(s.state()["apps"]["login"]["runner"], "nobody");
+        // Nothing asks, so there is nothing to turn off or take out.
+        assert!(s.command("apps.login", &json!({ "id": "x.desktop", "on": false })).is_err());
+        assert!(s.command("apps.loginRemove", &json!({ "id": "x.desktop" })).is_err());
+        assert!(s.command("apps.keyring", &json!({ "id": "kwallet" })).is_err());
     }
 }

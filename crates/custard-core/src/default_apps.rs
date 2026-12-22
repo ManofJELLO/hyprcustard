@@ -342,6 +342,8 @@ pub struct App {
     /// What goes between it and a command, where its file says.
     run_arg: Option<String>,
     types: BTreeSet<String>,
+    /// Its file.
+    pub path: PathBuf,
 }
 
 /// One `mimeapps.list`.
@@ -371,7 +373,7 @@ pub struct Scan {
 }
 
 /// The sections of a key file: each key's value, the first one winning.
-fn sections(text: &str) -> BTreeMap<&str, Vec<(&str, &str)>> {
+pub(crate) fn sections(text: &str) -> BTreeMap<&str, Vec<(&str, &str)>> {
     let mut out: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
     let mut here = "";
     for line in text.lines() {
@@ -392,7 +394,7 @@ fn ids(value: &str) -> Vec<String> {
 }
 
 /// The words of an `Exec` line, which knows double quotes and backslashes.
-fn words(exec: &str) -> Vec<String> {
+pub(crate) fn words(exec: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let (mut word, mut started, mut quoted) = (String::new(), false, false);
     let mut chars = exec.chars();
@@ -425,7 +427,7 @@ fn words(exec: &str) -> Vec<String> {
 }
 
 /// The program a command line starts, past an `env` with variables.
-fn program(exec: &str) -> Option<String> {
+pub(crate) fn program(exec: &str) -> Option<String> {
     let mut words = words(exec).into_iter().peekable();
     if words.peek().is_some_and(|w| w == "env" || w.ends_with("/env")) {
         words.next();
@@ -439,12 +441,12 @@ fn program(exec: &str) -> Option<String> {
 }
 
 /// A program's name without its folder.
-fn base(program: &str) -> &str {
+pub(crate) fn base(program: &str) -> &str {
     program.rsplit('/').next().unwrap_or(program)
 }
 
 /// The languages to look for a name in: `de_DE`, then `de`.
-fn languages() -> Vec<String> {
+pub(crate) fn languages() -> Vec<String> {
     let set = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let lang = set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG"));
     let lang = lang.unwrap_or_default();
@@ -488,6 +490,7 @@ impl App {
             run_arg: get("X-TerminalArgExec").or_else(|| get("TerminalArgExec")).map(String::from),
             types: ids(get("MimeType").unwrap_or_default()).into_iter().collect(),
             exec,
+            path: PathBuf::new(),
         })
     }
 
@@ -539,7 +542,7 @@ impl Scan {
                 }
                 let Ok(text) = std::fs::read_to_string(&path) else { continue };
                 if let Some(app) = App::parse(&id, &text, &langs) {
-                    apps.insert(id, app);
+                    apps.insert(id, App { path, ..app });
                 }
             }
             let cache = std::fs::read_to_string(dir.join("mimeinfo.cache")).unwrap_or_default();
@@ -895,7 +898,7 @@ pub fn terminal_row(scan: &Scan) -> Row {
 // ---------------------------------------------------------------------------
 
 /// `text` without `keys` in `section`.
-fn ini_unset(text: &str, section: &str, keys: &[&str]) -> String {
+pub(crate) fn ini_unset(text: &str, section: &str, keys: &[&str]) -> String {
     let mut here = false;
     text.split_inclusive('\n')
         .filter(|l| {
@@ -910,7 +913,7 @@ fn ini_unset(text: &str, section: &str, keys: &[&str]) -> String {
 }
 
 /// `path`'s text, empty when there is no such file.
-fn text_of(path: &Path) -> Result<String> {
+pub(crate) fn text_of(path: &Path) -> Result<String> {
     if path.exists() {
         paths::read_to_string(path)
     } else {
@@ -918,7 +921,7 @@ fn text_of(path: &Path) -> Result<String> {
     }
 }
 
-fn write(path: &Path, old: &str, new: &str, keep: usize) -> Result<()> {
+pub(crate) fn write(path: &Path, old: &str, new: &str, keep: usize) -> Result<()> {
     if old == new {
         return Ok(());
     }
@@ -1158,8 +1161,23 @@ impl Scan {
     }
 }
 
+impl Scan {
+    /// The apps a menu shows, by name: not another app's helper, nor a file
+    /// of hyprcustard's.
+    pub fn menu(&self) -> Vec<&App> {
+        by_name(self.apps.values().filter(|a| !a.hidden && a.runs.is_none()).collect())
+    }
+
+    /// `command` run in the chosen terminal, if there is one.
+    pub fn in_terminal(&self, command: Vec<String>) -> Option<Vec<String>> {
+        let mut out = self.terminal().0?.run_in();
+        out.extend(command);
+        Some(out)
+    }
+}
+
 /// An `Exec` line's words without the places for files and links.
-fn bare(exec: &str) -> Vec<String> {
+pub(crate) fn bare(exec: &str) -> Vec<String> {
     let code = |w: &String| {
         w.len() == 2 && w.starts_with('%') && w.ends_with(|c: char| c.is_ascii_alphabetic())
     };
