@@ -1,9 +1,10 @@
 # hyprcustard
 
-A theming app for Hyprland. Set how Hyprland looks, moves and behaves, save the result as a
-theme, pick a wallpaper, and give your bar, launcher, terminal, notifications and GTK and Qt
-apps one color scheme and one set of fonts, all from one window, without hand-editing config
-files.
+A desktop you assemble on Hyprland. hyprcustard fills in the parts Hyprland leaves to you: a bar
+with its launcher and notifications, wallpaper, a lock screen and idle, desktop keys, clipboard
+history, default apps and a voice assistant. It gives all of them, and your GTK and Qt apps, one
+look of colors, fonts and style, saved as themes. It adds to your own `hyprland.lua` rather than
+taking over, shows which parts of your desktop are filled and by what, and can undo all of it.
 
 **Who it's for:** anyone running Hyprland they set up themselves, whether from the example
 config Hyprland ships or from their own Lua, kept in one file or split across several. It

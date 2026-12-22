@@ -616,8 +616,8 @@ Item {
                         wrapMode: Text.WordWrap
                         color: Theme.muted
                         font.pixelSize: Theme.fontSizeSmall
-                        text: "hyprcustard " + App.appVersion + " — a theming GUI for Hyprland, "
-                              + "including the HyprWindowShade shader plugin. It writes into blocks "
+                        text: "hyprcustard " + App.appVersion + " — a desktop you assemble on Hyprland, "
+                              + "added to your own config. It writes into blocks "
                               + "of its own, comments out any line of yours it takes over, and backs "
                               + "each file up first."
                     }

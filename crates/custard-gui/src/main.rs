@@ -1,4 +1,4 @@
-//! hyprcustard — a Qt Quick theming GUI for Hyprland.
+//! hyprcustard — a desktop you assemble on Hyprland, in Qt Quick.
 
 #![deny(missing_docs)]
 
@@ -14,7 +14,7 @@ extern "C" {
 }
 
 const HELP: &str = "\
-hyprcustard - a theming GUI for Hyprland
+hyprcustard - a desktop you assemble on Hyprland
 
 Usage:
   hyprcustard                 open the app, or the window of the one running

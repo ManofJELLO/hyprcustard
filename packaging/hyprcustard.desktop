@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=HyprCustard
-GenericName=Hyprland theming
-Comment=Theme Hyprland: its look, colors, wallpaper, animations and shaders
+GenericName=Desktop settings
+Comment=Set up and theme your Hyprland desktop: bar, wallpaper, colors, lock screen, keys and more
 Exec=hyprcustard
 Icon=hyprcustard
 Terminal=false

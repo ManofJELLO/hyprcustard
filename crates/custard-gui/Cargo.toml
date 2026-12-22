@@ -1,6 +1,6 @@
 [package]
 name = "custard-gui"
-description = "Qt Quick front end for theming Hyprland"
+description = "Qt Quick front end for assembling and theming a Hyprland desktop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

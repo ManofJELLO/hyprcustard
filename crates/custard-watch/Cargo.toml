@@ -1,6 +1,6 @@
 [package]
 name = "custard-watch"
-description = "Keeps the desktop's colors matching the wallpaper, for hyprcustard"
+description = "hyprcustard's background helper: colors that follow the wallpaper, clipboard keeping and Wi-Fi joins"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
