@@ -71,11 +71,12 @@ pub enum Action {
     SystemPanel,
     SoundPanel,
     WirelessPanel,
+    WindowSwitcher,
 }
 
 impl Action {
     /// Every action, in the page's order.
-    pub const ALL: [Action; 26] = [
+    pub const ALL: [Action; 27] = [
         Action::VolumeUp,
         Action::VolumeDown,
         Action::Mute,
@@ -102,6 +103,7 @@ impl Action {
         Action::SystemPanel,
         Action::SoundPanel,
         Action::WirelessPanel,
+        Action::WindowSwitcher,
     ];
 
     /// What the page and the bar's hotkey list call it.
@@ -133,6 +135,7 @@ impl Action {
             Action::SystemPanel => "System stats and hotkeys",
             Action::SoundPanel => "Sound panel",
             Action::WirelessPanel => "Wi-Fi and Bluetooth",
+            Action::WindowSwitcher => "Window switcher",
         }
     }
 
@@ -192,6 +195,7 @@ impl Action {
             Action::PowerMenu => "SUPER + BackSpace",
             Action::Notifications => "SUPER + N",
             Action::SystemPanel => "SUPER + slash",
+            Action::WindowSwitcher => "ALT + Tab",
             Action::DoNotDisturb | Action::SoundPanel | Action::WirelessPanel => "",
         }
     }
@@ -457,6 +461,9 @@ pub fn command(
         Action::SystemPanel => bar("system", "toggle").ok_or(BAR),
         Action::SoundPanel => bar("sound", "toggle").ok_or(BAR),
         Action::WirelessPanel => bar("wireless", "toggle").ok_or(BAR),
+        // What a script would run; the key itself goes through Hyprland's
+        // globals (see `switcher`).
+        Action::WindowSwitcher => bar("switcher", "next").ok_or(BAR),
         // Those that start an app were all answered above.
         _ => Err("Nothing does this"),
     }
@@ -512,6 +519,10 @@ pub fn body(s: &KeySettings, tools: &Tools) -> String {
     );
     for k in s.keys.iter().filter(|k| k.enabled && !k.key.is_empty()) {
         let Ok(command) = command(k.action, tools, &s.shots) else { continue };
+        if k.action == Action::WindowSwitcher {
+            out.extend(switcher(&k.key));
+            continue;
+        }
         let mut options = format!("description = {}", lua_quote(k.action.label()));
         if k.action.when_locked() {
             options.push_str(", locked = true");
@@ -526,6 +537,92 @@ pub fn body(s: &KeySettings, tools: &Tools) -> String {
         ));
     }
     out
+}
+
+/// The submap the window switcher's keys are in while it is open.
+pub const SWITCH_SUBMAP: &str = "hyprcustard-switch";
+
+/// The keys of a modifier in the window switcher's combination, left and
+/// right: let go of either, and the switcher switches. None for Shift, which
+/// only turns it backwards, and for what is no modifier.
+fn held(modifier: &str) -> Option<[&'static str; 2]> {
+    Some(match modifier.to_uppercase().as_str() {
+        "ALT" | "MOD1" => ["Alt_L", "Alt_R"],
+        "SUPER" | "MOD4" | "WIN" | "LOGO" => ["Super_L", "Super_R"],
+        "CTRL" | "CONTROL" => ["Control_L", "Control_R"],
+        _ => return None,
+    })
+}
+
+/// The combinations the window switcher's `key` binds: the key, and the
+/// same with Shift to go back when it has no Shift already. None for a key
+/// with no modifier to hold.
+pub fn switcher_keys(key: &str) -> Option<Vec<String>> {
+    let parts: Vec<&str> = key.split('+').map(str::trim).filter(|p| !p.is_empty()).collect();
+    let (last, mods) = parts.split_last()?;
+    mods.iter().find(|m| held(m).is_some())?;
+    let mods = mods.join(" + ");
+    let shifted = mods.to_uppercase().split(" + ").any(|m| m == "SHIFT");
+    let mut out = vec![format!("{mods} + {last}")];
+    if !shifted {
+        out.push(format!("{mods} + SHIFT + {last}"));
+    }
+    Some(out)
+}
+
+/// The window switcher's lines for `key`, such as `ALT + Tab`: the key, and
+/// with Shift added, open the bar's switcher and put Hyprland in a submap of
+/// its own, where they go on and back, letting go of a modifier switches,
+/// and Escape leaves things as they were. None for a key with no modifier
+/// to hold.
+///
+/// Letting go and Escape ignore the modifiers still down: Shift, the other
+/// hand's key, or a second modifier let go of first all still switch.
+pub fn switcher(key: &str) -> Option<String> {
+    let combos = switcher_keys(key)?;
+    let parts: Vec<&str> = key.split('+').map(str::trim).filter(|p| !p.is_empty()).collect();
+    let (last, mods) = parts.split_last()?;
+    let held: Vec<&str> = mods.iter().filter_map(|m| held(m)).flatten().collect();
+    let global = |name: &str| format!("hl.dsp.global(\"hyprcustard:switch-{name}\")");
+    let then = |name: &str, submap: &str, indent: &str| {
+        format!(
+            "function()\n{indent}    hl.dispatch({})\n{indent}    hl.dispatch(hl.dsp.submap({}))\n{indent}end",
+            global(name),
+            lua_quote(submap)
+        )
+    };
+    let mods = mods.join(" + ");
+    let mut out = format!(
+        "-- The window switcher in hyprcustard's bar: hold {mods}, press {last} to go on{}, and\n\
+         -- let go to switch. Escape leaves things as they were.\n",
+        if combos.len() > 1 { " (with Shift to go back)" } else { "" }
+    );
+    let labels = [Action::WindowSwitcher.label(), "Window switcher, backwards"];
+    for ((combo, name), label) in combos.iter().zip(["next", "prev"]).zip(labels) {
+        out.push_str(&format!(
+            "hl.bind({}, {}, {{ description = {} }})\n",
+            lua_quote(combo),
+            then(name, SWITCH_SUBMAP, ""),
+            lua_quote(label)
+        ));
+    }
+    out.push_str(&format!("hl.define_submap({}, function()\n", lua_quote(SWITCH_SUBMAP)));
+    for (combo, name) in combos.iter().zip(["next", "prev"]) {
+        out.push_str(&format!("    hl.bind({}, {})\n", lua_quote(combo), global(name)));
+    }
+    for k in held {
+        out.push_str(&format!(
+            "    hl.bind({}, {}, {{ release = true, transparent = true, ignore_mods = true }})\n",
+            lua_quote(k),
+            then("commit", "reset", "    ")
+        ));
+    }
+    out.push_str(&format!(
+        "    hl.bind(\"Escape\", {}, {{ ignore_mods = true }})\n",
+        then("cancel", "reset", "    ")
+    ));
+    out.push_str("end)\n");
+    Some(out)
 }
 
 /// The config with the block written from `s`, or taken out when no key is
@@ -659,6 +756,7 @@ pub fn recognize(command: &str) -> Option<Action> {
             ("system", _) => Action::SystemPanel,
             ("sound", _) => Action::SoundPanel,
             ("wireless", _) => Action::WirelessPanel,
+            ("switcher", _) => Action::WindowSwitcher,
             ("media", "toggle") => Action::PlayPause,
             ("media", "next") => Action::NextTrack,
             ("media", "previous") => Action::PreviousTrack,
@@ -666,6 +764,9 @@ pub fn recognize(command: &str) -> Option<Action> {
             ("brightness", "down") => Action::BrightnessDown,
             _ => return None,
         });
+    }
+    if lower.contains("hyprcustard:switch-") {
+        return Some(Action::WindowSwitcher);
     }
     if let Some((_, id)) = lower.split_once(default_apps::OPEN) {
         if word(crate::colors::follow::PROGRAM) {
@@ -805,8 +906,27 @@ pub fn yours(live: Vec<Live>, written: &str) -> Vec<Live> {
             Some((mods, name, command))
         })
         .collect();
+    // The window switcher's keys run Lua functions of the block's.
+    let mut functions: Vec<(u32, String)> = written
+        .lines()
+        .filter_map(|l| {
+            let rest = l.trim().strip_prefix("hl.bind(")?;
+            let key = crate::walls::startup::lua_string(rest)?;
+            l.contains(", function()").then_some(())?;
+            hotkeys::split_key(&key)
+        })
+        .collect();
     live.into_iter()
         .filter(|l| {
+            if l.function.is_some() {
+                let mine = functions
+                    .iter()
+                    .position(|(m, k)| *m == l.mods && k.eq_ignore_ascii_case(&l.key));
+                if let Some(i) = mine {
+                    functions.remove(i);
+                    return false;
+                }
+            }
             let mine = ours.iter().position(|(m, k, c)| {
                 *m == l.mods && k.eq_ignore_ascii_case(&l.key) && l.command() == Some(c)
             });
@@ -816,6 +936,15 @@ pub fn yours(live: Vec<Live>, written: &str) -> Vec<Live> {
             mine.is_none() && l.submap.is_empty()
         })
         .collect()
+}
+
+/// The combinations `k` binds: its key, and for the window switcher the
+/// backwards one too.
+fn combos(k: &Key) -> Vec<String> {
+    match k.action {
+        Action::WindowSwitcher => switcher_keys(&k.key).unwrap_or_else(|| vec![k.key.clone()]),
+        _ => vec![k.key.clone()],
+    }
 }
 
 /// The notes, one per key. `theirs` are the user's own keys ([`yours`]).
@@ -828,8 +957,10 @@ pub fn notes(s: &KeySettings, tools: &Tools, theirs: &[Live]) -> Vec<Note> {
         .map(|k| {
             let does = |l: &Live| l.command().and_then(|c| recognize(c).or_else(|| opens(c)));
             let same = |l: &Live| {
-                hotkeys::split_key(&k.key)
-                    .is_some_and(|(m, name)| m == l.mods && name.eq_ignore_ascii_case(&l.key))
+                combos(k)
+                    .iter()
+                    .filter_map(|c| hotkeys::split_key(c))
+                    .any(|(m, name)| m == l.mods && name.eq_ignore_ascii_case(&l.key))
             };
             let mut note = Note {
                 needs: command(k.action, tools, &s.shots).err().unwrap_or("").to_string(),
@@ -862,15 +993,21 @@ pub fn suggest(s: &KeySettings, notes: &[Note]) -> KeySettings {
         .keys
         .iter()
         .filter(|k| k.enabled)
-        .filter_map(|k| hotkeys::split_key(&k.key))
+        .flat_map(combos)
+        .filter_map(|c| hotkeys::split_key(&c))
         .map(|(m, k)| (m, k.to_ascii_lowercase()))
         .collect();
     for (k, note) in next.keys.iter_mut().zip(notes) {
         if k.enabled || !note.needs.is_empty() || !note.yours.is_empty() || !note.clash.is_empty() {
             continue;
         }
-        let Some((mods, name)) = hotkeys::split_key(&k.key) else { continue };
-        if used.insert((mods, name.to_ascii_lowercase())) {
+        let wanted: Option<Vec<(u32, String)>> = combos(k)
+            .iter()
+            .map(|c| hotkeys::split_key(c).map(|(m, n)| (m, n.to_ascii_lowercase())))
+            .collect();
+        let Some(wanted) = wanted else { continue };
+        if wanted.iter().all(|w| !used.contains(w)) {
+            used.extend(wanted);
             k.enabled = true;
         }
     }
@@ -1003,6 +1140,66 @@ mod tests {
         assert!(of(Action::Clipboard, &tools(&["cliphist", "wl-copy"])).is_ok());
         let t = Tools { backlight: false, ..tools(&["brightnessctl"]) };
         assert!(of(Action::BrightnessUp, &t).is_err());
+    }
+
+    #[test]
+    fn the_window_switcher_holds_its_modifier_and_lets_go_to_switch() {
+        let lua = switcher("ALT + Tab").unwrap();
+        assert!(lua.contains("hl.bind(\"ALT + SHIFT + Tab\""), "{lua}");
+        assert!(lua.contains(&format!("hl.define_submap(\"{SWITCH_SUBMAP}\"")));
+        // Letting go of either Alt switches, whatever else is still down.
+        for k in ["Alt_L", "Alt_R"] {
+            assert!(lua.contains(&format!("hl.bind(\"{k}\", function()")), "{lua}");
+        }
+        assert!(lua.contains("{ release = true, transparent = true, ignore_mods = true }"));
+        assert_eq!(lua.matches("hyprcustard:switch-commit").count(), 2);
+        // Escape works with Alt still held.
+        assert!(lua.contains("hl.bind(\"Escape\", function()"));
+        assert!(lua.contains("end, { ignore_mods = true })"));
+        assert_eq!(recognize(&lua), Some(Action::WindowSwitcher));
+        // Shift already in it, written first: no way back, and the Super
+        // keys are the ones let go.
+        let lua = switcher("SHIFT + SUPER + Tab").unwrap();
+        assert!(!lua.contains("switch-prev") && lua.contains("hl.bind(\"Super_R\""), "{lua}");
+        // Two to hold: letting go of either switches.
+        let lua = switcher("SUPER + CTRL + Tab").unwrap();
+        assert!(lua.contains("\"Super_L\"") && lua.contains("\"Control_R\""), "{lua}");
+        // Nothing to hold, nothing written.
+        assert!(switcher("F12").is_none() && switcher("SHIFT + Tab").is_none());
+        let s = KeySettings {
+            keys: vec![Key { action: Action::WindowSwitcher, key: "F12".into(), enabled: true }],
+            shots: SHOTS.into(),
+        };
+        let t = Tools { bar: Some("qs ipc -p /b call".into()), ..Tools::default() };
+        assert!(!body(&s, &t).contains("hl.bind"));
+    }
+
+    #[test]
+    fn the_window_switchers_own_keys_are_not_yours_and_its_back_key_can_clash() {
+        let s = with(&[(Action::WindowSwitcher, "ALT + Tab")]);
+        let t = Tools { bar: Some("qs ipc -p /b call".into()), ..Tools::default() };
+        let written = body(&s, &t);
+        let function = |mods, key: &str, line| Live {
+            mods,
+            key: key.into(),
+            dispatcher: "function: 0x1".into(),
+            function: Some(("/c/hyprland.lua".into(), line, line + 3)),
+            ..Default::default()
+        };
+        // ALT is 8, SHIFT 1.
+        let ours = vec![function(8, "Tab", 10), function(9, "Tab", 14)];
+        assert!(yours(ours, &written).is_empty());
+        let n = notes(&s, &t, &yours(vec![live(9, "Tab", "rofi -show window")], &written));
+        let n = &n[Action::ALL.iter().position(|a| *a == Action::WindowSwitcher).unwrap()];
+        assert_eq!(n.clash.len(), 1, "{n:?}");
+        // The suggestions leave it off while another key has its back key.
+        let s = with(&[(Action::Launcher, "ALT + SHIFT + Tab")]);
+        let free = vec![Note::default(); s.keys.len()];
+        let on = |s: &KeySettings| {
+            s.keys.iter().find(|k| k.action == Action::WindowSwitcher).unwrap().enabled
+        };
+        assert!(!on(&suggest(&s, &free)));
+        assert!(on(&suggest(&with(&[(Action::Launcher, "SUPER + Space")]), &free)));
     }
 
     #[test]

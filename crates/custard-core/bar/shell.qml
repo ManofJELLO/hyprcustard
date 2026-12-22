@@ -43,6 +43,10 @@ ShellRoot {
     // Wi-Fi and Bluetooth, under the wireless mark.
     WirelessPanel { id: wirelessWindow }
 
+    // Alt+Tab: the open windows as live pictures (the Keys page's Window
+    // switcher key).
+    Switcher { id: switcherWindow }
+
     // The volume or the brightness, for a moment, as a key changes it.
     LevelPopup {
         id: levelWindow
@@ -99,6 +103,15 @@ ShellRoot {
         function toggle(): void { noteCenter.toggleHotkeys(); }
         function open(): void { noteCenter.openHotkeys(); }
         function close(): void { noteCenter.closePanel(); }
+    }
+    // `... call switcher next`, `prev`, `commit` or `cancel`: the window
+    // switcher, as its keys work it.
+    IpcHandler {
+        target: "switcher"
+        function next(): void { switcherWindow.next(); }
+        function prev(): void { switcherWindow.prev(); }
+        function commit(): void { switcherWindow.commit(); }
+        function cancel(): void { switcherWindow.cancel(); }
     }
     // `... call brightness up` or `down`: the backlight, a step.
     IpcHandler {

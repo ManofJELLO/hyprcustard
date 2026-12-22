@@ -75,6 +75,8 @@ pub struct Settings {
     pub lock: crate::lock::LockSettings,
     /// What happens when nobody is at the desk, where hypridle uses it.
     pub idle: crate::idle::IdleSettings,
+    /// The night light's schedule, on the Displays page.
+    pub night: crate::night_light::NightSettings,
 }
 
 /// One opacity shared by the bar, popups, terminals, the app's cards and
@@ -187,6 +189,7 @@ impl Default for Settings {
             opacity: OpacitySync::default(),
             lock: crate::lock::LockSettings::default(),
             idle: crate::idle::IdleSettings::default(),
+            night: crate::night_light::NightSettings::default(),
         }
     }
 }
@@ -270,6 +273,7 @@ impl Settings {
         self.opacity = self.opacity.sanitized();
         self.lock = self.lock.sanitized();
         self.idle = self.idle.sanitized();
+        self.night = self.night.sanitized();
         self.font_by_style.retain(|f| STYLE_FONTS.contains(&f.as_str()));
         self
     }

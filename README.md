@@ -30,7 +30,10 @@ What you can do with it:
   touchscreen and drawing tablet settings when you have one. A change that could lock you out
   goes back by itself unless you keep it.
 * **Displays**: a picture of your screens to drag into place, with each one's resolution, refresh
-  rate, scale and rotation. A screen that goes dark comes back by itself.
+  rate, scale and rotation. A screen that goes dark comes back by itself. A night light that warms
+  the screen from the evening to the morning, through hyprsunset.
+* **Sound**: the speakers and microphone everything uses, remembered after you log in again, and
+  how each sound card or headset is used: off, stereo, surround or HDMI.
 * **Window rules**: change the look for some windows, layers or workspaces only, such as a
   see-through terminal, blur behind the bar, or no gaps when a workspace has one window.
 * **Animations**: every Hyprland animation, its speed, style and curve, with a curve editor and
@@ -57,6 +60,8 @@ What you can do with it:
   lock, turn the screen off or suspend after the times you choose. Both are optional.
 * **Hotkeys**: keys for volume, brightness, screenshots, clipboard history, your default apps,
   the lock screen and the bar's panels, and a list on the bar of what every hotkey you have does.
+* **Window switcher**: Alt+Tab shows your open windows as live pictures, the last used first;
+  let go of Alt to switch.
 * **Clipboard**: what you copied stays after its app closes, without holding up the next copy,
   and a key brings back earlier copies from a history.
 * **Default apps**: which browser, file manager, editor, viewer and terminal things open in, chosen
@@ -86,7 +91,7 @@ The app itself comes in three styles, and so do its bar, its Qt style and its GT
 - [Overview](#overview)
 - Appearance: [Themes](#themes) · [Wallpaper](#wallpaper) · [Colors](#colors) · [Look](#look) · [Animation](#animation) · [Window rules](#window-rules) · [Title bars](#title-bars) · [Effects](#effects) · [Shaders](#shaders) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt)
 - Desktop: [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys) · [Default apps](#default-apps) · [Fishsticks & Custard](#fishsticks--custard)
-- System: [Displays](#displays) · [Behavior](#behavior) · [Input](#input) · [Plugins](#plugins) · [Settings](#settings)
+- System: [Displays](#displays) · [Sound](#sound) · [Behavior](#behavior) · [Input](#input) · [Plugins](#plugins) · [Settings](#settings)
 - [Command line](#command-line) · [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
 
 The sections follow the app's sidebar.
@@ -817,6 +822,12 @@ block of its own.
 * **Clipboard history** (Super+V) opens the bar's launcher on what you copied before, kept by
   cliphist; pick one and it is on the clipboard again. It needs the bar, cliphist and
   wl-clipboard. The [Overview](#overview) sets up the keeping.
+* **Window switcher** (Alt+Tab): hold Alt and press Tab, and the bar shows your open windows as
+  live pictures, the last used first. Tab goes on, Shift+Tab back, and letting go of Alt switches;
+  Escape leaves things as they were, and a click on a picture switches to it.
+  The keys stay with Hyprland, in a submap of their own, so the window in front keeps the
+  keyboard and a quick Alt+Tab still switches before the pictures show. It needs the bar, and a
+  key held down with it (Alt, Super or Ctrl).
 
 **Shader keys** toggle a shader on the focused window, and **At session start** holds calls to run
 when your session starts, such as a shader for every window of one app. **Try it** runs one
@@ -880,6 +891,26 @@ Nothing happens until you press **Apply**. That changes the screens and asks **K
 settings?**; without an answer they go back after 15 seconds, even if hyprcustard has closed. Once
 kept, they are written to a block of their own after your `hl.monitor` lines, which stay as they
 are. **Go back to my own lines** takes the block out again.
+
+**Night light**, at the bottom, saves at once. **On a schedule** warms the screen from the time you
+pick in the evening until the one in the morning, through hyprsunset, to the warmth you set (the
+bar's night light uses the same). hyprsunset reads only `~/.config/hypr/hyprsunset.conf`, so while
+the schedule is on that file is hyprcustard's; one of your own waits as `hyprsunset.conf.yours` and
+comes back when you turn the schedule off. hyprsunset starts at login from the `HyprCustard
+desktop` block, unless your config or systemd starts it already. The bar's night light button
+still turns it on or off until the next change.
+
+## Sound
+
+The speakers and microphone apps use, and what each sound device is set to, from PipeWire. A
+choice is made at once, and WirePlumber remembers it after you log in again.
+
+* **Output** and **Input** are the defaults. One you chose that is not connected, such as a
+  Bluetooth headset that is off, stays chosen and comes back by itself when it is; the page says
+  what is used until then.
+* **Sound devices** sets how each sound card, HDMI output or headset is used: off, stereo,
+  surround, digital, or a headset's music or call mode. Ways that need something plugged in that
+  is not are left out. When every device is off, nothing can play, and the page says so.
 
 ## Behavior
 
@@ -983,6 +1014,8 @@ Only one copy runs at a time: starting it again shows the window that is already
 | A default app | Choose **Not chosen** on the Default apps page |
 | The keyring | Choose **Not chosen** under Keyring on the Default apps page |
 | An app at login | Turn it back on, or **Remove** one you added, on the Default apps page |
+| The night light's schedule | Turn **On a schedule** off on the Displays page; your own `hyprsunset.conf` comes back |
+| The default speakers or microphone | Choose another on the Sound page |
 | A program started from the Overview | **Take it out** on the Overview page |
 | The desktop's default fonts in `fonts.conf` | Turn the setting off on the Themes page |
 | A theme used on the GTK and Qt page | Use your old one again on the same page; Kvantum's and qt6ct's settings are backed up first |
@@ -996,7 +1029,7 @@ written:
 * It removes every block the app wrote, in `hyprland.lua` and every file it loads.
 * It puts back each line of yours the app commented out, exactly as it was.
 * It removes the lines that load its colors in other apps, and its fonts block.
-* It takes its lock screen and idle configs out, and puts yours back if you had any.
+* It takes its lock screen, idle and night light configs out, and puts yours back if you had any.
 
 Each file is backed up first. Reload Hyprland afterwards. What it leaves is listed too:
 themes, icons, cursors, fonts, default apps, the keyring and apps at login you picked, which are

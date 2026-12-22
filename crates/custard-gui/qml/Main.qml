@@ -73,7 +73,8 @@ ApplicationWindow {
         { key: "keys", label: "Keys", hint: "Hotkeys, startup", section: "Desktop", saves: "mixed" },
         { key: "apps", label: "Default apps", hint: "What opens what", section: "Desktop", saves: "now" },
         { key: "fishsticks", label: "Fishsticks", hint: "Voice assistant", section: "Desktop", saves: "mixed" },
-        { key: "displays", label: "Displays", hint: "Screens and scale", section: "System", saves: "apply" },
+        { key: "displays", label: "Displays", hint: "Screens, night light", section: "System", saves: "mixed" },
+        { key: "sound", label: "Sound", hint: "Speakers and microphone", section: "System", saves: "now" },
         { key: "behavior", label: "Behavior", hint: "Layouts, focus, keys", section: "System", saves: "save" },
         { key: "input", label: "Input", hint: "Keyboard and mouse", section: "System", saves: "save" },
         { key: "plugins", label: "Plugins", hint: "Install, update", section: "System", saves: "" },
@@ -703,6 +704,10 @@ ApplicationWindow {
                 LazyPage {
                     margins: Theme.pageMargin
                     DisplaysPage {}
+                }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    SoundPage {}
                 }
                 LazyPage {
                     margins: Theme.pageMargin

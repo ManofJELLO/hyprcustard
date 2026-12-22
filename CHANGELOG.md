@@ -3,8 +3,21 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.42.0
 
+- **Window switcher.** Alt+Tab shows your open windows as live pictures in
+  the bar's style, the last used first. Tab goes on, Shift+Tab back, letting
+  go of Alt switches, and Escape leaves things as they were. Turn it on with
+  the Window switcher key on the Keys page; it needs the bar. The keys stay
+  with Hyprland, in a submap of their own, so a quick Alt+Tab still
+  switches.
+- **Sound page.** Choose the speakers and microphone everything uses, kept
+  after you log in again, and how each sound card, HDMI output or headset is
+  used. It says when the device you chose is not connected, or when every
+  device is off and nothing can play.
+- **Night light schedule.** The Displays page warms the screen from an
+  evening time to a morning one, through hyprsunset, at the bar's warmth. Your
+  own hyprsunset.conf waits aside while the schedule is on.
 - **Keyring.** The Default apps page picks the program that keeps the
   passwords apps save, such as your browser's, mail's and Git's: GNOME
   Keyring, KeePassXC, KWallet or oo7, whichever are installed. Plain Hyprland
@@ -17,6 +30,9 @@ workflow puts each version's section on its GitHub release.
   the way every desktop understands, and adds any installed app. One your
   config already starts is skipped, and under uwsm, which starts them itself,
   nothing is added. The Overview warns when some ask and nothing starts them.
+- **Fishsticks & Custard 0.24.** The FSC page offers its new voice settings:
+  interrupting a reply by talking over it, spoken commands such as "stop" and
+  "louder", and the voice's volume.
 - **Custard Qt style: alternating row colors stay inside a list's well.**
   They squared off its rounded corners and covered its shading, or
   Neubrutalism's outline, on every other row, so the edge looked dashed.

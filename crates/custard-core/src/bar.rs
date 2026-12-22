@@ -113,6 +113,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Panel.qml", include_str!("../bar/Panel.qml").as_bytes()),
     ("Launcher.qml", include_str!("../bar/Launcher.qml").as_bytes()),
     ("PowerMenu.qml", include_str!("../bar/PowerMenu.qml").as_bytes()),
+    ("Switcher.qml", include_str!("../bar/Switcher.qml").as_bytes()),
     ("WirelessMark.qml", include_str!("../bar/WirelessMark.qml").as_bytes()),
     ("WifiBackend.qml", include_str!("../bar/WifiBackend.qml").as_bytes()),
     ("WifiNm.qml", include_str!("../bar/WifiNm.qml").as_bytes()),
@@ -1605,7 +1606,9 @@ mod tests {
             file(name).contains(&format!("WlrLayershell.namespace: \"{layer}\""))
         };
         assert!(named("Bar.qml", BAR_LAYER));
-        for menu in ["Launcher", "PowerMenu", "SoundPanel", "WirelessPanel", "LevelPopup"] {
+        for menu in
+            ["Launcher", "PowerMenu", "SoundPanel", "WirelessPanel", "LevelPopup", "Switcher"]
+        {
             assert!(named(&format!("{menu}.qml"), MENU_LAYER), "{menu}");
         }
         for note in ["NotificationPanel.qml", "NotificationPopups.qml"] {

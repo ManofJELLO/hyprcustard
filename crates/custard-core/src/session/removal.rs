@@ -27,6 +27,8 @@ pub(super) struct Plan {
     /// hyprlock's and hypridle's configs, where they load the app's: the
     /// user's own comes back, or the file goes.
     confs: Vec<Conf>,
+    /// hyprsunset's, when the night light's schedule wrote it.
+    night: Option<crate::night_light::Conf>,
     kept: Vec<String>,
 }
 
@@ -42,6 +44,13 @@ impl Plan {
                     format!("your own {} config put back", c.program)
                 } else {
                     format!("what it has {} do", c.program)
+                }],
+            }))).chain(self.night.iter().map(|c| json!({
+                "path": paths::contract(&c.main),
+                "what": [if c.aside.exists() {
+                    "your own hyprsunset config put back"
+                } else {
+                    "the night light's schedule"
                 }],
             }))).collect::<Vec<_>>(),
             "kept": self.kept,
@@ -75,7 +84,7 @@ impl Session {
         match name {
             "app.removePlan" => {
                 let plan = self.removal_plan()?;
-                let n = plan.edits.len() + plan.confs.len();
+                let n = plan.edits.len() + plan.confs.len() + usize::from(plan.night.is_some());
                 self.removal = Some(plan.view());
                 Ok(Some(if n == 0 {
                     "hyprcustard has nothing in your config to take out".into()
@@ -209,7 +218,8 @@ impl Session {
             .into_iter()
             .filter(|c| c.owner() == Owner::Ours)
             .collect();
-        Ok(Plan { edits, confs, kept })
+        let night = Some(crate::night_light::Conf::of()).filter(|c| c.ours());
+        Ok(Plan { edits, confs, night, kept })
     }
 
     /// Take the app out: back each file up and write it, then read
@@ -228,7 +238,8 @@ impl Session {
                 .edits
                 .iter()
                 .map(|e| e.path.as_path())
-                .chain(ahead.confs.iter().map(|c| c.main.as_path())),
+                .chain(ahead.confs.iter().map(|c| c.main.as_path()))
+                .chain(ahead.night.iter().map(|c| c.main.as_path())),
         )?;
         // Following the wallpaper also runs at login outside Hyprland's
         // config: stopped first, the way its own switch does.
@@ -264,10 +275,19 @@ impl Session {
                 });
             }
         }
+        if let Some(night) = &plan.night {
+            let back = night.take_out()?;
+            if crate::night_light::running() {
+                use crate::night_light::{run_later, Run};
+                run_later(if back { Run::Restart } else { Run::Stop });
+            }
+            self.settings.night.schedule = false;
+            self.settings.save()?;
+        }
         self.removal = None;
         self.reload_from_disk()?;
         self.refresh_desk();
-        let n = plan.edits.len() + plan.confs.len();
+        let n = plan.edits.len() + plan.confs.len() + usize::from(plan.night.is_some());
         Ok(if n == 0 {
             "hyprcustard had nothing in your config to take out".into()
         } else {

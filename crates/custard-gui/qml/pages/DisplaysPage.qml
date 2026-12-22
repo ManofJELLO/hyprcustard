@@ -80,8 +80,9 @@ Item {
             SaveNote {
                 Layout.fillWidth: true
                 label: "Own Apply"
-                text: "Changes wait here until you press Apply. You then have 15 seconds to keep them: "
-                      + "if a screen goes dark, do nothing, and everything goes back by itself."
+                text: "Changes to the screens wait until you press Apply. You then have 15 seconds to keep "
+                      + "them: if a screen goes dark, do nothing, and everything goes back by itself. The "
+                      + "night light, at the bottom, saves at once."
             }
 
             EmptyState {
@@ -352,6 +353,108 @@ Item {
                                                "Take it out", false,
                                                function () { App.run("displays.takeOut", {}) })
                     }
+                }
+            }
+
+            Card {
+                id: nightCard
+                Layout.fillWidth: true
+                readonly property var night: (App.state.sound || ({})).night || ({})
+                // Every half hour, and the time chosen if it falls between.
+                function times(now) {
+                    let out = []
+                    for (let i = 0; i < 48; ++i) {
+                        const t = String(Math.floor(i / 2)).padStart(2, "0") + (i % 2 ? ":30" : ":00")
+                        out.push(t)
+                    }
+                    if (now && out.indexOf(now) < 0) {
+                        out.push(now)
+                        out.sort()
+                    }
+                    return out
+                }
+                readonly property var fromTimes: nightCard.times(nightCard.night.from || "21:00")
+                readonly property var toTimes: nightCard.times(nightCard.night.to || "07:00")
+
+                title: "Night light"
+                subtitle: "Warms the screen in the evening, through hyprsunset, and gives it its own "
+                          + "colors back in the morning. Saves at once, unlike the screens above. The "
+                          + "bar's night light button still turns it on or off until the next change."
+
+                Text {
+                    width: parent.width
+                    visible: nightCard.night.installed === false
+                    wrapMode: Text.WordWrap
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: "Needs hyprsunset, which is not installed (the hyprsunset package)."
+                }
+                FieldRow {
+                    width: parent.width
+                    label: "On a schedule"
+                    hint: nightCard.night.theirs === true
+                          ? "Your own hyprsunset.conf is set aside while this is on, and comes back when "
+                            + "you turn it off."
+                          : (nightCard.night.waiting
+                             ? "Your own hyprsunset.conf waits as " + nightCard.night.waiting + "."
+                             : "")
+                    Toggle {
+                        // Off still works once hyprsunset is gone, so your own
+                        // file comes back.
+                        enabled: nightCard.night.installed === true || nightCard.night.schedule === true
+                        checked: nightCard.night.schedule === true
+                        onToggled: App.run("night.set", { schedule: checked })
+                    }
+                }
+                FieldRow {
+                    width: parent.width
+                    label: "Warm from"
+                    Row {
+                        spacing: Theme.controlGap
+                        Choice {
+                            width: 130
+                            labels: nightCard.fromTimes
+                            at: Math.max(0, nightCard.fromTimes.indexOf(nightCard.night.from || "21:00"))
+                            enabled: nightCard.night.installed === true
+                            onChose: function (i) { App.run("night.set", { from: nightCard.fromTimes[i] }) }
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "until"
+                            color: Theme.fgDim
+                            font.pixelSize: Theme.fontSize
+                        }
+                        Choice {
+                            width: 130
+                            labels: nightCard.toTimes
+                            at: Math.max(0, nightCard.toTimes.indexOf(nightCard.night.to || "07:00"))
+                            enabled: nightCard.night.installed === true
+                            onChose: function (i) { App.run("night.set", { to: nightCard.toTimes[i] }) }
+                        }
+                    }
+                }
+                LabeledSlider {
+                    width: parent.width
+                    label: "Warmth (K)"
+                    from: 2500
+                    to: 6000
+                    stepSize: 100
+                    integer: true
+                    enabled: nightCard.night.installed === true
+                    value: nightCard.night.temperature || 4000
+                    markValue: 4000
+                    onSettled: function (v) { App.run("night.set", { temperature: Math.round(v) }) }
+                }
+                Text {
+                    width: parent.width
+                    visible: nightCard.night.schedule === true
+                    wrapMode: Text.WordWrap
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: nightCard.night.fromBlock === true
+                          ? "hyprsunset starts at login from the HyprCustard desktop block in "
+                            + App.configPathDisplay + "."
+                          : "Your config or systemd starts hyprsunset at login already."
                 }
             }
 

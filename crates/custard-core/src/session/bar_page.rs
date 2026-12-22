@@ -725,9 +725,17 @@ impl Session {
         let next: bar::BarSettings = serde_json::from_value(merged)
             .map_err(|e| Error::other(format!("not a valid bar choice: {e}")))?;
         let next = next.sanitized();
+        let warmth = next.night_light_temperature != self.settings.bar.night_light_temperature;
         if next != self.settings.bar {
             self.settings.bar = next;
             self.settings.save()?;
+        }
+        // The night light's schedule warms the screen as much.
+        let night = crate::night_light::Conf::of();
+        if warmth && self.settings.night.schedule && night.ours() {
+            let kelvin = self.settings.bar.night_light_temperature;
+            night.set_up(&crate::night_light::render(&self.settings.night, kelvin))?;
+            crate::night_light::run_later(crate::night_light::Run::Restart);
         }
         let home = paths::apps_config_home();
         if bar::installed(&home) {

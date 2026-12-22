@@ -885,12 +885,16 @@ fn function_in(text: &str, name: &str, first: usize, last: usize) -> Does {
             // The end of a paragraph says little on its own.
             && !at(first.wrapping_sub(2)).trim().starts_with("--")
     });
+    let last = last.min(lines.len());
+    let body = lines.get(first.saturating_sub(1)..last).unwrap_or(&[]).join("\n");
+    // hyprcustard's own, from the Keys page.
+    if body.contains("hyprcustard:switch-") {
+        return does("Desktop", "Window switcher");
+    }
     let said = beside(at(first)).or_else(|| beside(at(last))).or(above.map(str::to_string));
     if let Some(said) = said.filter(|s| !s.is_empty()) {
         return does("Other", said.trim_end_matches('.').to_string());
     }
-    let last = last.min(lines.len());
-    let body = lines.get(first.saturating_sub(1)..last).unwrap_or(&[]).join("\n");
     for (call, label) in [
         ("togglewindowshader(", "Turn the window's shader on or off"),
         ("toggleclassshader(", "Turn an app's shader on or off"),

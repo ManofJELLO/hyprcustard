@@ -53,6 +53,14 @@ impl Session {
                 if let Some(on) = payload.get("enabled").and_then(Value::as_bool) {
                     k.enabled = on;
                 }
+                if k.enabled
+                    && action == keys::Action::WindowSwitcher
+                    && keys::switcher(&k.key).is_none()
+                {
+                    return Err(Error::other(
+                        "the window switcher needs a key held down with it, such as ALT + Tab",
+                    ));
+                }
                 if k.enabled {
                     self.key_ready(action)?;
                 }

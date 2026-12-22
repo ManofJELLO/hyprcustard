@@ -42,6 +42,7 @@ mod keys_page;
 mod opacity;
 mod removal;
 mod report;
+mod sound_page;
 mod style;
 mod themes;
 mod titlebars_page;
@@ -182,6 +183,8 @@ struct Desk {
     run_lines: Vec<crate::desktop::Line>,
     /// The Overview's block starts the apps that ask to start at login.
     login_apps_ours: bool,
+    /// The Sound page: what PipeWire said, read only when it asks.
+    sound: Option<crate::sound::Scan>,
     /// The Lock and idle page: whose configs hyprlock and hypridle are on,
     /// and what the machine can do.
     away: away_page::Away,
@@ -1173,6 +1176,8 @@ impl Session {
         // Past what one `json!` can nest.
         state["guard"] = self.displays_guard_view().unwrap_or_else(|| self.guard_view());
         state["displays"] = self.displays_view();
+        state["sound"] = self.sound_view();
+        state["sound"]["night"] = self.night_view();
         state["input"] = self.input_view();
         state["opacity"] = self.opacity_view();
         state["style"] = self.style_view();
@@ -1401,6 +1406,7 @@ impl Session {
             apps_env: apps_page::Env::read(&text, &tree),
             keyring: self.desk.keyring.take(),
             login_apps: self.desk.login_apps.take(),
+            sound: self.desk.sound.take(),
             login_apps_ours: !crate::desktop::started_by(&text, crate::login_apps::PART).is_empty(),
             key_block: crate::desktop_keys::block_text(&text),
             away: away_page::Away::read(&self.settings.bar),
@@ -2020,6 +2026,8 @@ impl Session {
             "style.set" => self.style_command(payload),
             c if c.starts_with("bars.") => self.titlebars_command(c, payload),
             c if c.starts_with("input.") => self.input_command(c, payload),
+            c if c.starts_with("sound.") => self.sound_command(c, payload),
+            "night.set" => self.night_command(payload),
             "setup.startFromExample" => {
                 let path = self.settings.resolved_config_path();
                 if self.live.version.is_some_and(|v| v < crate::setup::FIRST_LUA) {
