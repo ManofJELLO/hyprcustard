@@ -15,6 +15,14 @@
 #
 # The app runs with the environment it is given: set HOME and the XDG_*
 # folders to render a throwaway profile rather than your own.
+#
+# For pictures of a real setup, such as the README's:
+#   CUSTARD_SHOT_OUTPUT   the private screen's name, such as your monitor's,
+#                         so pages that look for it (Wallpaper) find it
+#   CUSTARD_SHOT_PLUGINS  plugin .so files to load first, separated by spaces,
+#                         so the pages see them loaded
+#   CUSTARD_SHOT_START    a command to run on the private Hyprland while the
+#                         shots are taken, such as your wallpaper program
 set -euo pipefail
 
 out=${1:?usage: scripts/shots <folder> <binary>}
@@ -30,8 +38,12 @@ command -v jq >/dev/null || die "needs jq"
     die "run it inside a Wayland session: the private Hyprland nests in it, with no window of its own"
 
 dir=$(mktemp -d)
-pid=
+pid= start=
 cleanup() {
+    if [ -n "$start" ]; then
+        kill "$start" 2>/dev/null || true
+        wait "$start" 2>/dev/null || true
+    fi
     if [ -n "$pid" ]; then
         kill "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
@@ -82,7 +94,18 @@ for _ in $(seq 75); do
 done
 [ -n "$sig" ] || die "the private Hyprland did not come up"
 
-hyprctl -i "$sig" output create headless >/dev/null
+hyprctl -i "$sig" output create headless ${CUSTARD_SHOT_OUTPUT:-} >/dev/null
+for so in ${CUSTARD_SHOT_PLUGINS:-}; do
+    # `plugin load` returns once the plugin is in, or says why it is not.
+    out_load=$(hyprctl -i "$sig" plugin load "$so")
+    [ "$out_load" = ok ] || die "could not load $so: $out_load"
+done
+if [ -n "${CUSTARD_SHOT_START:-}" ]; then
+    env -u DISPLAY WAYLAND_DISPLAY="$sock" HYPRLAND_INSTANCE_SIGNATURE="$sig" \
+        bash -c "exec $CUSTARD_SHOT_START" >/dev/null 2>&1 </dev/null &
+    start=$!
+    sleep 1.5
+fi
 sleep 0.5
 
 env -u DISPLAY \
@@ -90,3 +113,8 @@ env -u DISPLAY \
     QT_QPA_PLATFORM=wayland CUSTARD_SHOT_DIR="$out" \
     timeout 180 "$bin"
 echo "make shots: $(find "$out" -maxdepth 1 -name '*.png' -newer "$dir" | wc -l) pages in $out"
+# Now and then the app lays itself out at 1172 x 775 though Hyprland asks it
+# for 1180 x 780 (it has not happened with WAYLAND_DEBUG on, so the cause is
+# still open). Fine for checking a page; not for pictures that sit together.
+off=$(find "$out" -maxdepth 1 -name '*.png' -newer "$dir" -exec file {} + | grep -cv ' 1180 x 780,' || true)
+[ "$off" = 0 ] || echo "make shots: $off pages are not 1180 x 780; run it again for pictures to publish" >&2

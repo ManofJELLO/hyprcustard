@@ -34,6 +34,8 @@ What you can do with it:
   see-through terminal, blur behind the bar, or no gaps when a workspace has one window.
 * **Animations**: every Hyprland animation, its speed, style and curve, with a curve editor and
   a preview.
+* **Title bars**: bars on every window or only floating ones, drawn in the app's style, with
+  buttons of your own.
 * **Themes**: one style, one set of fonts and one opacity across the whole desktop. Save the
   whole look under a name, put all or parts of it on again, and share it as a file.
 * **Wallpaper**: browse your wallpapers and put one up, through the wallpaper program you
@@ -52,13 +54,17 @@ What you can do with it:
   choose what it shows, and have it start at login.
 * **Lock screen and idle**: hyprlock in your style, colors, font and wallpaper, and hypridle to
   lock, turn the screen off or suspend after the times you choose. Both are optional.
-* **Hotkeys**: keys for volume, brightness, screenshots, your default apps, the lock screen and the bar's panels, and
-  a list on the bar of what every hotkey you have does.
+* **Hotkeys**: keys for volume, brightness, screenshots, clipboard history, your default apps,
+  the lock screen and the bar's panels, and a list on the bar of what every hotkey you have does.
+* **Clipboard**: what you copied stays after its app closes, without holding up the next copy,
+  and a key brings back earlier copies from a history.
 * **Default apps**: which browser, file manager, editor, viewer and terminal things open in, chosen
   in one place. Apps that run in a terminal work too.
 * **Window shaders**: if you use the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade)
-  plugin, set up its shaders on windows, bars and launchers, tune them with sliders, and preview
-  them on a real window before you save.
+  plugin, set up its shaders on windows, their borders, bars and launchers, tune them with
+  sliders, and preview them on a real window before you save.
+* **Voice assistant**: install and set up [Fishsticks & Custard](https://github.com/ManofJELLO/fishsticks-and-custard),
+  which answers through Claude Code or another agent, and give it keys.
 
 hyprcustard edits your config in clearly marked blocks of its own, backs up every file before
 it writes, and can undo each thing it does.
@@ -76,11 +82,12 @@ The app itself comes in three styles, and so do its bar, its Qt style and its GT
 - [Install](#install) · [What you need](#what-you-need)
 - [First steps](#first-steps) · [How saving works](#how-saving-works) · [What it changes in your files](#what-it-changes-in-your-files)
 - [Overview](#overview)
-- Hyprland: [Look](#look) · [Behavior](#behavior) · [Displays](#displays) · [Window rules](#window-rules) · [Animation](#animation) · [Themes](#themes)
-- Desktop: [Wallpaper](#wallpaper) · [Colors](#colors) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt) · [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys) · [Default apps](#default-apps)
-- Shaders and plugins: [Effects](#effects) · [Shaders](#shaders) · [Plugins](#plugins)
-- [Fishsticks & Custard](#fishsticks--custard) · [Settings](#settings) · [Command line](#command-line)
-- [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
+- Appearance: [Themes](#themes) · [Wallpaper](#wallpaper) · [Colors](#colors) · [Look](#look) · [Animation](#animation) · [Window rules](#window-rules) · [Title bars](#title-bars) · [Effects](#effects) · [Shaders](#shaders) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt)
+- Desktop: [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys) · [Default apps](#default-apps) · [Fishsticks & Custard](#fishsticks--custard)
+- System: [Displays](#displays) · [Behavior](#behavior) · [Input](#input) · [Plugins](#plugins) · [Settings](#settings)
+- [Command line](#command-line) · [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
+
+The sections follow the app's sidebar.
 
 ---
 
@@ -118,13 +125,14 @@ Open it from your app launcher, or run `hyprcustard`.
 
 Every [release](https://github.com/ManofJELLO/hyprcustard/releases) has a
 `hyprcustard-<version>-x86_64.tar.gz` with a `.sha256` beside it. It holds the two programs,
-`hyprcustard` and `custard-watch` (which keeps colors following the wallpaper), plus a desktop
+`hyprcustard` and `custard-watch` (which keeps colors following the wallpaper, keeps what you
+copied, and joins Wi-Fi networks for the bar), plus a desktop
 entry. Put both programs somewhere on your `PATH`, and the desktop entry in
 `~/.local/share/applications/` if you want it in your launcher. They need Qt 6 (Qt Quick and
 Qt Quick Controls) and ffmpeg.
 
 The download is built on Arch Linux against the Qt version Arch has at the time (Qt 6.12 for
-0.20). It uses parts of Qt that change between Qt versions, so it may not start on a
+0.41). It uses parts of Qt that change between Qt versions, so it may not start on a
 distribution with an older Qt. If it doesn't, [build it yourself](#building-it-yourself)
 against your own Qt.
 
@@ -156,7 +164,7 @@ same time.
   holding only its settings would leave Hyprland without your keybinds) and says so at the top
   of the window. With no config at all, it can start one from Hyprland's own example.
 
-  Each release is tested against the Hyprland of its day (0.57 for hyprcustard 0.20).
+  Each release is tested against the Hyprland of its day (0.57 for hyprcustard 0.41).
   Hyprland often renames settings between versions, so on a newer Hyprland the app says, once,
   that it hasn't been tested there.
 * **ffmpeg**, to read wallpapers for colors and make wallpaper previews.
@@ -259,6 +267,8 @@ Settings lists the files the app reads and any it couldn't follow.
 
 ## Overview
 
+![The Overview page](docs/overview.png)
+
 Hyprland gives you windows and workspaces; the rest of a desktop is programs you choose. This
 page, the first one, lists each part and what fills it now: the bar, notifications, launcher,
 wallpaper, voice assistant, lock screen, idle, password prompts, default apps, screenshots,
@@ -273,113 +283,12 @@ clipboard and screen sharing. Every part is optional.
 * For a program that is installed but never started, **Add to my config** starts it at login from
   a `HyprCustard desktop` block, and **Take it out** removes it again. **Copy** gives you the line
   to put in yourself.
+* **Clipboard**: what you copy normally goes when the app you copied from closes. hyprcustard's
+  own keeper, `custard-watch --keep-clipboard`, keeps it, and unlike wl-clip-persist it never
+  holds up your next copy. With cliphist installed, the keeper also gives it each copy, text and
+  pictures, for a history that the Clipboard history key on [Keys](#keys) opens.
 
-## Look
-
-Everything Hyprland draws: gaps, borders and their gradients, rounding, opacity, dimming,
-shadow, glow and blur; wobble and motion blur as windows move; the borders of window groups and
-their tab bar; and the desktop behind it all, the splash, zoom, a screen shader and when the
-cursor hides.
-
-* The values shown are what Hyprland is using right now, wherever they were set: your config, a
-  file it sources, or a change made while running.
-* Changes go onto the desktop as you make them. Turn off **Show changes on the desktop as you
-  make them** if you would rather change values first and see them on Save.
-* A colored bar marks each option set here. **Reset** stops setting one option, **Clear all**
-  stops setting all of them, and **Discard changes** puts the page and the desktop back to what
-  your config says.
-* Colors can be typed as `rrggbbaa`, `rgba(...)`, `0xaarrggbb` or `#aarrggbb`, and a border
-  gradient as `33ccffee 00ff99ee 45deg`.
-
-## Behavior
-
-![The Behavior page](docs/behavior.png)
-
-How Hyprland lays out, focuses and moves windows, and how it answers keys, the cursor and
-gestures. It works like the Look page: the values shown are what Hyprland is using now, changes
-show at once, and only what you change is written, into the same look block.
-
-* **Layout and focus**: dwindle, master or scrolling, each with its own settings below while it
-  is the one in use; which windows may take focus; what happens under a fullscreen window.
-* **Mouse focus**: whether focus follows the pointer, how far it has to move first, and where
-  focus goes when a window closes.
-* **Moving and resizing**, and **snapping** floating windows to each other and the screen's edges.
-* **Window groups**: how windows join and leave groups, and what the tab bar does with a scroll
-  or a middle click.
-* **Swallowing**: a terminal giving its place to the app it starts.
-* **Keys and workspaces**, the **cursor** (when it warps, when it hides) and **touch gestures**.
-
-Behavior settings are not part of a theme, so switching themes never changes your layout.
-
-## Input
-
-Keyboards, mice, touchpads, touchscreens and drawing tablets, again written into the look block.
-
-* **Keyboard layouts**: pick layouts and variants from the ones your system has, the key that
-  switches between them, what Caps Lock does, and a Compose key. Key repeat and Num Lock too.
-* **Mouse**: speed, acceleration, left-handed buttons, scrolling, and rotation for a trackball.
-* **Touchpad**, **touchscreen** and **drawing tablet**: shown only while one is connected.
-* **Cursor problems**: the switches that fix an invisible or flickering cursor, mostly on NVIDIA.
-
-A change that could leave you unable to undo it (a layout you cannot type in, swapped mouse
-buttons, a cursor you cannot see) asks **Keep these settings?** and puts itself back after 15
-seconds if you do not answer. A separate process does the same a few seconds later, so the
-change still goes back if hyprcustard has hung or closed.
-
-## Displays
-
-Where your screens stand and how each one runs. Drag them in the picture: an outline shows where a
-screen will land, always touching another, so the pointer can cross. Click one for its settings:
-
-* **Use it for** a desktop of its own, the same picture as another screen, or nothing (off).
-* **Resolution and refresh rate**, from what the screen offers. A modeline you wrote yourself is
-  listed as your own timing, and kept unless you choose another rate.
-* **Scale**, only the sizes Hyprland can show sharply, and **rotation**.
-* **Adaptive sync**, **10-bit color**, and an exact position in numbers.
-
-Nothing happens until you press **Apply**. That changes the screens and asks **Keep these
-settings?**; without an answer they go back after 15 seconds, even if hyprcustard has closed. Once
-kept, they are written to a block of their own after your `hl.monitor` lines, which stay as they
-are. **Go back to my own lines** takes the block out again.
-
-## Window rules
-
-Change the look for some things only.
-
-* **Windows**, matched by class or title (regular expressions), or by being floating, tiled,
-  fullscreen, a dialog, on a certain workspace, and so on. A window rule can set opacity, border
-  size and color, rounding, shadow, glow, blur, dimming and the animation style.
-* **Layers** such as `waybar`, `rofi` or `notifications`: blur behind them, dimming, and their
-  animation.
-* **Workspaces**, such as `1`, `name:web`, or a selector like `w[tv1]` (one tiled window): gaps,
-  borders, rounding and shadows.
-
-**Common rules** has ready-made ones, such as **No gaps when there is only one window**. Open
-windows and layers are offered by name. Hyprland checks each rule as you make it, so a rule it
-won't accept is turned down with the reason.
-
-Rules you wrote yourself are listed under **In your hyprland.lua** and keep working as they are.
-**Move here** brings one into the app so you can edit it. Your original line is then commented
-out on the next Save, with a note saying where it went.
-
-## Animation
-
-![The Animation page](docs/animation.png)
-
-Every animation Hyprland has, from `global` down to `specialWorkspaceOut`, and where each one's
-settings come from: **set here**, **set in your config**, **inherits from** a parent, or
-**Hyprland's default**. An animation that nothing sets follows its parent, so setting `windows`
-also changes `windowsIn`, `windowsOut` and `windowsMove` until you set one of those itself.
-
-For the animation you select:
-
-* **Animate**, **speed** (in milliseconds), **curve**, and **style**, such as `slide`, `popin`
-  or `slidefade`, with its setting.
-* **Preview**: a stand-in window playing the animation on your curve, at your speed. With live
-  changes on, the real animation is already on your desktop.
-* **The curve**: drag its two control points. A point above the dashed box overshoots.
-  Dragging a curve changes it for everything that uses it. Use **Copy as new curve** to change
-  it for this animation only.
+---
 
 ## Themes
 
@@ -429,8 +338,6 @@ your graphics card, so leave that part off if you don't trust where it came from
 of its shaders, you choose between **Replace mine** (yours is backed up) and **Keep both**. Fonts,
 icons, GTK themes and wallpapers are named, not included: what is missing on your machine is left
 out, and the app says so.
-
----
 
 ## Wallpaper
 
@@ -555,6 +462,144 @@ program, `custard-watch`, does this in the background:
 It starts with Hyprland, or as a systemd user service if you choose. Turning following off stops
 it and removes what starts it.
 
+## Look
+
+Everything Hyprland draws: gaps, borders and their gradients, rounding, opacity, dimming,
+shadow, glow and blur; wobble and motion blur as windows move; the borders of window groups and
+their tab bar; and the desktop behind it all, the splash, zoom, a screen shader and when the
+cursor hides.
+
+* The values shown are what Hyprland is using right now, wherever they were set: your config, a
+  file it sources, or a change made while running.
+* Changes go onto the desktop as you make them. Turn off **Show changes on the desktop as you
+  make them** if you would rather change values first and see them on Save.
+* A colored bar marks each option set here. **Reset** stops setting one option, **Clear all**
+  stops setting all of them, and **Discard changes** puts the page and the desktop back to what
+  your config says.
+* Colors can be typed as `rrggbbaa`, `rgba(...)`, `0xaarrggbb` or `#aarrggbb`, and a border
+  gradient as `33ccffee 00ff99ee 45deg`.
+
+## Animation
+
+![The Animation page](docs/animation.png)
+
+Every animation Hyprland has, from `global` down to `specialWorkspaceOut`, and where each one's
+settings come from: **set here**, **set in your config**, **inherits from** a parent, or
+**Hyprland's default**. An animation that nothing sets follows its parent, so setting `windows`
+also changes `windowsIn`, `windowsOut` and `windowsMove` until you set one of those itself.
+
+For the animation you select:
+
+* **Animate**, **speed** (in milliseconds), **curve**, and **style**, such as `slide`, `popin`
+  or `slidefade`, with its setting.
+* **Preview**: a stand-in window playing the animation on your curve, at your speed. With live
+  changes on, the real animation is already on your desktop.
+* **The curve**: drag its two control points. A point above the dashed box overshoots.
+  Dragging a curve changes it for everything that uses it. Use **Copy as new curve** to change
+  it for this animation only.
+
+## Window rules
+
+Change the look for some things only.
+
+* **Windows**, matched by class or title (regular expressions), or by being floating, tiled,
+  fullscreen, a dialog, on a certain workspace, and so on. A window rule can set opacity, border
+  size and color, rounding, shadow, glow, blur, dimming and the animation style.
+* **Layers** such as `waybar`, `rofi` or `notifications`: blur behind them, dimming, and their
+  animation.
+* **Workspaces**, such as `1`, `name:web`, or a selector like `w[tv1]` (one tiled window): gaps,
+  borders, rounding and shadows.
+
+**Common rules** has ready-made ones, such as **No gaps when there is only one window**. Open
+windows and layers are offered by name. Hyprland checks each rule as you make it, so a rule it
+won't accept is turned down with the reason.
+
+Rules you wrote yourself are listed under **In your hyprland.lua** and keep working as they are.
+**Move here** brings one into the app so you can edit it. Your original line is then commented
+out on the next Save, with a note saying where it went.
+
+## Title bars
+
+Bars along the top of your windows, drawn by CustardBars, a plugin that comes with HyprWindowShade
+(install it from the [Plugins](#plugins) page). A preview shows them as you change them; your
+windows get them when you save.
+
+* **Match the app's style**: the bar and its buttons drawn the way the app draws its own shapes, in
+  your theme's colors, and they follow when the style, theme or color scheme changes. The style
+  brings its own close, maximize and float buttons. Anything set further down the page still wins.
+* **Which windows**: every window, or **floating windows only**, which you can then drag by the
+  bar while tiled windows stay bare.
+* **Buttons**: the style's own, or ones you set: an icon or a picture, and what a click runs.
+  When the style brings its buttons, Save comments out any your `hyprland.lua` adds; bring them
+  here to keep them.
+* **Loading it at login**: if nothing loads your plugins when Hyprland starts, the page shows the
+  line that does and can add it for you.
+
+## Effects
+
+This page is for the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade) plugin,
+which puts GLSL shaders on individual windows, their borders and layers. Install it from the
+[Plugins](#plugins) page. It has four parts:
+
+* **Windows**: rules that put shaders on windows. Match a window by class or title (or the initial ones),
+  then choose a shader for any of the moments the plugin knows: **Always**, **While focused**,
+  **On open**, **On close**, **While moving**, **While fullscreen**, and more. Open window
+  classes are offered by name.
+* **Layers**: shaders and open and close animations on layers such as your bar or launcher,
+  by namespace. Layers that are open now are offered by name.
+* **Borders**: border shaders, which draw an effect on the ring around a window in place of
+  its border. One can follow the focused window, with a second shader over the window's
+  content for presets that come in pairs, and an app can have one on every window. Border
+  shaders are written against Umbriel's border API (a `vec4 border(vec2 uv)` function), so
+  the border effects of Umbriel's collection work; put them in your shader folder or a folder
+  inside it, such as `umbriel/effects`. Saving puts them on your running desktop too. Their
+  colors come from the Colors page. The Keys page can also toggle one on the focused window.
+* **What gets written** shows the exact HyprWindowShade block that Save will write.
+  **Remove managed block** takes it out of your config, and nothing else.
+  **Import rules you wrote by hand** reads shader rules, layer shaders and binds already in your
+  config, outside the block, and brings them into the app. Your originals stay where they are.
+  Once the result looks right, delete them yourself, or the two copies will compete.
+
+## Shaders
+
+![The Shaders page](docs/shaders.png)
+
+Every shader in your shader folder (`~/.config/hypr/shaders` by default), with sliders for the
+values inside it.
+
+* Moving a slider doesn't change the file yet. Each moved value shows what the file still holds
+  (**was 0.6**) and has its own **Revert**. **Save shader** writes them all at once. Nothing is
+  written until then, so you can try things freely.
+* **Preview → Run it** shows the shader on a real window in the pane beside the sliders, with
+  the values you have staged. It runs a second, hidden copy of Hyprland with the plugin loaded,
+  so what you see is what you'll get. The window opens, is pushed aside and closes, on a loop,
+  so open, move and close effects all show. **On your wallpaper** puts your desktop behind it.
+  It needs Hyprland running, the plugin installed and `grim`.
+* **Timing**: how long a one-shot animation runs (`// @duration`), and whether a close shader
+  plays over Hyprland's own fade (`// @overlay`).
+* **Border shaders** are marked, with the ring width they ask for (`// @border`), the room
+  they paint beyond it (`// @padding`) and their speed (`// @speed`). Their preview shows
+  them on the window's border.
+
+**Shaders you didn't write** get sliders anyway: any `const` number, vector or bool becomes a
+slider with a guessed range, and a `vec3` named like a color becomes a color picker.
+
+**Shaders you write** can name their sliders and ranges:
+
+```glsl
+// @param 0.0 1.0 0.01 "Dim amount"
+const float DIM = 0.6;
+
+// @color "Paper tint"
+const vec3 PAPER = vec3(0.98, 0.94, 0.86);
+
+// @bool "Invert"
+const bool INVERT = false;
+```
+
+`// @param [name] <min> <max> [step] ["Label"]` applies to the next `const`, or to the one
+named. Constants like `PI` are left alone, and so is any `const` set by a calculation.
+
 ## Icons
 
 ![The Icons page](docs/icons.png)
@@ -568,8 +613,6 @@ Pick an icon theme and a cursor theme from what's installed, with a preview of e
 * If your `hyprland.lua` sets the cursor itself, a cursor picked here only lasts until you log
   out. **Take them over** comments out those lines so the choice lasts, and **Give them back**
   restores them.
-
----
 
 ## GTK and Qt
 
@@ -710,9 +753,10 @@ missing.
   * Without such a key, bind one yourself to `qs ipc -p ~/.config/quickshell/hyprcustard call
     launcher toggle` (or `call power toggle`); `call launcher search <text>` opens it with text
     already typed.
-* The folder belongs to hyprcustard and is rewritten when the app updates. To make the bar
-  your own, copy the folder under another name and start that one. **Remove the bar** deletes
-  only the files hyprcustard wrote, and takes its start and keys out of your config.
+* The folder belongs to hyprcustard and is rewritten when the app updates, and a running bar
+  restarts itself to pick up the new files. To make the bar your own, copy the folder under
+  another name and start that one. **Remove the bar** deletes only the files hyprcustard wrote,
+  and takes its start and keys out of your config.
 
 ## Notifications
 
@@ -729,6 +773,8 @@ unless you ask it to on the page, and the whole thing can be turned off. It slee
 prints.
 
 ## Lock and idle
+
+![The Lock and idle page](docs/lock.png)
 
 A lock screen, and what happens when nobody is at the desk. Both are optional, and nothing is set
 up until you press the button for it.
@@ -750,10 +796,13 @@ renamed to end in `.yours`, and **Go back to mine** puts it back as it was.
 
 ## Keys
 
+![The Keys page](docs/keys.png)
+
 **Desktop keys** are the ones a desktop is expected to have: volume, mute, playback, brightness,
-screenshots of an area, a window or the screen, your default terminal, browser, file manager,
-editor and email app, the lock screen, and the bar's launcher, power menu, notifications and panels. All are off until you turn them on. Each is saved as you change it,
-in a block of its own.
+screenshots of an area, a window or the screen, clipboard history, your default terminal, browser,
+file manager, editor and email app, the lock screen, and the bar's launcher, power menu,
+notifications and panels. All are off until you turn them on. Each is saved as you change it, in a
+block of its own.
 
 * **Turn on the suggested keys** turns on each one that works on this computer, that no key of
   yours does already, and whose key is free.
@@ -763,6 +812,9 @@ in a block of its own.
 * A key for a default app starts the one chosen on [Default apps](#default-apps) when you press it,
   so it never needs changing here. Terminal apps open in your terminal.
 * Screenshots are saved in a folder you choose, and copied, ready to paste.
+* **Clipboard history** (Super+V) opens the bar's launcher on what you copied before, kept by
+  cliphist; pick one and it is on the clipboard again. It needs the bar, cliphist and
+  wl-clipboard. The [Overview](#overview) sets up the keeping.
 
 **Shader keys** toggle a shader on the focused window, and **At session start** holds calls to run
 when your session starts, such as a shader for every window of one app. **Try it** runs one
@@ -785,72 +837,67 @@ Only the types you chose for change; the rest of the file stays as it is.
   `~/.config/xdg-terminals.list`, which `xdg-terminal-exec` reads too. **Set TERMINAL too** tells
   launchers such as rofi and fuzzel, and many scripts, through a block in `hyprland.lua`.
 
+## Fishsticks & Custard
+
+[Fishsticks & Custard](https://github.com/ManofJELLO/fishsticks-and-custard) is a voice
+assistant that answers through Claude Code or another agent. This page installs it, downloads its
+speech models, starts it with Hyprland, sets its keys, and edits its settings: the agent, its
+window and its voice. Its keys talk to it while held, ask about the screen, dictate into the app
+you are in while held, read the selected text aloud, and more. Once installed it is updated with
+the rest of your system, by pacman.
+
 ---
 
-## Effects
+## Displays
 
-This page is for the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade) plugin,
-which puts GLSL shaders on individual windows, their borders and layers. Install it from the
-[Plugins](#plugins) page. It has four parts:
+Where your screens stand and how each one runs. Drag them in the picture: an outline shows where a
+screen will land, always touching another, so the pointer can cross. Click one for its settings:
 
-* **Windows**: rules that put shaders on windows. Match a window by class or title (or the initial ones),
-  then choose a shader for any of the moments the plugin knows: **Always**, **While focused**,
-  **On open**, **On close**, **While moving**, **While fullscreen**, and more. Open window
-  classes are offered by name.
-* **Layers**: shaders and open and close animations on layers such as your bar or launcher,
-  by namespace. Layers that are open now are offered by name.
-* **Borders**: border shaders, which draw an effect on the ring around a window in place of
-  its border. One can follow the focused window, with a second shader over the window's
-  content for presets that come in pairs, and an app can have one on every window. Border
-  shaders are written against Umbriel's border API (a `vec4 border(vec2 uv)` function), so
-  the border effects of Umbriel's collection work; put them in your shader folder or a folder
-  inside it, such as `umbriel/effects`. Saving puts them on your running desktop too. Their
-  colors come from the Colors page. The Keys page can also toggle one on the focused window.
-* **What gets written** shows the exact HyprWindowShade block that Save will write.
-  **Remove managed block** takes it out of your config, and nothing else.
-  **Import rules you wrote by hand** reads shader rules, layer shaders and binds already in your
-  config, outside the block, and brings them into the app. Your originals stay where they are.
-  Once the result looks right, delete them yourself, or the two copies will compete.
+* **Use it for** a desktop of its own, the same picture as another screen, or nothing (off).
+* **Resolution and refresh rate**, from what the screen offers. A modeline you wrote yourself is
+  listed as your own timing, and kept unless you choose another rate.
+* **Scale**, only the sizes Hyprland can show sharply, and **rotation**.
+* **Adaptive sync**, **10-bit color**, and an exact position in numbers.
 
-## Shaders
+Nothing happens until you press **Apply**. That changes the screens and asks **Keep these
+settings?**; without an answer they go back after 15 seconds, even if hyprcustard has closed. Once
+kept, they are written to a block of their own after your `hl.monitor` lines, which stay as they
+are. **Go back to my own lines** takes the block out again.
 
-![The Shaders page](docs/shaders.png)
+## Behavior
 
-Every shader in your shader folder (`~/.config/hypr/shaders` by default), with sliders for the
-values inside it.
+![The Behavior page](docs/behavior.png)
 
-* Moving a slider doesn't change the file yet. Each moved value shows what the file still holds
-  (**was 0.6**) and has its own **Revert**. **Save shader** writes them all at once. Nothing is
-  written until then, so you can try things freely.
-* **Preview → Run it** shows the shader on a real window in the pane beside the sliders, with
-  the values you have staged. It runs a second, hidden copy of Hyprland with the plugin loaded,
-  so what you see is what you'll get. The window opens, is pushed aside and closes, on a loop,
-  so open, move and close effects all show. **On your wallpaper** puts your desktop behind it.
-  It needs Hyprland running, the plugin installed and `grim`.
-* **Timing**: how long a one-shot animation runs (`// @duration`), and whether a close shader
-  plays over Hyprland's own fade (`// @overlay`).
-* **Border shaders** are marked, with the ring width they ask for (`// @border`), the room
-  they paint beyond it (`// @padding`) and their speed (`// @speed`). Their preview shows
-  them on the window's border.
+How Hyprland lays out, focuses and moves windows, and how it answers keys, the cursor and
+gestures. It works like the Look page: the values shown are what Hyprland is using now, changes
+show at once, and only what you change is written, into the same look block.
 
-**Shaders you didn't write** get sliders anyway: any `const` number, vector or bool becomes a
-slider with a guessed range, and a `vec3` named like a color becomes a color picker.
+* **Layout and focus**: dwindle, master or scrolling, each with its own settings below while it
+  is the one in use; which windows may take focus; what happens under a fullscreen window.
+* **Mouse focus**: whether focus follows the pointer, how far it has to move first, and where
+  focus goes when a window closes.
+* **Moving and resizing**, and **snapping** floating windows to each other and the screen's edges.
+* **Window groups**: how windows join and leave groups, and what the tab bar does with a scroll
+  or a middle click.
+* **Swallowing**: a terminal giving its place to the app it starts.
+* **Keys and workspaces**, the **cursor** (when it warps, when it hides) and **touch gestures**.
 
-**Shaders you write** can name their sliders and ranges:
+Behavior settings are not part of a theme, so switching themes never changes your layout.
 
-```glsl
-// @param 0.0 1.0 0.01 "Dim amount"
-const float DIM = 0.6;
+## Input
 
-// @color "Paper tint"
-const vec3 PAPER = vec3(0.98, 0.94, 0.86);
+Keyboards, mice, touchpads, touchscreens and drawing tablets, again written into the look block.
 
-// @bool "Invert"
-const bool INVERT = false;
-```
+* **Keyboard layouts**: pick layouts and variants from the ones your system has, the key that
+  switches between them, what Caps Lock does, and a Compose key. Key repeat and Num Lock too.
+* **Mouse**: speed, acceleration, left-handed buttons, scrolling, and rotation for a trackball.
+* **Touchpad**, **touchscreen** and **drawing tablet**: shown only while one is connected.
+* **Cursor problems**: the switches that fix an invisible or flickering cursor, mostly on NVIDIA.
 
-`// @param [name] <min> <max> [step] ["Label"]` applies to the next `const`, or to the one
-named. Constants like `PI` are left alone, and so is any `const` set by a calculation.
+A change that could leave you unable to undo it (a layout you cannot type in, swapped mouse
+buttons, a cursor you cannot see) asks **Keep these settings?** and puts itself back after 15
+seconds if you do not answer. A separate process does the same a few seconds later, so the
+change still goes back if hyprcustard has hung or closed.
 
 ## Plugins
 
@@ -862,15 +909,6 @@ which takes a few minutes.
 When `hyprpm` needs your password, hyprcustard asks in a dialog of its own. **Update in a terminal**
 and **Install in a terminal** do the same job in a terminal window instead. Use them if you use
 `doas` rather than `sudo`.
-
----
-
-## Fishsticks & Custard
-
-[Fishsticks & Custard](https://github.com/ManofJELLO/fishsticks-and-custard) is a voice
-assistant that answers through Claude Code or another agent. This page installs it, downloads its
-speech models, starts it with Hyprland, sets its keys, and edits its settings: the agent, its
-window and its voice. Once installed it is updated with the rest of your system, by pacman.
 
 ## Settings
 
@@ -893,6 +931,8 @@ To make your own look for the app, **Write an example theme** puts a commented f
 `~/.config/hyprcustard/themes/` to copy and edit. Every color in it is optional.
 
 Settings are kept in `~/.config/hyprcustard/settings.toml`.
+
+---
 
 ## Command line
 

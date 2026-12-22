@@ -788,7 +788,7 @@ ApplicationWindow {
     Loader {
         active: Backend.shotDir !== ""
         sourceComponent: Timer {
-            interval: 700
+            interval: 1500
             running: true
             repeat: true
             onTriggered: {
