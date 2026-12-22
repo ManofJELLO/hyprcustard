@@ -3,6 +3,25 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.44.0
+
+- **Date and time page.** The time zone, by region and place, network time,
+  the date and time when that is off, and a hardware clock in local time for
+  a computer that also starts Windows, all through systemd's timedated, which
+  asks for your password through your polkit agent. A 24-hour clock switch
+  turns the bar's clock and the lock screen's together.
+- **Each device on the Input page.** A keyboard, mouse or touchpad can have
+  settings of its own over the ones for all of them: another layout for a
+  second keyboard, a slower mouse, a touchpad turned off. Saved as
+  `hl.device` lines in the look block; a risky one asks to be kept, as the
+  others do.
+- **Keyboard layout on the bar.** The layout you are typing in, shown only
+  while you have more than one; click for the next.
+- **Screen recording.** Record the screen or an area from the Keys page's
+  new keys (Ctrl+Shift+Print, Ctrl+Print), through wf-recorder, with the
+  computer's sound if you want it. A red dot on the bar shows the time and
+  stops it, and a notification says where the file went.
+
 ## 0.43.0
 
 - **Workspace overview.** Super+Tab (the Workspace overview key on the Keys

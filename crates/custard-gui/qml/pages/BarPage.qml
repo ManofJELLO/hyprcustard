@@ -610,6 +610,8 @@ Item {
                         var out = []
                         if (page.hasModule("battery") && laptop.battery === false)
                             out.push("Battery: this machine has no battery, so it stays hidden.")
+                        if (page.hasModule("keyboard"))
+                            out.push("Keyboard layout: only while you have more than one (the Input page's Layout). Click it for the next.")
                         if (page.hasModule("launcher"))
                             out.push("Launcher: hyprcustard's mark. Click it for your apps, right-click it for hyprcustard.")
                         if (page.hasModule("notifications")) {

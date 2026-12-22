@@ -35,7 +35,7 @@ pub const MARKERS: Markers = Markers {
 pub const GROUPS: &[(&str, &str)] = &[
     ("sound", "Sound and playback"),
     ("screen", "Screen brightness"),
-    ("shots", "Screenshots"),
+    ("shots", "Screenshots and recordings"),
     ("apps", "Your default apps"),
     ("desktop", "Desktop"),
 ];
@@ -57,6 +57,8 @@ pub enum Action {
     ShotArea,
     ShotScreen,
     ShotWindow,
+    RecordScreen,
+    RecordArea,
     OpenTerminal,
     OpenBrowser,
     OpenFiles,
@@ -77,7 +79,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the page's order.
-    pub const ALL: [Action; 28] = [
+    pub const ALL: [Action; 30] = [
         Action::VolumeUp,
         Action::VolumeDown,
         Action::Mute,
@@ -90,6 +92,8 @@ impl Action {
         Action::ShotArea,
         Action::ShotScreen,
         Action::ShotWindow,
+        Action::RecordScreen,
+        Action::RecordArea,
         Action::OpenTerminal,
         Action::OpenBrowser,
         Action::OpenFiles,
@@ -123,6 +127,8 @@ impl Action {
             Action::ShotArea => "Screenshot of an area",
             Action::ShotScreen => "Screenshot of the screen",
             Action::ShotWindow => "Screenshot of the window",
+            Action::RecordScreen => "Record the screen",
+            Action::RecordArea => "Record an area",
             Action::OpenTerminal => "Terminal",
             Action::OpenBrowser => "Web browser",
             Action::OpenFiles => "File manager",
@@ -153,7 +159,11 @@ impl Action {
             | Action::NextTrack
             | Action::PreviousTrack => "sound",
             Action::BrightnessUp | Action::BrightnessDown => "screen",
-            Action::ShotArea | Action::ShotScreen | Action::ShotWindow => "shots",
+            Action::ShotArea
+            | Action::ShotScreen
+            | Action::ShotWindow
+            | Action::RecordScreen
+            | Action::RecordArea => "shots",
             a if a.opens().is_some() => "apps",
             _ => "desktop",
         }
@@ -187,6 +197,8 @@ impl Action {
             Action::ShotArea => "Print",
             Action::ShotScreen => "SHIFT + Print",
             Action::ShotWindow => "ALT + Print",
+            Action::RecordScreen => "CTRL + SHIFT + Print",
+            Action::RecordArea => "CTRL + Print",
             Action::OpenTerminal => "SUPER + Return",
             Action::OpenBrowser => "SUPER + B",
             Action::OpenFiles => "SUPER + E",
@@ -316,6 +328,7 @@ const PROGRAMS: &[&str] = &[
     "slurp",
     "wl-copy",
     "cliphist",
+    "wf-recorder",
 ];
 
 impl Tools {
@@ -447,6 +460,12 @@ pub fn command(
         Action::ShotArea | Action::ShotScreen | Action::ShotWindow => {
             screenshot(action, tools, shots)
         }
+        Action::RecordScreen | Action::RecordArea if !tools.has("wf-recorder") => {
+            Err("Needs wf-recorder")
+        }
+        Action::RecordArea if !tools.has("slurp") => Err("Needs slurp to pick an area"),
+        Action::RecordScreen => bar("recorder", "screen").ok_or(BAR),
+        Action::RecordArea => bar("recorder", "area").ok_or(BAR),
         Action::Lock if tools.lock.is_empty() => Err("Needs a lock screen, such as hyprlock"),
         Action::Lock => Ok(tools.lock.clone()),
         Action::Launcher => bar("launcher", "toggle").ok_or(BAR),
@@ -763,6 +782,8 @@ pub fn recognize(command: &str) -> Option<Action> {
             ("wireless", _) => Action::WirelessPanel,
             ("switcher", _) => Action::WindowSwitcher,
             ("overview", _) => Action::WorkspaceOverview,
+            ("recorder", "area") => Action::RecordArea,
+            ("recorder", _) => Action::RecordScreen,
             ("media", "toggle") => Action::PlayPause,
             ("media", "next") => Action::NextTrack,
             ("media", "previous") => Action::PreviousTrack,
@@ -1211,8 +1232,8 @@ mod tests {
     #[test]
     fn every_command_it_writes_is_one_it_recognizes() {
         for programs in [
-            &["wpctl", "hyprshot", "cliphist", "wl-copy"][..],
-            &["pactl", "grimblast", "brightnessctl", "cliphist", "wl-copy"],
+            &["wpctl", "hyprshot", "cliphist", "wl-copy", "wf-recorder", "slurp"][..],
+            &["pactl", "grimblast", "brightnessctl", "cliphist", "wl-copy", "wf-recorder", "slurp"],
         ] {
             let t = tools(programs);
             for a in Action::ALL {
@@ -1237,6 +1258,9 @@ mod tests {
         is("hyprshot -m output -m DP-2 -o ~/Pictures/", Action::ShotScreen);
         is("grim -g \"$(slurp)\" - | wl-copy", Action::ShotArea);
         is("grimblast copy active", Action::ShotWindow);
+        let t = tools(&["wf-recorder"]);
+        assert_eq!(command(Action::RecordArea, &t, SHOTS), Err("Needs slurp to pick an area"));
+        assert!(command(Action::RecordScreen, &tools(&[]), SHOTS).is_err(), "no wf-recorder");
         is("pidof hyprlock || hyprlock", Action::Lock);
         is("loginctl lock-session", Action::Lock);
         is("rofi -show drun", Action::Launcher);

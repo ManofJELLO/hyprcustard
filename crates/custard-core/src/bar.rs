@@ -125,8 +125,15 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("WirelessPanel.qml", include_str!("../bar/WirelessPanel.qml").as_bytes()),
     ("SoundPanel.qml", include_str!("../bar/SoundPanel.qml").as_bytes()),
     ("SoundSlider.qml", include_str!("../bar/SoundSlider.qml").as_bytes()),
+    ("Keyboard.qml", include_str!("../bar/Keyboard.qml").as_bytes()),
+    ("KeyboardModule.qml", include_str!("../bar/KeyboardModule.qml").as_bytes()),
+    ("Recorder.qml", include_str!("../bar/Recorder.qml").as_bytes()),
+    ("RecordingModule.qml", include_str!("../bar/RecordingModule.qml").as_bytes()),
     ("neu.frag.qsb", include_bytes!("../bar/neu.frag.qsb")),
 ];
+
+/// Where screen recordings go unless the Keys page says otherwise.
+pub const RECORDINGS: &str = "~/Videos/Recordings";
 
 /// Where notifications pop up: a corner, or the middle of the top or
 /// bottom edge.
@@ -142,6 +149,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("window", "Window title"),
     ("media", "Media"),
     ("tray", "Tray"),
+    ("keyboard", "Keyboard layout"),
     ("volume", "Volume"),
     ("wireless", "Wireless"),
     ("battery", "Battery"),
@@ -301,6 +309,10 @@ pub struct BarSettings {
     pub drives: bool,
     /// Whether a drive plugged in is mounted by itself.
     pub drive_automount: bool,
+    /// The folder screen recordings go in; `~` is the home folder.
+    pub recordings: String,
+    /// Whether a recording has the sound the computer plays.
+    pub record_audio: bool,
     /// What the launcher puts before an app that runs in a terminal, such as
     /// `kitty -e`. Empty: a terminal that is installed.
     pub terminal: String,
@@ -432,6 +444,8 @@ impl Default for BarSettings {
             battery_warning: true,
             drives: true,
             drive_automount: true,
+            recordings: RECORDINGS.into(),
+            record_audio: false,
             print_done: false,
             terminal: String::new(),
             power_lock: String::new(),
@@ -486,6 +500,10 @@ impl BarSettings {
         self.monitors.retain(|m| !m.trim().is_empty());
         if self.clock_format.trim().is_empty() {
             self.clock_format = BarSettings::default().clock_format;
+        }
+        self.recordings = self.recordings.trim().to_string();
+        if self.recordings.is_empty() {
+            self.recordings = RECORDINGS.into();
         }
         self.workspace_labels.truncate(20);
         if !BAR_STYLES.contains(&self.style.as_str()) {
@@ -1025,6 +1043,8 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["drives"] = json!(settings.drives);
     out["drive_automount"] = json!(settings.drive_automount);
     out["drives_tools"] = json!(machine.udisks);
+    out["recordings"] = json!(paths::expand(&settings.recordings).to_string_lossy());
+    out["record_audio"] = json!(settings.record_audio);
     out["volume_tiger"] = json!(settings.volume_tiger);
     out["stat"] = json!(settings.stat);
     out["level_popup"] = json!(settings.level_popup);

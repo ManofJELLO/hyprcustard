@@ -755,6 +755,8 @@ pub fn to_look(preset: &Preset, current: &Look, motion_live: &LiveMotion) -> (Lo
     for (key, v) in current.values.iter().filter(|(k, _)| !themed(k)) {
         out.values.insert(key.clone(), v.clone());
     }
+    // A device's own settings are no part of a look.
+    out.devices = current.devices.clone();
 
     for (name, points) in &preset.curves {
         match motion::check_curve_name(name)

@@ -14,7 +14,7 @@ Card {
     readonly property var groups: card.view.groups || []
 
     title: "Desktop keys"
-    subtitle: "Volume, brightness, screenshots, your default apps, the lock screen, the bar's "
+    subtitle: "Volume, brightness, screenshots and recordings, your default apps, the lock screen, the bar's "
               + "panels, the window switcher and the workspace overview. Turn on the ones you want; keys you have already are left alone, and named here."
 
     function look() {
@@ -168,6 +168,35 @@ Card {
                 if (v.trim() !== (card.view.shots || ""))
                     App.run("keys.shots", { folder: v.trim() })
             }
+        }
+    }
+
+    FieldRow {
+        width: parent.width
+        label: "Recordings folder"
+        hint: card.view.recorder === false
+              ? "Recording takes wf-recorder, which is not installed (the wf-recorder package)."
+              : "The bar records with wf-recorder, and shows a red dot while it does: click it, or "
+                + "press the key again, to stop."
+        LineEdit {
+            width: Math.min(360, parent.width)
+            mono: true
+            text: card.view.recordings || ""
+            placeholderText: card.view.recordingsDefault || ""
+            onCommit: function (v) {
+                if (v.trim() !== (card.view.recordings || ""))
+                    App.run("bar.set", { recordings: v.trim() })
+            }
+        }
+    }
+    FieldRow {
+        width: parent.width
+        label: "Recordings"
+        Toggle {
+            height: Theme.rowHeight
+            text: "With the sound the computer plays"
+            checked: card.view.recordAudio === true
+            onToggled: App.run("bar.set", { record_audio: checked })
         }
     }
 

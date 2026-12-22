@@ -27,13 +27,16 @@ What you can do with it:
 * **Hyprland's behavior**: layouts, focus, moving and snapping windows, groups, swallowing,
   workspaces, the cursor and touch gestures.
 * **Input**: keyboard layouts and key repeat, mouse speed and acceleration, and touchpad,
-  touchscreen and drawing tablet settings when you have one. A change that could lock you out
-  goes back by itself unless you keep it.
+  touchscreen and drawing tablet settings when you have one, and settings of each device's own,
+  such as a mouse slower than the touchpad. A change that could lock you out goes back by itself
+  unless you keep it.
 * **Displays**: a picture of your screens to drag into place, with each one's resolution, refresh
   rate, scale and rotation. A screen that goes dark comes back by itself. A night light that warms
   the screen from the evening to the morning, through hyprsunset.
 * **Sound**: the speakers and microphone everything uses, remembered after you log in again, and
   how each sound card or headset is used: off, stereo, surround or HDMI.
+* **Date and time**: the time zone, network time, a 24-hour clock for the bar and the lock screen,
+  and a hardware clock in local time for a computer that also starts Windows.
 * **Window rules**: change the look for some windows, layers or workspaces only, such as a
   see-through terminal, blur behind the bar, or no gaps when a workspace has one window.
 * **Animations**: every Hyprland animation, its speed, style and curve, with a curve editor and
@@ -58,8 +61,9 @@ What you can do with it:
   choose what it shows, and have it start at login.
 * **Lock screen and idle**: hyprlock in your style, colors, font and wallpaper, and hypridle to
   lock, turn the screen off or suspend after the times you choose. Both are optional.
-* **Hotkeys**: keys for volume, brightness, screenshots, clipboard history, your default apps,
-  the lock screen and the bar's panels, and a list on the bar of what every hotkey you have does.
+* **Hotkeys**: keys for volume, brightness, screenshots, screen recordings, clipboard history,
+  your default apps, the lock screen and the bar's panels, and a list on the bar of what every
+  hotkey you have does.
 * **Window switcher**: Alt+Tab shows your open windows as live pictures, the last used first;
   let go of Alt to switch.
 * **Workspace overview**: Super+Tab shows every workspace with its windows live; click to go,
@@ -95,7 +99,7 @@ The app itself comes in three styles, and so do its bar, its Qt style and its GT
 - [Overview](#overview)
 - Appearance: [Themes](#themes) · [Wallpaper](#wallpaper) · [Colors](#colors) · [Look](#look) · [Animation](#animation) · [Window rules](#window-rules) · [Title bars](#title-bars) · [Effects](#effects) · [Shaders](#shaders) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt)
 - Desktop: [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys) · [Default apps](#default-apps) · [Fishsticks & Custard](#fishsticks--custard)
-- System: [Displays](#displays) · [Sound](#sound) · [Behavior](#behavior) · [Input](#input) · [Plugins](#plugins) · [Settings](#settings)
+- System: [Displays](#displays) · [Sound](#sound) · [Date and time](#date-and-time) · [Behavior](#behavior) · [Input](#input) · [Plugins](#plugins) · [Settings](#settings)
 - [Command line](#command-line) · [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
 
 The sections follow the app's sidebar.
@@ -228,7 +232,7 @@ There are four kinds of page, and each says which it is at the top:
 * **Waits for Apply**: Displays. **Apply** shows your changes on the screens and asks whether to
   keep them; only then are they written.
 * **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar, Notifications, Lock and idle,
-  Default apps, Settings, the desktop keys on Keys, and what you add from the Overview. On Colors, **Apply** is the moment
+  Default apps, Sound, Date and time, Settings, the desktop keys on Keys, and what you add from the Overview. On Colors, **Apply** is the moment
   your apps change.
 
 Themes mix the two: what reaches other apps is written at once, and what is in your Hyprland
@@ -682,8 +686,8 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
 ![The Bar page](docs/bar.png)
 
 A bar for the top or bottom of the screen: a clock (with a month calendar on hover),
-workspaces, the window title, what is playing, the tray, volume, Wi-Fi and Bluetooth, and a
-laptop's battery; with an app launcher, a power menu, and notifications of its own, with
+workspaces, the window title, what is playing, the tray, the keyboard layout, volume, Wi-Fi and
+Bluetooth, and a laptop's battery; with an app launcher, a power menu, and notifications of its own, with
 system stats, a list of your hotkeys, the screen's brightness, a night light and the power
 profile in the same panel. It runs in
 [Quickshell](https://quickshell.org), which you install yourself; the page says when it is
@@ -752,6 +756,11 @@ missing.
   move it there (the window you were in keeps the focus). 1 to 9 go to a workspace, and Escape or a
   click outside closes it. It holds still while open: only a window you drag changes it. Turn on
   its key on the [Keys](#keys) page, or `... call overview toggle`.
+* **Keyboard layout**: the layout you are typing in, such as US or DE, shown only while you have
+  more than one. Click it for the next, right-click for the one before.
+* **Screen recording**: a red dot and the time while a recording runs; click it to stop. The
+  recording keys on the [Keys](#keys) page start one, through wf-recorder, or
+  `... call recorder screen` (or `area`, `stop`).
 * **Level popup**: the volume, the microphone's mute or the brightness shows for a moment near the
   bottom of the screen when a key changes it. The pointer goes through it, and it can be turned
   off. `... call brightness up` (or `down`) and `... call media toggle` (or `next`, `previous`) are
@@ -825,7 +834,7 @@ renamed to end in `.yours`, and **Go back to mine** puts it back as it was.
 ![The Keys page](docs/keys.png)
 
 **Desktop keys** are the ones a desktop is expected to have: volume, mute, playback, brightness,
-screenshots of an area, a window or the screen, clipboard history, your default terminal, browser,
+screenshots of an area, a window or the screen, screen recordings, clipboard history, your default terminal, browser,
 file manager, editor and email app, the lock screen, and the bar's launcher, power menu,
 notifications, panels, window switcher and workspace overview. All are off until you turn them on. Each is saved as you change it, in a
 block of its own.
@@ -838,6 +847,11 @@ block of its own.
 * A key for a default app starts the one chosen on [Default apps](#default-apps) when you press it,
   so it never needs changing here. Terminal apps open in your terminal.
 * Screenshots are saved in a folder you choose, and copied, ready to paste.
+* **Record the screen** and **Record an area** (Ctrl+Shift+Print and Ctrl+Print) record with
+  wf-recorder into a folder you choose (`~/Videos/Recordings` unless you say otherwise), with the
+  sound the computer plays if you turn that on. The same key stops it, as does the red dot on
+  the bar, and a notification says where it went. They need the bar, wf-recorder, and slurp to
+  pick an area.
 * **Clipboard history** (Super+V) opens the bar's launcher on what you copied before, kept by
   cliphist; pick one and it is on the clipboard again. It needs the bar, cliphist and
   wl-clipboard. The [Overview](#overview) sets up the keeping.
@@ -932,6 +946,20 @@ choice is made at once, and WirePlumber remembers it after you log in again.
   surround, digital, or a headset's music or call mode. Ways that need something plugged in that
   is not are left out. When every device is off, nothing can play, and the page says so.
 
+## Date and time
+
+The time zone, network time and the hardware clock belong to the whole computer, so systemd's
+timedated keeps them and asks for your password before changing one, through your polkit agent
+(the [Overview](#overview) says whether you have one). Nothing in `/etc` is written by the app.
+
+* **Time zone**: a region, then a place in it. An old name your system still uses, such as
+  `US/Pacific`, shows as the place it stands for.
+* **Network time** sets the clock from time servers, through systemd-timesyncd, chrony or ntpd.
+  With it off, type the date and time to set.
+* **24-hour clock** turns the bar's clock and the lock screen's; the Bar page's clock format has
+  the rest.
+* **Hardware clock**: keep local time in it only for a computer that also starts Windows.
+
 ## Behavior
 
 ![The Behavior page](docs/behavior.png)
@@ -960,6 +988,10 @@ Keyboards, mice, touchpads, touchscreens and drawing tablets, again written into
   switches between them, what Caps Lock does, and a Compose key. Key repeat and Num Lock too.
 * **Mouse**: speed, acceleration, left-handed buttons, scrolling, and rotation for a trackball.
 * **Touchpad**, **touchscreen** and **drawing tablet**: shown only while one is connected.
+* **Each device**: settings of a keyboard's, mouse's or touchpad's own, over the ones for all of
+  them: another layout or key repeat for a second keyboard, a speed or scrolling for one mouse,
+  or a touchpad turned off. Written as `hl.device` lines in the look block; one in your own
+  config shows too, and the value set here wins.
 * **Cursor problems**: the switches that fix an invisible or flickering cursor, mostly on NVIDIA.
 
 A change that could leave you unable to undo it (a layout you cannot type in, swapped mouse

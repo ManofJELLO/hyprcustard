@@ -45,6 +45,7 @@ mod report;
 mod sound_page;
 mod style;
 mod themes;
+mod time_page;
 mod titlebars_page;
 mod toolkits_page;
 mod walls_page;
@@ -185,6 +186,13 @@ struct Desk {
     login_apps_ours: bool,
     /// The Sound page: what PipeWire said, read only when it asks.
     sound: Option<crate::sound::Scan>,
+    /// The Date and time page: what timedated said, read only when it asks.
+    time: Option<crate::datetime::Scan>,
+    /// A Date and time change is waiting on timedated (and the password).
+    time_busy: bool,
+    /// The Input page: the keyboards, mice and touchpads Hyprland lists,
+    /// read only when it asks.
+    input_devices: Option<Vec<crate::input_devices::Device>>,
     /// The Lock and idle page: whose configs hyprlock and hypridle are on,
     /// and what the machine can do.
     away: away_page::Away,
@@ -242,6 +250,8 @@ pub struct Session {
     /// The `key = value` entries in the user's own `hl.config` tables. One
     /// whose option the look block sets is commented out on the next save.
     config_values: Vec<theirs::HandValue>,
+    /// The user's own `hl.device` calls, for the Input page to show.
+    config_devices: Vec<crate::input_devices::HandDevice>,
     /// The title bar buttons the user added themselves, for CustardBars or
     /// hyprbars. Commented out on the next save once the app sets buttons, so
     /// none is drawn twice.
@@ -444,6 +454,8 @@ impl Session {
         let config_curves = read_config_curves(&settings.resolved_config_path());
         let config_animations = read_config_animations(&settings.resolved_config_path());
         let config_values = read_config_values(&settings.resolved_config_path());
+        let config_devices = config_tree::read(&settings.resolved_config_path())
+            .gather(crate::input_devices::hand_devices, |d, f| d.file = f.to_string());
         let config_buttons = read_config_buttons(&settings.resolved_config_path());
         let hyprpm_at_login = read_hyprpm_at_login(&settings.resolved_config_path());
         let hand_rules = read_hand_rules(&settings.resolved_config_path());
@@ -456,6 +468,7 @@ impl Session {
             config_curves,
             config_animations,
             config_values,
+            config_devices,
             config_buttons,
             hyprpm_at_login,
             displays_staged: BTreeMap::new(),
@@ -1178,6 +1191,7 @@ impl Session {
         state["displays"] = self.displays_view();
         state["sound"] = self.sound_view();
         state["sound"]["night"] = self.night_view();
+        state["time"] = self.time_view();
         state["input"] = self.input_view();
         state["opacity"] = self.opacity_view();
         state["style"] = self.style_view();
@@ -1407,6 +1421,9 @@ impl Session {
             keyring: self.desk.keyring.take(),
             login_apps: self.desk.login_apps.take(),
             sound: self.desk.sound.take(),
+            time: self.desk.time.take(),
+            time_busy: self.desk.time_busy,
+            input_devices: self.desk.input_devices.take(),
             login_apps_ours: !crate::desktop::started_by(&text, crate::login_apps::PART).is_empty(),
             key_block: crate::desktop_keys::block_text(&text),
             away: away_page::Away::read(&self.settings.bar),
@@ -2027,6 +2044,7 @@ impl Session {
             c if c.starts_with("bars.") => self.titlebars_command(c, payload),
             c if c.starts_with("input.") => self.input_command(c, payload),
             c if c.starts_with("sound.") => self.sound_command(c, payload),
+            c if c.starts_with("time.") => self.time_command(c, payload),
             "night.set" => self.night_command(payload),
             "setup.startFromExample" => {
                 let path = self.settings.resolved_config_path();
@@ -2843,6 +2861,8 @@ impl Session {
             tree.parts.iter().flat_map(|p| motion::curves_in_config(&p.text)).collect();
         self.config_animations = tree.gather(motion::hand_animations, |a, f| a.file = tag(f));
         self.config_values = tree.gather(theirs::hand_values, |v, f| v.file = tag(f));
+        self.config_devices =
+            tree.gather(crate::input_devices::hand_devices, |d, f| d.file = tag(f));
         self.config_buttons = tree.gather(titlebars::hand_buttons, |b, f| b.file = tag(f));
         self.hyprpm_at_login = tree.parts.iter().any(|p| titlebars::runs_hyprpm(&p.text));
         self.hand_rules = tree.gather(rules::in_config, |r, f| r.file = tag(f));
@@ -2897,6 +2917,9 @@ impl Session {
         if self.settings.live_look_edits {
             look::apply_all_live(&self.look, &self.theirs_all())?;
         } else {
+            // A device's own settings are on the desktop at once, as the
+            // guarded options are: see `input_page`.
+            look::eval(&crate::input_devices::lua(&self.look.devices))?;
             // The guarded options are on the desktop even so: see `live_for`.
             let guarded: Vec<(&str, &LookValue)> = self
                 .look
@@ -3991,6 +4014,7 @@ mod tests {
             config_curves: BTreeMap::new(),
             config_animations: Vec::new(),
             config_values: Vec::new(),
+            config_devices: Vec::new(),
             config_buttons: Vec::new(),
             hyprpm_at_login: false,
             displays_staged: BTreeMap::new(),

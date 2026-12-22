@@ -110,9 +110,13 @@ Singleton {
             ?? Quickshell.screens[0] ?? null;
     }
     readonly property var modules: get("modules", ["launcher", "clock", "workspaces", "window", "media",
-                                                   "tray", "volume", "wireless", "battery",
+                                                   "tray", "keyboard", "volume", "wireless", "battery",
                                                    "notifications"])
     readonly property string clockFormat: get("clock_format", "ddd MM/dd  h:mm AP")
+    // Where recordings go, with ~ already expanded, and whether they have the
+    // sound the computer plays.
+    readonly property string recordings: get("recordings", (Quickshell.env("HOME") || "") + "/Videos/Recordings")
+    readonly property bool recordAudio: get("record_audio", false)
     readonly property bool workspacesPerMonitor: get("workspaces_per_monitor", false)
     readonly property var workspaceLabels: get("workspace_labels", [])
     readonly property string player: get("player", "")

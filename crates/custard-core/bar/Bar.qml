@@ -156,7 +156,9 @@ PanelWindow {
                 maxTextWidth: Math.max(1, Math.floor(Math.min(450,
                     box.mediaRoom - padLeft - padRight - edgeRightSpace)))
             }
+            RecordingModule {}
             TrayModule { bar: bar; shown: Config.has("tray") }
+            KeyboardModule { shown: Config.has("keyboard") }
             VolumeModule { shown: Config.has("volume"); sound: bar.sound; barLeft: bar.margins.left; barScreen: bar.screen }
             WirelessModule {
                 shown: Config.has("wireless")

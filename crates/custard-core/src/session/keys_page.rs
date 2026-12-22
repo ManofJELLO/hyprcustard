@@ -171,6 +171,11 @@ impl Session {
         out["scanned"] = json!(scan.is_some());
         out["problem"] = json!(scan.and_then(|s| s.problem.clone()));
         out["shotsDefault"] = json!(keys::SHOTS);
+        // Recordings are the bar's: it runs wf-recorder.
+        out["recordings"] = json!(self.settings.bar.recordings);
+        out["recordingsDefault"] = json!(crate::bar::RECORDINGS);
+        out["recordAudio"] = json!(self.settings.bar.record_audio);
+        out["recorder"] = json!(paths::which("wf-recorder").is_some());
         out["block"] = match &self.desk.key_block {
             Some((line, text)) => json!({ "line": line, "text": text }),
             None => Value::Null,

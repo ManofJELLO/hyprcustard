@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use super::Session;
 use crate::error::Result;
+use crate::input_devices as devices;
 use crate::look::{self, LookValue};
 
 /// How long the page gives, in seconds.
@@ -34,6 +35,9 @@ pub(crate) struct Guard {
     live_before: BTreeMap<String, LookValue>,
     /// And whether the look block set it, and to what.
     set_before: BTreeMap<String, Option<LookValue>>,
+    /// Every device's own settings before the first change to a guarded
+    /// one, when there was such a change.
+    devices_before: Option<Devices>,
     /// The process that puts it back if the app does not.
     watchdog: Option<Child>,
 }
@@ -49,10 +53,15 @@ impl Guard {
     }
 }
 
+/// Each device's own settings, by device and then field.
+type Devices = BTreeMap<String, BTreeMap<String, LookValue>>;
+
 /// The guarded options as they stand on the desktop and in the block.
 pub(crate) struct Snapshot {
     live: BTreeMap<String, LookValue>,
     set: BTreeMap<String, Option<LookValue>>,
+    /// The devices' own settings, which are on the desktop as they are here.
+    devices: Devices,
 }
 
 impl Session {
@@ -65,6 +74,7 @@ impl Session {
                 .filter_map(|k| self.live.look.get(k).map(|v| (k.to_string(), v.clone())))
                 .collect(),
             set: keys.map(|k| (k.to_string(), self.look.values.get(k).cloned())).collect(),
+            devices: self.look.devices.clone(),
         }
     }
 
@@ -76,15 +86,22 @@ impl Session {
             .filter(|(k, v)| !self.live.look.get(*k).is_some_and(|now| now.same_as(v)))
             .map(|(k, _)| k)
             .collect();
-        if changed.is_empty() {
+        let devices_changed =
+            devices::guarded_part(&before.devices) != devices::guarded_part(&self.look.devices);
+        if changed.is_empty() && !devices_changed {
             return;
         }
-        let (id, mut live_before, mut set_before) = match self.guard.take() {
+        let (id, mut live_before, mut set_before, mut devices_before) = match self.guard.take() {
             Some(mut g) => {
                 g.stop();
-                (g.id + 1, std::mem::take(&mut g.live_before), std::mem::take(&mut g.set_before))
+                (
+                    g.id + 1,
+                    std::mem::take(&mut g.live_before),
+                    std::mem::take(&mut g.set_before),
+                    g.devices_before.take(),
+                )
             }
-            None => (self.guard_ids + 1, BTreeMap::new(), BTreeMap::new()),
+            None => (self.guard_ids + 1, BTreeMap::new(), BTreeMap::new(), None),
         };
         self.guard_ids = id;
         // The first value each had is the one to go back to.
@@ -92,14 +109,24 @@ impl Session {
             live_before.entry(k.clone()).or_insert_with(|| before.live[k].clone());
             set_before.entry(k.clone()).or_insert_with(|| before.set.get(k).cloned().flatten());
         }
+        if devices_changed && devices_before.is_none() {
+            devices_before = Some(before.devices);
+        }
         // One changed back by hand needs no keeping.
         live_before.retain(|k, v| !self.live.look.get(k).is_some_and(|now| now.same_as(v)));
         set_before.retain(|k, _| live_before.contains_key(k));
-        if live_before.is_empty() {
+        devices_before = devices_before
+            .filter(|was| devices::guarded_part(was) != devices::guarded_part(&self.look.devices));
+        if live_before.is_empty() && devices_before.is_none() {
             return;
         }
-        let watchdog = spawn_watchdog(&live_before);
-        self.guard = Some(Guard { id, live_before, set_before, watchdog });
+        // Only a config reload takes a device's setting back.
+        let watchdog = if devices_before.is_some() {
+            spawn_reload_watchdog()
+        } else {
+            spawn_watchdog(&live_before)
+        };
+        self.guard = Some(Guard { id, live_before, set_before, devices_before, watchdog });
     }
 
     /// Keep the change: it was there to be kept.
@@ -123,7 +150,22 @@ impl Session {
                 None => self.look.values.remove(k),
             };
         }
-        let labels = labels(&g);
+        let labels = labels(&g, &self.look.devices);
+        // Only the guarded fields go back; one changed meanwhile that did
+        // not ask to be kept stays.
+        if let Some(was) = g.devices_before.take() {
+            let names: Vec<String> = was.keys().chain(self.look.devices.keys()).cloned().collect();
+            for name in names {
+                let now = self.look.devices.entry(name.clone()).or_default();
+                now.retain(|f, _| !devices::field(f, None).is_some_and(devices::guarded));
+                for (f, v) in was.get(&name).into_iter().flatten() {
+                    if devices::field(f, None).is_some_and(devices::guarded) {
+                        now.insert(f.clone(), v.clone());
+                    }
+                }
+            }
+            self.look.devices.retain(|_, fields| !fields.is_empty());
+        }
         let done = if self.live.running { self.resync_look() } else { Ok(()) };
         match done {
             Ok(()) => {
@@ -149,20 +191,48 @@ impl Session {
             Some(g) => json!({
                 "id": g.id,
                 "seconds": SECONDS,
-                "labels": labels(g),
+                "labels": labels(g, &self.look.devices),
                 // A keyboard change is tried by typing: the dialog has a
                 // field for it, since it covers the page's.
-                "keyboard": g.live_before.keys().any(|k| k.starts_with("input.kb_") || k.starts_with("input.repeat_")),
+                "keyboard": g.live_before.keys().any(|k| k.starts_with("input.kb_") || k.starts_with("input.repeat_"))
+                    || device_changes(g, &self.look.devices).iter().any(|(_, f)| f.starts_with("kb_") || f.starts_with("repeat_")),
             }),
         }
     }
 }
 
-fn labels(g: &Guard) -> Vec<String> {
-    g.live_before
+fn labels(g: &Guard, now: &Devices) -> Vec<String> {
+    let mut out: Vec<String> = g
+        .live_before
         .keys()
         .map(|k| look::find(k).map_or(k.clone(), |o| o.label.to_lowercase()))
-        .collect()
+        .collect();
+    for (name, field) in device_changes(g, now) {
+        let label = devices::field(&field, None)
+            .and_then(devices::global_opt)
+            .map_or_else(|| "turning off".to_string(), |o| o.label.to_lowercase());
+        out.push(format!("{label} of {name}"));
+    }
+    out
+}
+
+/// The guarded device settings that differ from before the change: device
+/// and field.
+fn device_changes(g: &Guard, now: &Devices) -> Vec<(String, String)> {
+    let Some(was) = &g.devices_before else { return Vec::new() };
+    let (was, now) = (devices::guarded_part(was), devices::guarded_part(now));
+    let mut out = Vec::new();
+    for name in was.keys().chain(now.keys()) {
+        let (a, b) = (was.get(name), now.get(name));
+        let fields = a.into_iter().chain(b).flat_map(|m| m.keys());
+        for f in fields {
+            let pair = (name.clone(), f.clone());
+            if a.and_then(|m| m.get(f)) != b.and_then(|m| m.get(f)) && !out.contains(&pair) {
+                out.push(pair);
+            }
+        }
+    }
+    out
 }
 
 /// The Lua putting `before` back, or `None` when one of them is a value

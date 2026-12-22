@@ -51,6 +51,7 @@ fn main() {
         "qml/pages/ColorsPage.qml",
         "qml/pages/DisplaysPage.qml",
         "qml/pages/SoundPage.qml",
+        "qml/pages/TimePage.qml",
         "qml/pages/EffectsPage.qml",
         "qml/pages/FontsCard.qml",
         "qml/pages/FscPage.qml",

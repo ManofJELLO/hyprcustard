@@ -22,11 +22,23 @@ LookPage {
     readonly property var kb: inputPage.inputState.keyboard
                               || ({ layouts: [{ layout: "us", variant: "" }], switch: "", caps: "", compose: "", other: [] })
     readonly property var devices: inputPage.inputState.devices || ({})
+    readonly property var deviceList: inputPage.inputState.deviceList || []
+    // The names, as text, so a state push that changes only values keeps
+    // the rows, and a slider is not rebuilt mid-drag.
+    readonly property string deviceNames: inputPage.deviceList.map(d => d.name).join("|")
+
+    // Hyprland is asked which devices there are when the page shows.
+    function lookForDevices() {
+        if (inputPage.visible && App.ready)
+            App.run("input.scanDevices", {})
+    }
+    onVisibleChanged: inputPage.lookForDevices()
 
     // The system's layouts and options, asked for once: they never change
     // while the app runs, and are too large to send with every state.
     property var xkb: ({ layouts: [], variants: ({}), switch: [], caps: [], compose: [] })
     Component.onCompleted: {
+        inputPage.lookForDevices()
         var x = App.queryJson("xkb", {})
         if (x && x.layouts)
             inputPage.xkb = x
@@ -75,6 +87,127 @@ LookPage {
     function optionIndex(list, code) {
         var i = list.findIndex(e => e.code === code)
         return i >= 0 ? i + 1 : 0
+    }
+
+    // What LookOptionRow edits a device's own settings through.
+    component DeviceHost: QtObject {
+        property var device: ({})
+        readonly property var byKey: {
+            var m = ({})
+            var fields = (device || {}).fields || []
+            for (var i = 0; i < fields.length; ++i)
+                m[fields[i].key] = fields[i]
+            return m
+        }
+        function parentOf(key) {
+            return ""
+        }
+        // Each goes on the desktop once let go, where a risky one asks to be
+        // kept, as the guarded options do.
+        function tryLive(key, value) {
+        }
+        function set(key, value) {
+            var o = byKey[key]
+            // A click that moved nothing must not start setting it here.
+            if (o && !o.overridden && JSON.stringify(o.value) === JSON.stringify(value))
+                return
+            App.run("input.setDevice", { name: device.name, field: key, value: value })
+        }
+        function hyprHex(value) {
+            return App.hyprHex(value)
+        }
+    }
+
+    bottomExtras: Component {
+        Card {
+            title: "Each device"
+            subtitle: "Settings of a device's own, over the ones above: a mouse slower than the "
+                      + "touchpad, a second keyboard in another layout, the touchpad off while a "
+                      + "mouse is plugged in. Saved like the rest."
+            spacing: Theme.pad
+
+            Text {
+                width: parent.width
+                visible: inputPage.deviceList.length === 0
+                wrapMode: Text.WordWrap
+                color: Theme.muted
+                font.pixelSize: Theme.fontSizeSmall
+                text: inputPage.inputState.devicesScanned ? "Hyprland lists no keyboard, mouse or touchpad."
+                                                          : "Asking Hyprland which devices there are…"
+            }
+
+            Repeater {
+                model: inputPage.deviceNames === "" ? [] : inputPage.deviceNames.split("|")
+
+                Column {
+                    id: deviceRow
+                    required property int index
+                    readonly property var device: inputPage.deviceList[deviceRow.index] || ({})
+                    readonly property var keys: (deviceRow.device.fields || []).map(f => f.key)
+                    // Open while it has settings of its own; a click opens or
+                    // closes it, and nothing else does.
+                    property bool open: (deviceRow.device.count || 0) > 0
+
+                    width: parent.width
+                    spacing: Theme.gap
+
+                    DeviceHost {
+                        id: deviceHost
+                        device: deviceRow.device
+                    }
+
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.gap
+                        PillButton {
+                            compact: true
+                            text: deviceRow.open ? "▾" : "▸"
+                            tooltip: deviceRow.open ? "Fold its settings away" : "Show its settings"
+                            onClicked: deviceRow.open = !deviceRow.open
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: deviceRow.device.name || ""
+                            elide: Text.ElideMiddle
+                            color: Theme.fg
+                            font.family: Theme.monoFamily
+                            font.pixelSize: Theme.fontSize
+                        }
+                        Text {
+                            text: [
+                                ({ keyboard: "Keyboard", mouse: "Mouse", touchpad: "Touchpad" })[deviceRow.device.kind] || "",
+                                deviceRow.device.connected ? "" : "not connected",
+                                deviceRow.device.count > 0
+                                    ? deviceRow.device.count + " of its own" : ""
+                            ].filter(s => s !== "").join(" · ")
+                            color: Theme.muted
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                        PillButton {
+                            compact: true
+                            visible: (deviceRow.device.count || 0) > 0
+                            text: "Reset all"
+                            tooltip: "Stop giving this device settings of its own: it follows the ones "
+                                     + "above again once you save."
+                            onClicked: App.run("input.resetDevice", { name: deviceRow.device.name })
+                        }
+                    }
+
+                    Repeater {
+                        model: deviceRow.open ? deviceRow.keys : []
+                        LookOptionRow {
+                            required property var modelData
+                            host: deviceHost
+                            key: modelData
+                            resetFn: function (k) {
+                                App.run("input.resetDevice", { name: deviceRow.device.name, field: k })
+                            }
+                            resetTip: "Stop setting this for this device: it follows the setting above again."
+                        }
+                    }
+                }
+            }
+        }
     }
 
     topExtras: Component {

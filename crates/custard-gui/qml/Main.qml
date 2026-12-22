@@ -75,6 +75,7 @@ ApplicationWindow {
         { key: "fishsticks", label: "Fishsticks", hint: "Voice assistant", section: "Desktop", saves: "mixed" },
         { key: "displays", label: "Displays", hint: "Screens, night light", section: "System", saves: "mixed" },
         { key: "sound", label: "Sound", hint: "Speakers and microphone", section: "System", saves: "now" },
+        { key: "time", label: "Date and time", hint: "Time zone and clock", section: "System", saves: "now" },
         { key: "behavior", label: "Behavior", hint: "Layouts, focus, keys", section: "System", saves: "save" },
         { key: "input", label: "Input", hint: "Keyboard and mouse", section: "System", saves: "save" },
         { key: "plugins", label: "Plugins", hint: "Install, update", section: "System", saves: "" },
@@ -708,6 +709,10 @@ ApplicationWindow {
                 LazyPage {
                     margins: Theme.pageMargin
                     SoundPage {}
+                }
+                LazyPage {
+                    margins: Theme.pageMargin
+                    TimePage {}
                 }
                 LazyPage {
                     margins: Theme.pageMargin

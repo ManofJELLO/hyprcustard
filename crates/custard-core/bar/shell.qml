@@ -6,6 +6,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
 ShellRoot {
     // An update to hyprcustard brings new files for this bar. As it starts,
@@ -43,6 +44,7 @@ ShellRoot {
     readonly property bool batteryWarned: BatteryWarning.warned > 0
     // And the drives, so one plugged in is mounted with the panel closed.
     readonly property bool drivesFound: Drives.found
+    readonly property bool keyboardLayouts: Keyboard.several
     // The sound panel, under the volume.
     SoundPanel { id: soundWindow }
     // Wi-Fi and Bluetooth, under the wireless mark.
@@ -64,6 +66,31 @@ ShellRoot {
 
     // `qs ipc -p <this folder> call launcher toggle`, and `... call power
     // toggle`: what a key binding runs.
+    // `... call recorder screen` records the focused screen, `area` one
+    // picked with slurp; either stops a recording that runs.
+    IpcHandler {
+        target: "recorder"
+        function screen(): void { Recorder.toggle(false); }
+        function area(): void { Recorder.toggle(true); }
+        function stop(): void { Recorder.stop(); }
+    }
+    // A moment's frame on every screen, so wf-recorder can finish (see
+    // Recorder.qml).
+    Variants {
+        model: Recorder.nudging ? Quickshell.screens : []
+        PanelWindow {
+            required property var modelData
+            screen: modelData
+            anchors.top: true
+            anchors.left: true
+            implicitWidth: 1
+            implicitHeight: 1
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.namespace: "hyprcustard-nudge"
+            WlrLayershell.layer: WlrLayer.Overlay
+        }
+    }
     IpcHandler {
         target: "launcher"
         function toggle(): void { launcherWindow.toggle(); }

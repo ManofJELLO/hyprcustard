@@ -203,6 +203,14 @@ pub mod qobject {
         #[cxx_name = "lockPicture"]
         fn lock_picture(self: Pin<&mut Backend>);
 
+        /// Change the time zone, network time, the hardware clock or the
+        /// time: one of `{"timezone"}`, `{"ntp"}`, `{"localRtc"}` or
+        /// `{"time"}`. Runs on a thread, as the polkit agent asks for a
+        /// password meanwhile; the state says `time.busy` until it is done.
+        #[qinvokable]
+        #[cxx_name = "timeSet"]
+        fn time_set(self: Pin<&mut Backend>, payload: &QString);
+
         /// Put a wallpaper up: `{"path": ..., "monitor": ...}`, an empty
         /// monitor meaning all of them. Returns at once; the toast says how
         /// it went.
@@ -660,6 +668,39 @@ impl qobject::Backend {
                     backend.push_state();
                 });
             }
+        });
+    }
+
+    /// Make a Date and time change on a thread, then read timedated again.
+    pub fn time_set(mut self: Pin<&mut Self>, payload: &QString) {
+        let payload = parse_payload(&payload.to_string());
+        let change = match self.as_mut().rust_mut().session.as_mut() {
+            Some(session) => session.time_change(&payload),
+            None => Err(custard_core::Error::other("the backend is still starting up")),
+        };
+        let change = match change {
+            Ok(change) => change,
+            Err(e) => {
+                self.as_mut().notify(&QString::from(&e.to_string()), true);
+                return;
+            }
+        };
+        self.as_mut().push_state();
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let outcome = custard_core::datetime::apply(&change);
+            let _ = thread.queue(move |mut backend| {
+                let result = match backend.as_mut().rust_mut().session.as_mut() {
+                    Some(session) => session.time_done(outcome),
+                    None => Ok(None),
+                };
+                backend.as_mut().push_state();
+                match result {
+                    Ok(Some(m)) => backend.as_mut().notify(&QString::from(&m), false),
+                    Ok(None) => {}
+                    Err(e) => backend.as_mut().notify(&QString::from(&e.to_string()), true),
+                }
+            });
         });
     }
 

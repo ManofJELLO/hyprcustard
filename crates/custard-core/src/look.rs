@@ -4160,6 +4160,10 @@ pub struct Look {
     /// replaces theirs, which Save comments out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bar_buttons: Option<Vec<crate::titlebars::Button>>,
+    /// Settings of a device's own, by Hyprland's name for the device, then
+    /// `hl.device`'s name for the field (see [`crate::input_devices`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub devices: BTreeMap<String, BTreeMap<String, LookValue>>,
     /// Run `hyprpm reload` at login, for a config with nothing else loading
     /// the plugins hyprpm has enabled. Offered on the Title bars page.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -4201,6 +4205,7 @@ impl Default for Look {
             keep_values: BTreeSet::new(),
             keep_animations: BTreeSet::new(),
             bar_buttons: None,
+            devices: BTreeMap::new(),
             hyprpm_reload: false,
             bars_style_file: None,
             bars_floating_only: false,
@@ -4219,6 +4224,7 @@ impl Look {
             && self.bar_buttons.is_none()
             && !self.hyprpm_reload
             && self.bars_style_file.is_none()
+            && self.devices.values().all(BTreeMap::is_empty)
     }
 
     /// How many things are set here, for the page to count.
@@ -4230,6 +4236,7 @@ impl Look {
             + usize::from(self.bar_buttons.is_some())
             + usize::from(self.hyprpm_reload)
             + usize::from(self.bars_style_file.is_some())
+            + self.devices.values().map(BTreeMap::len).sum::<usize>()
     }
 
     /// Everything set here as Lua, as it goes into the file: the
@@ -4305,7 +4312,7 @@ impl Look {
         self.bars_floating_only = false;
     }
 
-    /// The options, curves and animations as Lua — everything but the rules,
+    /// The options, curves, animations and devices as Lua — everything but the rules,
     /// which go on the desktop differently from how they go into the file.
     pub fn settings_lua(&self) -> String {
         let mut out = String::new();
@@ -4313,11 +4320,15 @@ impl Look {
             out.push_str(&config_call(&self.ordered()));
         }
         let motion = crate::motion::lua(&self.curves, &self.animations);
-        if !motion.is_empty() {
+        let devices = crate::input_devices::lua(&self.devices);
+        for part in [motion, devices] {
+            if part.is_empty() {
+                continue;
+            }
             if !out.is_empty() {
                 out.push('\n');
             }
-            out.push_str(&motion);
+            out.push_str(&part);
         }
         out
     }

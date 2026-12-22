@@ -19,6 +19,10 @@ Item {
     // Set by a rule's editor: the row's button then takes the effect off the
     // rule instead of resetting a Look option.
     property var removeFn: null
+    // Set by a page that keeps the option somewhere else: Reset calls it
+    // instead of resetting a Look option, and says resetTip.
+    property var resetFn: null
+    property string resetTip: ""
     readonly property var opt: (row.host && row.host.byKey[row.key]) || ({ label: "", kind: "", value: null })
     readonly property string parentKey: row.host ? row.host.parentOf(row.key) : ""
     readonly property bool switchedOn: row.parentKey === ""
@@ -93,11 +97,14 @@ Item {
         enabled: row.opt.overridden === true
         opacity: enabled ? 1 : 0
         tooltip: row.removeFn ? "Take this off the rule."
-                              : "Stop setting this here. Once you save, your own config's value "
-                                + "applies again, or Hyprland's default if your config does not set it."
+                 : row.resetFn ? row.resetTip
+                 : "Stop setting this here. Once you save, your own config's value "
+                   + "applies again, or Hyprland's default if your config does not set it."
         onClicked: {
             if (row.removeFn)
                 row.removeFn(row.key)
+            else if (row.resetFn)
+                row.resetFn(row.key)
             else
                 App.run("look.reset", { key: row.key })
         }

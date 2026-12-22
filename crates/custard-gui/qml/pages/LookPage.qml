@@ -25,6 +25,8 @@ Item {
     // beside the settings (below them when the window is narrow) instead of
     // scrolling away: the title bars' preview.
     property Component topExtras: null
+    // Below the option cards, as topExtras is above them.
+    property Component bottomExtras: null
     property Component sidePane: null
     readonly property bool sideBySide: page.width > 980
     // In a narrow window the pane stays put above the settings while there is
@@ -530,6 +532,14 @@ Item {
                             }
                         }
                     }
+                }
+
+                Loader {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Math.max(0, (Theme.cardGap - Theme.pad) / 2)
+                    active: page.bottomExtras !== null
+                    visible: active
+                    sourceComponent: page.bottomExtras
                 }
 
                 Item {
