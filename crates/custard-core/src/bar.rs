@@ -98,6 +98,8 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Controls.qml", include_str!("../bar/Controls.qml").as_bytes()),
     ("temps.sh", include_str!("../bar/temps.sh").as_bytes()),
     ("BatteryModule.qml", include_str!("../bar/BatteryModule.qml").as_bytes()),
+    ("BatteryWarning.qml", include_str!("../bar/BatteryWarning.qml").as_bytes()),
+    ("Drives.qml", include_str!("../bar/Drives.qml").as_bytes()),
     ("BatteryMark.qml", include_str!("../bar/BatteryMark.qml").as_bytes()),
     ("laptop.sh", include_str!("../bar/laptop.sh").as_bytes()),
     ("NotificationCenter.qml", include_str!("../bar/NotificationCenter.qml").as_bytes()),
@@ -114,6 +116,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("Launcher.qml", include_str!("../bar/Launcher.qml").as_bytes()),
     ("PowerMenu.qml", include_str!("../bar/PowerMenu.qml").as_bytes()),
     ("Switcher.qml", include_str!("../bar/Switcher.qml").as_bytes()),
+    ("Overview.qml", include_str!("../bar/Overview.qml").as_bytes()),
     ("WirelessMark.qml", include_str!("../bar/WirelessMark.qml").as_bytes()),
     ("WifiBackend.qml", include_str!("../bar/WifiBackend.qml").as_bytes()),
     ("WifiNm.qml", include_str!("../bar/WifiNm.qml").as_bytes()),
@@ -291,6 +294,13 @@ pub struct BarSettings {
     pub print_status: bool,
     /// Whether a notification says when one is printed.
     pub print_done: bool,
+    /// Whether a notification warns when the battery is low, and again
+    /// when it is nearly empty.
+    pub battery_warning: bool,
+    /// Whether the notification panel lists drives that are plugged in.
+    pub drives: bool,
+    /// Whether a drive plugged in is mounted by itself.
+    pub drive_automount: bool,
     /// What the launcher puts before an app that runs in a terminal, such as
     /// `kitty -e`. Empty: a terminal that is installed.
     pub terminal: String,
@@ -419,6 +429,9 @@ impl Default for BarSettings {
             notify_max: 4,
             notify_sound: false,
             print_status: true,
+            battery_warning: true,
+            drives: true,
+            drive_automount: true,
             print_done: false,
             terminal: String::new(),
             power_lock: String::new(),
@@ -587,6 +600,8 @@ pub struct Machine {
     pub profiles: bool,
     /// What the battery and the notification panel's settings need, for the page to say what is missing.
     pub laptop: Laptop,
+    /// udisks' udisksctl, which the notification panel's drives work with.
+    pub udisks: bool,
 }
 
 /// What the Battery module and the notification panel's brightness, power
@@ -602,6 +617,103 @@ pub struct Laptop {
     pub profiles: bool,
     /// hyprsunset, for the night light.
     pub sunset: bool,
+    /// When UPower calls the battery low and nearly empty, and what it
+    /// does when it runs out: the bar warns by the same.
+    pub policy: BatteryPolicy,
+}
+
+/// UPower's battery levels, from its config: the low battery warning goes
+/// by them, so it agrees with what the machine does at the end.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BatteryPolicy {
+    /// By the charge left (else by the time left).
+    pub by_percent: bool,
+    /// Percent left at which the battery is low.
+    pub low: f64,
+    /// Percent left at which it is nearly empty.
+    pub critical: f64,
+    /// Percent left at which UPower acts.
+    pub action: f64,
+    /// Seconds left at which it is low, when it goes by time.
+    pub time_low: u32,
+    /// Seconds left at which it is nearly empty.
+    pub time_critical: u32,
+    /// Seconds left at which UPower acts.
+    pub time_action: u32,
+    /// What UPower does at the action level: `HybridSleep`, `Hibernate`,
+    /// `PowerOff`, `Suspend` or `Ignore`.
+    pub critical_action: String,
+}
+
+impl Default for BatteryPolicy {
+    /// UPower's own, when its config says nothing.
+    fn default() -> Self {
+        Self {
+            by_percent: true,
+            low: 20.0,
+            critical: 5.0,
+            action: 2.0,
+            time_low: 1200,
+            time_critical: 300,
+            time_action: 120,
+            critical_action: "HybridSleep".into(),
+        }
+    }
+}
+
+impl BatteryPolicy {
+    /// UPower's config and its drop-ins, with `root` standing in for `/`.
+    pub fn read(root: &Path) -> Self {
+        let main = root.join("etc/UPower/UPower.conf");
+        let mut drops: Vec<PathBuf> = std::fs::read_dir(root.join("etc/UPower/UPower.conf.d"))
+            .map(|d| d.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        drops.retain(|p| p.extension().is_some_and(|e| e == "conf"));
+        drops.sort();
+        let mut out = Self::default();
+        for file in std::iter::once(main).chain(drops) {
+            out.apply(&std::fs::read_to_string(file).unwrap_or_default());
+        }
+        out
+    }
+
+    fn apply(&mut self, text: &str) {
+        let mut in_upower = false;
+        for line in text.lines().map(str::trim) {
+            if line.starts_with('[') {
+                in_upower = line == "[UPower]";
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=').filter(|_| in_upower) else { continue };
+            let value = value.trim();
+            let percent = |slot: &mut f64| {
+                if let Some(v) = value.parse::<f64>().ok().filter(|v| (0.0..=100.0).contains(v)) {
+                    *slot = v;
+                }
+            };
+            let secs = |slot: &mut u32| {
+                if let Ok(v) = value.parse::<u32>() {
+                    *slot = v;
+                }
+            };
+            match key.trim() {
+                // GLib's booleans: false or 0.
+                "UsePercentageForPolicy" => {
+                    self.by_percent = !(value.eq_ignore_ascii_case("false") || value == "0")
+                }
+                "PercentageLow" => percent(&mut self.low),
+                "PercentageCritical" => percent(&mut self.critical),
+                "PercentageAction" => percent(&mut self.action),
+                "TimeLow" => secs(&mut self.time_low),
+                "TimeCritical" => secs(&mut self.time_critical),
+                "TimeAction" => secs(&mut self.time_action),
+                "CriticalPowerAction" if !value.is_empty() => {
+                    self.critical_action = value.to_string()
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 impl Laptop {
@@ -625,7 +737,7 @@ impl Laptop {
                     .map(|name| root.join(dir).join(format!("{name}.service")))
             })
             .any(|p| p.exists());
-        Self { battery, backlight, profiles, sunset: false }
+        Self { battery, backlight, profiles, sunset: false, policy: BatteryPolicy::read(root) }
     }
 }
 
@@ -678,6 +790,7 @@ impl Machine {
             sound_player: first(SOUND_PLAYERS),
             profiles: paths::which("pw-dump").is_some() && paths::which("wpctl").is_some(),
             laptop,
+            udisks: paths::which("udisksctl").is_some(),
         }
     }
 }
@@ -907,6 +1020,11 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["notify_blur"] = json!(settings.notify_blur);
     out["print_status"] = json!(settings.print_status);
     out["print_done"] = json!(settings.print_done);
+    out["battery_warning"] = json!(settings.battery_warning);
+    out["battery_policy"] = json!(machine.laptop.policy);
+    out["drives"] = json!(settings.drives);
+    out["drive_automount"] = json!(settings.drive_automount);
+    out["drives_tools"] = json!(machine.udisks);
     out["volume_tiger"] = json!(settings.volume_tiger);
     out["stat"] = json!(settings.stat);
     out["level_popup"] = json!(settings.level_popup);
@@ -1485,6 +1603,31 @@ mod control_tests {
     }
 
     #[test]
+    fn the_battery_warning_goes_by_upowers_config_and_its_drop_ins() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(BatteryPolicy::read(root.path()), BatteryPolicy::default());
+        let dir = root.path().join("etc/UPower");
+        std::fs::create_dir_all(dir.join("UPower.conf.d")).unwrap();
+        std::fs::write(
+            dir.join("UPower.conf"),
+            "[UPower]\n# PercentageLow=50\nPercentageLow=15.0\nPercentageCritical=300\n\
+             CriticalPowerAction=PowerOff\n[Other]\nPercentageAction=9\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("UPower.conf.d/50-time.conf"),
+            "[UPower]\nUsePercentageForPolicy=0\nTimeLow=900\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("UPower.conf.d/README"), "[UPower]\nTimeLow=1\n").unwrap();
+        let p = BatteryPolicy::read(root.path());
+        assert_eq!((p.low, p.critical, p.action), (15.0, 5.0, 2.0), "a bad number is left out");
+        assert_eq!(p.critical_action, "PowerOff");
+        assert!(!p.by_percent);
+        assert_eq!((p.time_low, p.time_critical), (900, 300));
+    }
+
+    #[test]
     fn the_backlight_is_the_firmwares_before_a_raw_one() {
         let two = tree(&[
             ("sys/class/backlight/amdgpu_bl1/type", "raw\n"),
@@ -1606,9 +1749,15 @@ mod tests {
             file(name).contains(&format!("WlrLayershell.namespace: \"{layer}\""))
         };
         assert!(named("Bar.qml", BAR_LAYER));
-        for menu in
-            ["Launcher", "PowerMenu", "SoundPanel", "WirelessPanel", "LevelPopup", "Switcher"]
-        {
+        for menu in [
+            "Launcher",
+            "PowerMenu",
+            "SoundPanel",
+            "WirelessPanel",
+            "LevelPopup",
+            "Switcher",
+            "Overview",
+        ] {
             assert!(named(&format!("{menu}.qml"), MENU_LAYER), "{menu}");
         }
         for note in ["NotificationPanel.qml", "NotificationPopups.qml"] {
@@ -1640,6 +1789,7 @@ mod tests {
             sound_player: Some("pw-play".into()),
             profiles: true,
             laptop: Laptop::default(),
+            udisks: true,
         };
         let mut s = BarSettings::default();
         let j = settings_json(&s, &m);

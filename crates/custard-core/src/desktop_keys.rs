@@ -72,11 +72,12 @@ pub enum Action {
     SoundPanel,
     WirelessPanel,
     WindowSwitcher,
+    WorkspaceOverview,
 }
 
 impl Action {
     /// Every action, in the page's order.
-    pub const ALL: [Action; 27] = [
+    pub const ALL: [Action; 28] = [
         Action::VolumeUp,
         Action::VolumeDown,
         Action::Mute,
@@ -104,6 +105,7 @@ impl Action {
         Action::SoundPanel,
         Action::WirelessPanel,
         Action::WindowSwitcher,
+        Action::WorkspaceOverview,
     ];
 
     /// What the page and the bar's hotkey list call it.
@@ -136,6 +138,7 @@ impl Action {
             Action::SoundPanel => "Sound panel",
             Action::WirelessPanel => "Wi-Fi and Bluetooth",
             Action::WindowSwitcher => "Window switcher",
+            Action::WorkspaceOverview => "Workspace overview",
         }
     }
 
@@ -196,6 +199,7 @@ impl Action {
             Action::Notifications => "SUPER + N",
             Action::SystemPanel => "SUPER + slash",
             Action::WindowSwitcher => "ALT + Tab",
+            Action::WorkspaceOverview => "SUPER + Tab",
             Action::DoNotDisturb | Action::SoundPanel | Action::WirelessPanel => "",
         }
     }
@@ -464,6 +468,7 @@ pub fn command(
         // What a script would run; the key itself goes through Hyprland's
         // globals (see `switcher`).
         Action::WindowSwitcher => bar("switcher", "next").ok_or(BAR),
+        Action::WorkspaceOverview => bar("overview", "toggle").ok_or(BAR),
         // Those that start an app were all answered above.
         _ => Err("Nothing does this"),
     }
@@ -757,6 +762,7 @@ pub fn recognize(command: &str) -> Option<Action> {
             ("sound", _) => Action::SoundPanel,
             ("wireless", _) => Action::WirelessPanel,
             ("switcher", _) => Action::WindowSwitcher,
+            ("overview", _) => Action::WorkspaceOverview,
             ("media", "toggle") => Action::PlayPause,
             ("media", "next") => Action::NextTrack,
             ("media", "previous") => Action::PreviousTrack,

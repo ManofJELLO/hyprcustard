@@ -143,6 +143,15 @@ Singleton {
     // notification says when one is printed.
     readonly property bool printStatus: get("print_status", true)
     readonly property bool printDone: get("print_done", false)
+    // The low battery warning, and UPower's levels it goes by.
+    readonly property bool batteryWarning: get("battery_warning", true)
+    readonly property var batteryPolicy: get("battery_policy", ({}))
+    // Drives in the notification panel, where udisks is installed and the
+    // bar has the panel (the notifications module), and whether one plugged
+    // in is mounted by itself.
+    readonly property bool drives: get("drives", true) && get("drives_tools", false)
+                                   && root.modules.includes("notifications")
+    readonly property bool driveAutomount: get("drive_automount", true)
     readonly property string notifyPlayer: get("notify_player", "")
     // The night light's warmth, in kelvin.
     readonly property int nightLightTemperature: get("night_light_temperature", 4000)

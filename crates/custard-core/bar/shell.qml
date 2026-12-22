@@ -38,6 +38,11 @@ ShellRoot {
     // Notifications, while the Bar page has them on: the server, the
     // popups and the list.
     NotificationCenter { id: noteCenter }
+    // The low battery warning starts with the bar: a singleton runs only
+    // once something reads it.
+    readonly property bool batteryWarned: BatteryWarning.warned > 0
+    // And the drives, so one plugged in is mounted with the panel closed.
+    readonly property bool drivesFound: Drives.found
     // The sound panel, under the volume.
     SoundPanel { id: soundWindow }
     // Wi-Fi and Bluetooth, under the wireless mark.
@@ -46,6 +51,10 @@ ShellRoot {
     // Alt+Tab: the open windows as live pictures (the Keys page's Window
     // switcher key).
     Switcher { id: switcherWindow }
+
+    // Super+Tab (the Keys page's Workspace overview key): every workspace
+    // of the screen, with its windows live. `... call overview toggle`.
+    Overview { id: overviewWindow }
 
     // The volume or the brightness, for a moment, as a key changes it.
     LevelPopup {

@@ -65,8 +65,16 @@ const FSC_ACK_KEYS: &[(&str, &str)] = &[
     ("updates.check", "Windows only: on Linux pacman, Nix or Homebrew keep FSC up to date"),
 ];
 
+/// Model files FSC downloads that the page does not count as missing.
+const FSC_ACK_MODELS: &[(&str, &str)] = &[
+    // FSC 0.25.
+    ("moonshine", "live text's model is optional, and FSC fetches it itself once Live text is on"),
+];
+
 /// `fsc` subcommands no key or button of hyprcustard's runs.
 const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
+    // FSC 0.25.
+    ("live-text", "the page's Live text setting covers it, and FSC's tray"),
     ("ask", "takes free text, so it is not a key action"),
     ("show", "the Show or hide key covers it"),
     ("hide", "the Show or hide key covers it"),
@@ -564,7 +572,7 @@ fn fsc_desktop(root: &Path, r: &mut Report) {
     for m in mine.difference(&theirs) {
         r.gone(format!("model file {m}: the page counts it, FSC no longer downloads it"));
     }
-    for m in theirs.difference(&mine) {
+    for m in theirs.difference(&mine).filter(|m| !acked(FSC_ACK_MODELS, m)) {
         r.new_item(format!("model file {m}: FSC downloads it, the page does not count it"));
     }
 }

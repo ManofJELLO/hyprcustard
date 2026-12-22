@@ -14,8 +14,8 @@ Card {
     readonly property var groups: card.view.groups || []
 
     title: "Desktop keys"
-    subtitle: "Volume, brightness, screenshots, your default apps, the lock screen and the bar's "
-              + "panels. Turn on the ones you want; keys you have already are left alone, and named here."
+    subtitle: "Volume, brightness, screenshots, your default apps, the lock screen, the bar's "
+              + "panels, the window switcher and the workspace overview. Turn on the ones you want; keys you have already are left alone, and named here."
 
     function look() {
         if (card.visible && App.ready)

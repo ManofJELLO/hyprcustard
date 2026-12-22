@@ -819,6 +819,7 @@ impl Session {
             "wifiAppFound": machine.wifi_app,
             "terminalFound": machine.terminal,
             "laptop": machine.laptop,
+            "udisks": machine.udisks,
             "soundPlayer": machine.sound_player,
             "drawnStyle": self.bar_drawn().style,
             "blur": {

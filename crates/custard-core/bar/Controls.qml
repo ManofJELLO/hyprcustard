@@ -2,7 +2,7 @@ import QtQuick
 
 // The machine's own settings in the notification panel, under its readings: the
 // screen's brightness, the night light and the power profile, each where
-// the machine has it. Which are there is settled when the panel opens
+// the machine has it, and drives that are plugged in, to open or eject. Which are there is settled when the panel opens
 // (take), so nothing in it moves while it is open.
 Column {
     id: root
@@ -15,6 +15,9 @@ Column {
     property bool hasNight: false
     property var profiles: []
     property string heldBack: ""
+    // The drives as they were when the panel opened: one pulled out stays,
+    // grayed, and a new one waits for the next time.
+    property var drives: []
 
     readonly property int rowHeight: root.panel?.rowHeight ?? 24
     // One width for the names, so what is beside them lines up.
@@ -28,6 +31,7 @@ Column {
         root.hasNight = NightLight.found;
         root.profiles = Profiles.found ? Profiles.all : [];
         root.heldBack = Profiles.heldBack;
+        root.drives = Drives.all;
         // Its height is the window's, so settled before that opens.
         buttons.forceLayout();
         root.forceLayout();
@@ -160,5 +164,85 @@ Column {
         color: Theme.dim
         font.family: Theme.font
         font.pixelSize: Theme.fontSize - 1
+    }
+
+    Repeater {
+        model: root.drives
+        // Its name and size, Open and Eject beside them, and under them
+        // where it is mounted, or what is being done or went wrong: two
+        // lines always, so nothing below moves.
+        Item {
+            id: driveRow
+            required property var modelData
+            readonly property var now: Drives.drive(modelData.key)
+            readonly property bool gone: driveRow.now === null
+            readonly property string doing: Drives.busy[modelData.key] ?? ""
+            readonly property string wrong: Drives.trouble[modelData.key] ?? ""
+            width: root.width
+            height: 2 * root.rowHeight
+            opacity: driveRow.gone ? 0.45 : 1
+
+            Text {
+                id: driveName
+                width: Math.min(implicitWidth, driveButtons.x - 10 - driveSize.implicitWidth - 8)
+                height: root.rowHeight
+                verticalAlignment: Text.AlignVCenter
+                text: driveRow.modelData.label
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Theme.foreground
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize
+            }
+            Text {
+                id: driveSize
+                anchors { left: driveName.right; leftMargin: 8 }
+                height: root.rowHeight
+                verticalAlignment: Text.AlignVCenter
+                text: driveRow.modelData.size
+                color: Theme.dim
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize - 1
+            }
+            Text {
+                y: root.rowHeight
+                width: parent.width
+                height: root.rowHeight
+                verticalAlignment: Text.AlignVCenter
+                text: driveRow.gone ? "Unplugged"
+                    : driveRow.doing !== "" ? driveRow.doing
+                    : driveRow.wrong !== "" ? driveRow.wrong
+                    : driveRow.now.mounted !== "" ? driveRow.now.mounted : "Not mounted"
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                color: driveRow.wrong !== "" && driveRow.doing === "" && !driveRow.gone ? Theme.red : Theme.dim
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize - 1
+            }
+            Row {
+                id: driveButtons
+                anchors.right: parent.right
+                height: root.rowHeight
+                spacing: Theme.controlGap
+                PanelButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    panel: root.panel
+                    inRow: true
+                    label: "Open"
+                    active: !driveRow.gone && driveRow.doing === ""
+                    onPressed: Drives.mount(driveRow.modelData.key, true, false)
+                }
+                PanelButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    panel: root.panel
+                    inRow: true
+                    label: driveRow.modelData.canEject ? "Eject" : "Unmount"
+                    present: driveRow.modelData.canEject || driveRow.modelData.mounted !== ""
+                    active: !driveRow.gone && driveRow.doing === ""
+                            && (driveRow.now.canEject || driveRow.now.mounted !== "")
+                    onPressed: Drives.eject(driveRow.modelData.key)
+                }
+            }
+        }
     }
 }

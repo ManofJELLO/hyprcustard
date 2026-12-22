@@ -672,6 +672,65 @@ Item {
                     markValue: 4000
                     onSettled: function (v) { page.set({ night_light_temperature: Math.round(v) }) }
                 }
+                FieldRow {
+                    width: parent.width
+                    readonly property var policy: (page.bar.laptop || {}).policy || {}
+                    readonly property string action: {
+                        const a = policy.critical_action || "HybridSleep"
+                        return a === "PowerOff" ? "shuts down"
+                             : a === "Suspend" ? "suspends"
+                             : a === "Hibernate" || a === "HybridSleep" ? "hibernates" : ""
+                    }
+                    visible: (page.bar.laptop || {}).battery === true
+                    label: "Low battery"
+                    hint: (policy.by_percent === false
+                           ? "A notification with " + Math.round((policy.time_low || 1200) / 60)
+                             + " minutes left, and one that stays with " + Math.round((policy.time_critical || 300) / 60)
+                             + " minutes left"
+                           : "A notification at " + Math.round(policy.low || 20) + "%, and one that stays at "
+                             + Math.round(policy.critical || 5) + "%")
+                          + ", taken back when you plug in. These are UPower's levels, from "
+                          + "/etc/UPower/UPower.conf" + (action !== ""
+                             ? ", where the laptop " + action + " at the end." : ".")
+                          + " It goes to whatever shows your notifications."
+                    Toggle {
+                        height: Theme.rowHeight
+                        text: "Warn me"
+                        checked: page.choice.battery_warning !== false
+                        onToggled: page.set({ battery_warning: checked })
+                    }
+                }
+                FieldRow {
+                    width: parent.width
+                    visible: page.hasModule("notifications")
+                    label: "Drives"
+                    hint: page.bar.udisks === false
+                          ? "Needs udisks, which is not installed (the udisks2 package)."
+                          : "USB sticks, memory cards and other drives you plug in show in the notification "
+                            + "icon's panel, to open in your file manager or eject. Drives the system uses, and "
+                            + "locked (encrypted) ones, are left out."
+                    Toggle {
+                        height: Theme.rowHeight
+                        enabled: page.bar.udisks !== false
+                        text: "Show them"
+                        checked: page.choice.drives !== false
+                        onToggled: page.set({ drives: checked })
+                    }
+                }
+                FieldRow {
+                    width: parent.width
+                    visible: page.hasModule("notifications") && page.bar.udisks !== false
+                    label: "When one is plugged in"
+                    hint: "Mounted, with a notification that it is ready, unless the drive itself says "
+                          + "not to. Ones there when you log in are left until you open them."
+                    Toggle {
+                        height: Theme.rowHeight
+                        enabled: page.choice.drives !== false
+                        text: "Mount it"
+                        checked: page.choice.drive_automount !== false
+                        onToggled: page.set({ drive_automount: checked })
+                    }
+                }
 
                 FieldRow {
                     width: parent.width

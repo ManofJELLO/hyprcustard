@@ -62,6 +62,10 @@ What you can do with it:
   the lock screen and the bar's panels, and a list on the bar of what every hotkey you have does.
 * **Window switcher**: Alt+Tab shows your open windows as live pictures, the last used first;
   let go of Alt to switch.
+* **Workspace overview**: Super+Tab shows every workspace with its windows live; click to go,
+  drag a window to move it.
+* **Drives and battery**: USB sticks and memory cards mount when plugged in, to open or eject
+  from the bar, and a laptop warns before its battery runs out.
 * **Clipboard**: what you copied stays after its app closes, without holding up the next copy,
   and a key brings back earlier copies from a history.
 * **Default apps**: which browser, file manager, editor, viewer and terminal things open in, chosen
@@ -725,6 +729,11 @@ missing.
   * the screen's brightness (on a laptop, through `brightnessctl` or your login session), a night
     light (with `hyprsunset`; a schedule of your own in `hyprsunset.conf` carries on) and the power
     profile (with `power-profiles-daemon` or `tuned-ppd`), each where the machine has it;
+  * drives you plug in, such as USB sticks and memory cards (with udisks), each with where it is
+    mounted, **Open** (in your file manager) and **Eject**. One plugged in is mounted by itself,
+    with a notification that it is ready, unless the drive says not to; ones there when you log in
+    wait until you open them. Drives the system uses, and locked (encrypted) ones, are left out.
+    A drive pulled out while the panel is open stays grayed in its place;
   * **Hotkeys**, which unfolds into every hotkey you have and what it does, read from the running
     Hyprland: your own as well as the app's. `... call system toggle` opens the panel with them
     unfolded;
@@ -733,6 +742,16 @@ missing.
   Right-click it for the power menu. It is there for the rest too where another program shows the
   notifications. One of the readings, such as the CPU's temperature, can stand beside it on the
   bar, and turns red when it runs high.
+* **Low battery**: on a laptop, a notification when the battery is low, and an urgent one that
+  stays when it is nearly empty, saying what the laptop does at the end. They go by UPower's own
+  levels, from `/etc/UPower/UPower.conf` (20% and 5% unless it says otherwise), reach whatever
+  shows your notifications, and are taken back once you plug in. It can be turned off.
+* **Workspace overview**: every workspace of the screen at a glance, each a small picture of the
+  screen with its windows live where they are, and an empty one after them for a new workspace.
+  Click a window to go to it, or a workspace to go there; drag a window onto another workspace to
+  move it there (the window you were in keeps the focus). 1 to 9 go to a workspace, and Escape or a
+  click outside closes it. It holds still while open: only a window you drag changes it. Turn on
+  its key on the [Keys](#keys) page, or `... call overview toggle`.
 * **Level popup**: the volume, the microphone's mute or the brightness shows for a moment near the
   bottom of the screen when a key changes it. The pointer goes through it, and it can be turned
   off. `... call brightness up` (or `down`) and `... call media toggle` (or `next`, `previous`) are
@@ -808,7 +827,7 @@ renamed to end in `.yours`, and **Go back to mine** puts it back as it was.
 **Desktop keys** are the ones a desktop is expected to have: volume, mute, playback, brightness,
 screenshots of an area, a window or the screen, clipboard history, your default terminal, browser,
 file manager, editor and email app, the lock screen, and the bar's launcher, power menu,
-notifications and panels. All are off until you turn them on. Each is saved as you change it, in a
+notifications, panels, window switcher and workspace overview. All are off until you turn them on. Each is saved as you change it, in a
 block of its own.
 
 * **Turn on the suggested keys** turns on each one that works on this computer, that no key of
@@ -822,6 +841,7 @@ block of its own.
 * **Clipboard history** (Super+V) opens the bar's launcher on what you copied before, kept by
   cliphist; pick one and it is on the clipboard again. It needs the bar, cliphist and
   wl-clipboard. The [Overview](#overview) sets up the keeping.
+* **Workspace overview** (Super+Tab) opens the bar's [workspace overview](#bar).
 * **Window switcher** (Alt+Tab): hold Alt and press Tab, and the bar shows your open windows as
   live pictures, the last used first. Tab goes on, Shift+Tab back, and letting go of Alt switches;
   Escape leaves things as they were, and a click on a picture switches to it.

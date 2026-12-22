@@ -3,6 +3,24 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.43.0
+
+- **Workspace overview.** Super+Tab (the Workspace overview key on the Keys
+  page) shows every workspace of the screen, with its windows live where
+  they are and an empty one for a new workspace. Click a window or a
+  workspace to go there, or drag a window onto another workspace to move it.
+- **Drives.** USB sticks, memory cards and other drives you plug in show in
+  the bar's notification panel, with where they are mounted, Open and Eject.
+  One plugged in is mounted by itself, with a notification that it is ready.
+  It needs udisks, which most desktops have.
+- **Fishsticks & Custard 0.25.** The FSC page offers its new voice
+  settings: hearing when you have finished from how you sound, and live text,
+  which shows what you are saying as you say it.
+- **Low battery warning.** On a laptop, the bar sends a notification when the
+  battery is low and an urgent one that stays when it is nearly empty, by
+  UPower's own levels, and takes it back once you plug in. It reaches
+  whatever shows your notifications.
+
 ## 0.42.0
 
 - **Window switcher.** Alt+Tab shows your open windows as live pictures in
