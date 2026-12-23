@@ -86,7 +86,11 @@ pub fn read(main: &Path) -> Tree {
 }
 
 fn visit(path: &Path, root: &Path, depth: usize, tree: &mut Tree) {
-    if depth > MAX_DEPTH || tree.parts.iter().any(|p| p.path == path) {
+    // The same file reached as a module and as a path, or through a link,
+    // is read once.
+    let real = path.canonicalize().ok();
+    let same = |p: &Path| p == path || (real.is_some() && p.canonicalize().ok() == real);
+    if depth > MAX_DEPTH || tree.parts.iter().any(|p| same(&p.path)) {
         return;
     }
     let Ok(text) = crate::paths::read_to_string(path) else { return };
@@ -139,12 +143,37 @@ fn module_path(m: &str, root: &Path) -> Option<PathBuf> {
 /// The file `dofile(f)` runs, when it is inside `root`. A relative path is
 /// taken from the config's folder (Hyprland's own working folder is not
 /// known); one that is not there there counts as not followed.
+///
+/// Inside is judged by the path as written, the way `require` is: a file
+/// linked in from a dotfiles repo (Stow and the like) is the user's. A path
+/// into the folder a linked config folder points to counts too.
 fn file_path(f: &str, root: &Path) -> Option<PathBuf> {
     let p = crate::paths::expand(f);
-    let p = if p.is_absolute() { p } else { root.join(p) };
-    let p = p.canonicalize().ok()?;
-    let root = root.canonicalize().ok()?;
-    (p.starts_with(&root) && p.is_file()).then_some(p)
+    let p = lexical(&if p.is_absolute() { p } else { root.join(p) });
+    if !p.is_file() {
+        return None;
+    }
+    if p.starts_with(lexical(root)) {
+        return Some(p);
+    }
+    let real = p.canonicalize().ok()?;
+    real.starts_with(root.canonicalize().ok()?).then_some(real)
+}
+
+/// `.` and `..` worked out from the path's own text, links left alone.
+fn lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// One `require` or `dofile` in a file.
@@ -317,6 +346,20 @@ mod tests {
         // In the order Hyprland meets them: looks.lua runs before line 3.
         assert_eq!(calls, [("looks.lua", 1), ("", 3)]);
         assert_eq!(tree.others().len(), 4);
+    }
+
+    #[test]
+    fn a_file_linked_in_from_a_dotfiles_repo_is_followed_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("hypr");
+        write(&dir.path().join("dots"), "look.lua", "hl.config({ general = { gaps_in = 3 } })\n");
+        write(&root, "hyprland.lua", "dofile(\"look.lua\")\nrequire(\"look\")\n");
+        std::os::unix::fs::symlink(dir.path().join("dots/look.lua"), root.join("look.lua"))
+            .unwrap();
+        let tree = read(&root.join("hyprland.lua"));
+        assert!(tree.unfollowed.is_empty(), "{:?}", tree.unfollowed);
+        let names: Vec<&str> = tree.parts.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["", "look.lua"]);
     }
 
     #[test]

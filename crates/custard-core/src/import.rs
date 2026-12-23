@@ -309,11 +309,12 @@ fn match_from_table(expr: &str, locals: &HashMap<String, String>) -> Match {
     }
 }
 
-/// Pull `key = <expr>` out of a Lua table body, respecting nesting and strings.
+/// Pull `key = <expr>` out of a Lua table body, respecting nesting and
+/// strings: the table's own field, never one of a table inside it, such as
+/// `match = { tag = "games" }` for a rule's `tag`.
 fn field(body: &str, key: &str) -> Option<String> {
     let re = Regex::new(&format!(r"(?m)(^|[,{{\s]){}\s*=\s*", regex::escape(key))).ok()?;
-    let m = re.find(body)?;
-    let start = m.end();
+    let start = re.find(&mask_nested(body))?.end();
     let bytes = body.as_bytes();
     let mut depth = 0i32;
     let mut i = start;
@@ -747,12 +748,14 @@ fn find_plugin_calls(source: &str) -> Vec<PluginCall> {
         Regex::new(r#"hl\.bind\s*\(\s*("[^"\n]*"|'[^'\n]*')"#).expect("bind regex")
     });
 
-    let binds: Vec<(usize, String)> = bind_re
+    // Each bind with the span of its own `hl.bind(...)`.
+    let binds: Vec<(usize, usize, String)> = bind_re
         .captures_iter(source)
         .filter_map(|c| {
             let m = c.get(0)?;
             let key = lua_string(c.get(1)?.as_str())?;
-            Some((m.start(), key))
+            let open = m.start() + source[m.start()..].find('(')?;
+            Some((m.start(), match_paren(source, open)?, key))
         })
         .collect();
 
@@ -764,14 +767,13 @@ fn find_plugin_calls(source: &str) -> Vec<PluginCall> {
         let Some(close) = match_paren(source, open) else { continue };
         let args = split_args(&source[open + 1..close]);
 
-        // The nearest preceding hl.bind wins, provided no `end)` closes it
-        // before the call.
+        // A call is a bind's only inside that bind's own parentheses: one
+        // after a bind with no closure, such as a close-window key, is not.
         let bind_key = binds
             .iter()
             .rev()
-            .find(|(at, _)| *at < whole.start())
-            .filter(|(at, _)| !source[*at..whole.start()].contains("end)"))
-            .map(|(_, k)| k.clone());
+            .find(|(at, end, _)| *at < whole.start() && close <= *end)
+            .map(|(_, _, k)| k.clone());
 
         out.push(PluginCall { func, args, bind_key });
     }
@@ -1104,6 +1106,30 @@ hl.window_rule({
         }
         assert_eq!(got.rules[1].tags[0].slot, TagSlot::Inactive);
         assert!(got.rules[1].tags[0].is_default);
+    }
+
+    #[test]
+    fn a_plugin_call_after_a_bind_with_no_closure_is_not_that_binds() {
+        let src = r#"
+hl.bind("SUPER + Q", hl.dsp.window.close())
+hl.on("hyprland.start", function() hl.plugin.HyprWindowShade.layershader("waybar", "/p/x.glsl") end)
+hl.bind("SUPER + S", function() hl.plugin.HyprWindowShade.togglewindowshader("/p/y.glsl") end)
+"#;
+        let got = scan(src);
+        assert!(got.skipped.is_empty(), "{:?}", got.skipped);
+        assert_eq!(got.layers.len(), 1, "the startup layer shader stays one");
+        assert_eq!(got.binds.len(), 1, "{:?}", got.binds);
+        assert_eq!(got.binds[0].key, "SUPER + S");
+    }
+
+    #[test]
+    fn a_rule_matching_by_tag_is_still_read_by_its_own_tag() {
+        let got = scan(
+            r#"hl.window_rule({ name = "crt", match = { tag = "games" }, tag = "+shader:/p/crt.glsl" })"#,
+        );
+        assert!(got.skipped.is_empty(), "{:?}", got.skipped);
+        assert_eq!(got.rules.len(), 1);
+        assert_eq!(got.rules[0].name, "crt");
     }
 
     #[test]

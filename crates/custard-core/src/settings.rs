@@ -217,7 +217,16 @@ impl Settings {
                     )),
                 ),
             },
-            Err(_) => (Settings::default(), None),
+            // Only a file that is not there yet means starting out: one that
+            // cannot be read is reported, and left for the next save to keep.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Settings::default(), None),
+            Err(e) => (
+                Settings::default(),
+                Some(format!(
+                    "{} could not be read ({e}); using defaults and leaving the file alone",
+                    paths::contract(&path)
+                )),
+            ),
         }
     }
 

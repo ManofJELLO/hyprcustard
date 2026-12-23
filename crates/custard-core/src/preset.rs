@@ -609,6 +609,35 @@ pub fn install_shaders(
     Ok(Installed { notes, ..resolve(setup, dir, &final_name) })
 }
 
+/// Where [`install_shaders`] put each of the setup's files, read without
+/// writing: under its own name, or the theme's name for it beside the
+/// user's own (keep both) when that one holds the theme's shader.
+fn installed_names<'a>(
+    setup: &'a ShaderSetup,
+    dir: &Path,
+    theme: &str,
+) -> BTreeMap<&'a str, String> {
+    let slug = file_name(theme);
+    let slug = slug.trim_end_matches(".json");
+    let holds =
+        |n: &str, source: &str| std::fs::read_to_string(dir.join(n)).is_ok_and(|h| h == source);
+    let mut out = BTreeMap::new();
+    for (name, source) in &setup.files {
+        if holds(name, source) {
+            continue;
+        }
+        let (stem, ext) = name.rsplit_once('.').unwrap_or((name.as_str(), "glsl"));
+        let kept = std::iter::once(format!("{stem}-{slug}.{ext}"))
+            .chain((2..100).map(|n| format!("{stem}-{slug}-{n}.{ext}")))
+            .take_while(|c| dir.join(c).exists())
+            .find(|c| holds(c, source));
+        if let Some(kept) = kept {
+            out.insert(name.as_str(), kept);
+        }
+    }
+    out
+}
+
 /// The setup's rules, layers and borders with `$SHADERS/` paths pointing
 /// into `dir`, under the names in `renamed` where a file was renamed.
 fn resolve(setup: &ShaderSetup, dir: &Path, renamed: &BTreeMap<&str, String>) -> Installed {
@@ -830,7 +859,8 @@ pub fn matches(preset: &Preset, current: &Look, config: &Config) -> bool {
     let animations_match =
         preset.animations.iter().all(|(name, a)| current.animations.get(name) == Some(a));
     let shaders_match = preset.shaders.as_ref().is_none_or(|setup| {
-        let i = resolve(setup, &paths::expand(&config.shader_dir), &BTreeMap::new());
+        let dir = paths::expand(&config.shader_dir);
+        let i = resolve(setup, &dir, &installed_names(setup, &dir, &preset.name));
         i.rules == config.rules && i.layers == config.layers && i.borders == config.borders
     });
     let rules_match = preset.rules.as_ref().is_none_or(|r| *r == current.rules);
@@ -1313,6 +1343,34 @@ mod tests {
 
         install_shaders(&setup, to.path(), "Soft glass", OnConflict::Replace, 0).unwrap();
         assert_eq!(std::fs::read_to_string(to.path().join("crt.glsl")).unwrap(), "// crt\n");
+    }
+
+    #[test]
+    fn a_theme_put_beside_the_users_own_shader_is_in_use() {
+        let from = tempfile::tempdir().unwrap();
+        let config = shader_config(from.path());
+        let mut p = builtin().remove(1);
+        p.name = "Soft glass".into();
+        p.shaders = capture_shaders(&config);
+        let to = tempfile::tempdir().unwrap();
+        std::fs::write(to.path().join("crt.glsl"), "// my own crt\n").unwrap();
+        let put = install_shaders(
+            p.shaders.as_ref().unwrap(),
+            to.path(),
+            &p.name,
+            OnConflict::KeepBoth,
+            0,
+        )
+        .unwrap();
+        let applied = Config {
+            rules: put.rules,
+            layers: put.layers,
+            borders: put.borders,
+            shader_dir: to.path().to_string_lossy().into_owned(),
+            ..config.clone()
+        };
+        let (look, _) = to_look(&p, &Look::default(), &LiveMotion::default());
+        assert!(matches(&p, &look, &applied));
     }
 
     #[test]

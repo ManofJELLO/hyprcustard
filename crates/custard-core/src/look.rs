@@ -4004,6 +4004,10 @@ pub fn parse_color(text: &str) -> Result<String> {
             .or_else(|| s.strip_prefix("rgb("))
             .and_then(|r| r.strip_suffix(')'))
             .unwrap_or(&s);
+        // Cut below by bytes: anything but hex digits is refused first.
+        if !is_hex(inner) {
+            return Err(bad());
+        }
         match inner.len() {
             8 => (None, Some(inner.to_string())),
             6 => (None, Some(format!("{inner}ff"))),
@@ -4623,6 +4627,8 @@ fn parse_live(text: &str) -> BTreeMap<String, LookValue> {
         let Some(opt) = find(key) else { continue };
         let rest: Vec<&str> = bits.collect();
         let num = |i: usize| rest.get(i).and_then(|s| s.parse::<f64>().ok());
+        // A text as it is, after `key t `: a path may hold runs of spaces.
+        let text = line.splitn(3, ' ').nth(2).unwrap_or_default();
 
         let value = match (tag, opt.kind) {
             ("b", Kind::Bool) => rest.first().map(|s| LookValue::Bool(*s == "true")),
@@ -4630,10 +4636,18 @@ fn parse_live(text: &str) -> BTreeMap<String, LookValue> {
             ("i" | "f", Kind::Int) => num(0).map(|v| LookValue::Int(v.round() as i64)),
             ("i" | "f", Kind::Float) => num(0).map(LookValue::Float),
             ("i" | "f", Kind::Sides) => num(0).map(|v| LookValue::Sides([v as i64; 4])),
-            ("t", Kind::Path) => Some(LookValue::Text(rest.join(" "))),
             // `[[EMPTY]]` is how Hyprland reports a text it was never given.
+            ("t", Kind::Path) => {
+                if !text.is_empty() && text != "[[EMPTY]]" {
+                    Some(LookValue::Text(text.to_string()))
+                } else if opt.default == r#""""# {
+                    Some(LookValue::Text(String::new()))
+                } else {
+                    None
+                }
+            }
             ("t", Kind::Text) => {
-                let t = rest.join(" ");
+                let t = text.to_string();
                 // `[[Auto]]`: a touchscreen's monitor, worked out.
                 if !t.is_empty() && t != "[[EMPTY]]" && t != "[[Auto]]" {
                     Some(LookValue::Text(t))
@@ -4961,6 +4975,23 @@ mod tests {
         assert_eq!(live["decoration.screen_shader"], LookValue::Text("/tmp/a b.frag".into()));
         let live = parse_live("decoration.screen_shader t ");
         assert_eq!(live["decoration.screen_shader"], LookValue::Text(String::new()));
+        // Never set: Hyprland's word for nothing is not a path.
+        let live = parse_live("decoration.screen_shader t [[EMPTY]]");
+        assert_eq!(live["decoration.screen_shader"], LookValue::Text(String::new()));
+        let live = parse_live("decoration.screen_shader t /tmp/two  spaces.frag");
+        assert_eq!(
+            live["decoration.screen_shader"],
+            LookValue::Text("/tmp/two  spaces.frag".into())
+        );
+    }
+
+    #[test]
+    fn a_color_with_letters_beyond_hex_is_refused_not_a_crash() {
+        for bad in ["a\u{e9}\u{e9}\u{e9}b", "rgba(a\u{e9}\u{e9}\u{e9}b)", "rgb(\u{e9}\u{e9}\u{e9})"]
+        {
+            assert!(parse_color(bad).is_err(), "{bad}");
+        }
+        assert_eq!(parse_color("rgba(11223344)").unwrap(), "#44112233");
     }
 
     #[test]

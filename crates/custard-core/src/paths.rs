@@ -199,8 +199,7 @@ fn backup_into(dir: &Path, path: &Path, keep: usize) -> Result<Option<PathBuf>> 
     }
     std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
 
-    let stem =
-        path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    let stem = backup_stem(path);
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let mut dest = dir.join(format!("{stem}.{stamp}.bak"));
     // Two saves inside one second must not clobber each other.
@@ -215,6 +214,33 @@ fn backup_into(dir: &Path, path: &Path, keep: usize) -> Result<Option<PathBuf>> 
     Ok(Some(dest))
 }
 
+/// A backup's name before its time: the file's whole path from home, `/`
+/// turned to `%`, so two files of one name (GTK 3's and GTK 4's
+/// `settings.ini`) are told apart and never prune each other's copies.
+fn backup_stem(path: &Path) -> String {
+    let shown = contract(path);
+    let rel = shown.strip_prefix("~/").unwrap_or(&shown).trim_start_matches('/');
+    let stem = rel.replace('/', "%");
+    if stem.is_empty() {
+        "file".into()
+    } else {
+        stem
+    }
+}
+
+/// Whether `rest`, a backup's name after its stem and `.`, is only a time:
+/// `20260918-071638.bak` or `20260918-071638-1.bak`. Not another file's
+/// copy whose name merely starts the same, such as `hyprland.lua.bak`.
+fn is_stamp(rest: &str) -> bool {
+    let Some(rest) = rest.strip_suffix(".bak") else { return false };
+    let digits = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
+    let mut bits = rest.splitn(3, '-');
+    let (Some(date), Some(time)) = (bits.next(), bits.next()) else { return false };
+    digits(date, 8)
+        && digits(time, 6)
+        && bits.next().is_none_or(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn prune_backups(dir: &Path, stem: &str, keep: usize) -> Result<()> {
     let prefix = format!("{stem}.");
     let mut mine: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -225,7 +251,7 @@ fn prune_backups(dir: &Path, stem: &str, keep: usize) -> Result<()> {
             p.file_name()
                 .map(|n| {
                     let n = n.to_string_lossy();
-                    n.starts_with(&prefix) && n.ends_with(".bak")
+                    n.strip_prefix(&prefix).is_some_and(is_stamp)
                 })
                 .unwrap_or(false)
         })
@@ -277,11 +303,25 @@ pub enum Unwritable {
 /// store is written where it lives, never replaced by a copy.
 pub fn write_target(path: &Path) -> PathBuf {
     match std::fs::symlink_metadata(path) {
-        Ok(m) if m.file_type().is_symlink() => {
-            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-        }
+        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(path)
+            .unwrap_or_else(|_| dangling_target(path).unwrap_or_else(|| path.to_path_buf())),
         _ => path.to_path_buf(),
     }
+}
+
+/// Where a link whose file is missing points, followed link by link, so a
+/// write creates that file and the link stays a link.
+fn dangling_target(path: &Path) -> Option<PathBuf> {
+    let mut at = path.to_path_buf();
+    for _ in 0..40 {
+        // The end of the chain: a file that is not there yet, or is.
+        if !std::fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Some(at);
+        }
+        let to = std::fs::read_link(&at).ok()?;
+        at = if to.is_absolute() { to } else { at.parent()?.join(to) };
+    }
+    None
 }
 
 /// Whether `path`, an existing file, cannot be written here, and why: in the
@@ -569,6 +609,41 @@ mod tests {
         // The oldest is the one that went, whichever naming the clock produced.
         assert!(!taken[0].exists(), "dropped the wrong one: {taken:?}");
         assert!(taken[1].exists() && taken[2].exists(), "{taken:?}");
+    }
+
+    #[test]
+    fn two_files_of_one_name_keep_their_own_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        let gtk3 = dir.path().join("gtk-3.0/settings.ini");
+        let gtk4 = dir.path().join("gtk-4.0/settings.ini");
+        for f in [&gtk3, &gtk4] {
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, f.to_string_lossy().as_bytes()).unwrap();
+        }
+        backup_into(&backups, &gtk3, 2).unwrap();
+        for _ in 0..3 {
+            backup_into(&backups, &gtk4, 2).unwrap();
+        }
+        let names: Vec<String> = std::fs::read_dir(&backups)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        let of = |folder: &str| names.iter().filter(|n| n.contains(folder)).count();
+        assert_eq!((of("gtk-3.0%settings.ini."), of("gtk-4.0%settings.ini.")), (1, 2), "{names:?}");
+        assert!(is_stamp("20260918-071638.bak") && is_stamp("20260918-071638-12.bak"));
+        assert!(!is_stamp("bak.20260918-071638.bak") && !is_stamp("20260918-071638-.bak"));
+    }
+
+    #[test]
+    fn a_link_to_a_file_not_there_yet_stays_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("dots")).unwrap();
+        let link = dir.path().join("hyprland.lua");
+        std::os::unix::fs::symlink("dots/hyprland.lua", &link).unwrap();
+        write_atomic(&link, "x").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(dir.path().join("dots/hyprland.lua")).unwrap(), "x");
     }
 
     #[test]
