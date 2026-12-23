@@ -666,7 +666,14 @@ fn make_from(wanted: &BTreeMap<String, PathBuf>, dir: &Path) -> Result<bool> {
     let mut failed = None;
     for (name, file) in wanted {
         let out = dir.join(format!("{name}.jpg"));
-        let Some(mark) = mark(file) else { continue };
+        // A wallpaper whose file is gone, or on a drive not mounted, keeps
+        // the still it had.
+        let Some(mark) = mark(file) else {
+            if let Some(old) = before.get(name) {
+                now.insert(name.clone(), old.clone());
+            }
+            continue;
+        };
         if before.get(name) == Some(&mark) && out.is_file() {
             now.insert(name.clone(), mark);
             continue;
@@ -778,6 +785,16 @@ mod tests {
         let mut l = Look::plain(&crate::colors::named::builtins()[0].scheme());
         l.style = style.into();
         l
+    }
+
+    #[test]
+    fn a_wallpaper_file_gone_keeps_its_still() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("DP-1.jpg"), "still").unwrap();
+        std::fs::write(dir.path().join("sources.json"), r#"{ "DP-1": "/gone.png|1|1" }"#).unwrap();
+        let wanted = BTreeMap::from([("DP-1".to_string(), PathBuf::from("/nowhere/gone.png"))]);
+        assert!(!make_from(&wanted, dir.path()).unwrap(), "nothing changed");
+        assert!(dir.path().join("DP-1.jpg").is_file());
     }
 
     fn screens(scales: &[f64]) -> Vec<Screen> {

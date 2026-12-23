@@ -270,10 +270,13 @@ pub fn view(
             let mine: Vec<&HandDevice> = theirs.iter().filter(|h| h.name == name).collect();
             // A device that is not connected shows the fields it has.
             let kind_of = kind.or_else(|| {
+                // Only the fields the page has: one of the user's own that
+                // it does not, such as kb_options, says nothing of the kind.
                 let names: Vec<&str> = own
                     .keys()
                     .map(String::as_str)
                     .chain(mine.iter().flat_map(|h| h.fields.keys().map(String::as_str)))
+                    .filter(|n| FIELDS.iter().any(|f| f.name == *n))
                     .collect();
                 KINDS.iter().copied().find(|k| {
                     names.iter().all(|n| field(n, Some(k)).is_some()) && !names.is_empty()
@@ -465,6 +468,13 @@ mod tests {
         assert!(rows[1]["fields"].as_array().unwrap().iter().any(|f| f["key"] == ENABLED));
         assert_eq!(rows[2]["name"], "gone-keyboard");
         assert_eq!(rows[2]["connected"], false);
+        // A field of the user's that the page has not is no reason to hide
+        // the device's own.
+        let theirs =
+            hand_devices("hl.device({ name = \"gone-keyboard\", kb_options = \"caps:escape\" })\n");
+        let v = view(&[], &set, &BTreeMap::new(), &theirs, &global);
+        let gone = v.as_array().unwrap().iter().find(|r| r["name"] == "gone-keyboard").cloned();
+        assert_eq!(gone.as_ref().unwrap()["kind"], "keyboard", "{gone:?}");
         assert_eq!(rows[2]["kind"], "keyboard");
     }
 }

@@ -316,6 +316,15 @@ impl Line {
 /// Every line of `text` that runs a command, at login or on a key, outside
 /// comments and managed blocks.
 pub fn lines(text: &str) -> Vec<Line> {
+    // Each `hl.bind(...)` whole, as one may run over several lines.
+    let binds: Vec<(usize, usize)> = text
+        .match_indices("hl.bind(")
+        .filter_map(|(at, call)| Some((at, crate::import::match_paren(text, at + call.len() - 1)?)))
+        .collect();
+    let in_bind = |l: &str| {
+        let at = l.as_ptr() as usize - text.as_ptr() as usize;
+        binds.iter().any(|(start, end)| *start <= at && at <= *end)
+    };
     lines_outside_blocks(text)
         .filter_map(|(number, l)| {
             let t = l.trim();
@@ -330,7 +339,7 @@ pub fn lines(text: &str) -> Vec<Line> {
                 text: t.to_string(),
                 file: String::new(),
                 command,
-                key: t.contains("bind"),
+                key: t.contains("bind") || in_bind(l),
             })
         })
         .collect()
@@ -1102,6 +1111,17 @@ pub fn offered(parts: &[Part], id: &str) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_binding_over_several_lines_is_a_key() {
+        let found = lines(
+            "hl.bind(\"SUPER + L\",\n    hl.dsp.exec_cmd(\"hyprlock\"), { locked = true })\n\
+             hl.exec_cmd(\"waybar\")\n",
+        );
+        let lock = found.iter().find(|l| l.text.contains("hyprlock")).unwrap();
+        assert!(lock.key && !lock.runs("hyprlock"), "{found:?}");
+        assert!(found.iter().any(|l| l.runs("waybar")));
+    }
 
     fn set(names: &[&str]) -> BTreeSet<String> {
         names.iter().map(|n| n.to_string()).collect()

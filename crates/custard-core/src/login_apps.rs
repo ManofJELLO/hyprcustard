@@ -295,7 +295,13 @@ pub fn add(places: &Places, apps: &apps::Scan, app: &str, keep: usize) -> Result
         return Err(Error::other(format!("{} has an entry already", app.name)));
     }
     let text = paths::read_to_string(&app.path)?;
-    let next = ini_unset(&text, SECTION, &["Hidden", "X-GNOME-Autostart-enabled"]);
+    // Its menu entry may be for one desktop only (`OnlyShowIn=KDE;`): the
+    // copy is for this one, which is what was asked.
+    let next = ini_unset(
+        &text,
+        SECTION,
+        &["Hidden", "X-GNOME-Autostart-enabled", "OnlyShowIn", "NotShowIn"],
+    );
     let next = ini_set(&next, SECTION, &[(ADDED, "true")]);
     write(&path, "", &next, keep)?;
     Ok(format!("{} starts at login from now on", app.name))

@@ -496,14 +496,60 @@ impl App {
 
     /// The command that runs another in this terminal.
     fn run_in(&self) -> Vec<String> {
-        let mut out = vec![self.program.clone()];
+        let (mut out, emulator) = self.launch();
         match &self.run_arg {
             Some(a) if a.is_empty() => {}
             Some(a) => out.push(a.clone()),
-            None => out.extend(terminal_args(base(&self.program)).iter().map(|a| a.to_string())),
+            None => out.extend(terminal_args(&emulator).iter().map(|a| a.to_string())),
         }
         out
     }
+
+    /// The words that start this app on its own, and which program it is.
+    /// For one Flatpak runs, its program is `flatpak`, so it is started by
+    /// its app id (through the command Flatpak exports for it, when there
+    /// is one) and named by its `--command` or the end of its id.
+    fn launch(&self) -> (Vec<String>, String) {
+        launch_of(&self.exec, &self.program)
+    }
+
+    /// The command that starts it on its own, as one line: for `TERMINAL`.
+    fn command(&self) -> String {
+        self.launch().0.join(" ")
+    }
+}
+
+/// [`App::launch`], from an `Exec` line and its program.
+fn launch_of(exec: &str, program: &str) -> (Vec<String>, String) {
+    let words = bare(exec);
+    if words.first().is_some_and(|w| base(w) == "flatpak") {
+        let run = words.iter().position(|w| w == "run").map_or(words.len(), |i| i + 1);
+        let mut command = None;
+        for w in &words[run..] {
+            if let Some(c) = w.strip_prefix("--command=") {
+                command = Some(base(c).to_string());
+            } else if !w.starts_with('-') {
+                let name = command
+                    .unwrap_or_else(|| w.rsplit('.').next().unwrap_or(w).to_ascii_lowercase());
+                let start = flatpak_export(w)
+                    .map_or_else(|| vec!["flatpak".into(), "run".into(), w.clone()], |p| vec![p]);
+                return (start, name);
+            }
+        }
+    }
+    (vec![program.to_string()], base(program).to_string())
+}
+
+/// The command Flatpak exports for app `id`, for the user or the system.
+fn flatpak_export(id: &str) -> Option<String> {
+    if cfg!(test) {
+        return None;
+    }
+    let user = dirs::data_dir().map(|d| d.join("flatpak/exports/bin").join(id));
+    user.into_iter()
+        .chain([Path::new("/var/lib/flatpak/exports/bin").join(id)])
+        .find(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Every `.desktop` file under `dir`, with its id: the path, with `-` for
@@ -1232,7 +1278,7 @@ pub fn apply_env(text: &str, scan: &Scan, on: bool) -> Result<String> {
     let (Some(app), _) = scan.terminal() else {
         return Err(Error::other("no terminal was found to set it to"));
     };
-    let body = format!("hl.env(\"TERMINAL\", {})\n", lua_quote(&app.program));
+    let body = format!("hl.env(\"TERMINAL\", {})\n", lua_quote(&app.command()));
     block::splice_with(text, &body, &MARKERS)
 }
 
@@ -1497,6 +1543,22 @@ mod tests {
         ] {
             assert_eq!(recognize(command, &all, 't'), what, "{command}");
         }
+    }
+
+    #[test]
+    fn a_terminal_run_through_flatpak_is_started_by_its_app_id() {
+        let exec = "/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=wezterm \
+                    --file-forwarding org.wezfurlong.wezterm start --cwd . @@u %U @@";
+        let (start, name) = launch_of(exec, "/usr/bin/flatpak");
+        assert_eq!(start, ["flatpak", "run", "org.wezfurlong.wezterm"]);
+        assert_eq!(name, "wezterm");
+        assert_eq!(terminal_args(&name), ["start", "--"]);
+        let (start, name) = launch_of("flatpak run com.mitchellh.ghostty", "flatpak");
+        assert_eq!((start.len(), name.as_str()), (3, "ghostty"));
+        assert_eq!(
+            launch_of("kitty --single-instance", "kitty"),
+            (vec!["kitty".into()], "kitty".into())
+        );
     }
 
     #[test]

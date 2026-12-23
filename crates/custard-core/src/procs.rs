@@ -9,6 +9,25 @@
 
 use std::os::unix::fs::MetadataExt;
 
+/// Whether a process whose `comm` is `comm` is `name`. The kernel keeps
+/// only 15 bytes of it, so a longer name (`mate-notification-daemon`) is
+/// matched by those and then by the program the process was started as.
+fn comm_is(comm: &str, name: &str, program: impl FnOnce() -> Option<String>) -> bool {
+    const KEPT: usize = 15;
+    if name.len() <= KEPT {
+        return comm == name;
+    }
+    name.is_char_boundary(KEPT) && comm == &name[..KEPT] && program().is_some_and(|p| p == name)
+}
+
+/// The program `pid` was started as, without its folder.
+fn program_of(pid: u32) -> Option<String> {
+    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let first = cmdline.split(|b| *b == 0).next()?;
+    let first = String::from_utf8_lossy(first);
+    Some(first.rsplit('/').next().unwrap_or(&first).to_string())
+}
+
 /// The ids of this user's live processes whose name (`comm`, which the
 /// kernel cuts at 15 characters) is `name`, leaving out this one.
 pub fn named(name: &str) -> Vec<u32> {
@@ -22,7 +41,8 @@ pub fn named(name: &str) -> Vec<u32> {
             (pid != me && e.metadata().ok()?.uid() == uid).then_some(pid)
         })
         .filter(|pid| {
-            std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim() == name)
+            std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                .is_ok_and(|c| comm_is(c.trim(), name, || program_of(*pid)))
         })
         .filter(|pid| alive(*pid))
         .collect();
@@ -68,6 +88,15 @@ pub fn age(pid: u32) -> Option<std::time::Duration> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_past_fifteen_characters_is_matched_by_what_the_kernel_keeps() {
+        let program = || Some("mate-notification-daemon".to_string());
+        assert!(comm_is("mate-notificati", "mate-notification-daemon", program));
+        assert!(!comm_is("mate-notificati", "mate-notification-daemon", || Some("x".into())));
+        assert!(comm_is("dunst", "dunst", || None));
+        assert!(!comm_is("dunst", "dunstify", || None));
+    }
     use std::process::{Command, Stdio};
 
     #[test]

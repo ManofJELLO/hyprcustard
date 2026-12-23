@@ -108,6 +108,34 @@ pub fn conf() -> Conf {
     Conf::of("hypridle")
 }
 
+/// The program a lock command runs, past what only starts it (`env`,
+/// `uwsm app --`, `setsid`): what `pidof` should look for. None for a
+/// shell running a script, whose locker cannot be told from the words.
+fn locker_program(command: &str) -> Option<&str> {
+    const WRAPPERS: &[&str] = &["env", "setsid", "nice", "uwsm", "uwsm-app", "app2unit", "runapp"];
+    const SHELLS: &[&str] = &["sh", "bash", "dash", "zsh", "fish"];
+    let mut words = command.split_whitespace().peekable();
+    let mut wrapped = false;
+    while let Some(w) = words.next() {
+        let name = w.rsplit('/').next().unwrap_or(w);
+        if WRAPPERS.contains(&name) {
+            wrapped = true;
+            if name == "uwsm" && words.peek() == Some(&"app") {
+                words.next();
+            }
+            continue;
+        }
+        if (wrapped && w.starts_with('-')) || (w.contains('=') && !w.starts_with('-')) {
+            continue;
+        }
+        if SHELLS.contains(&name) || name.contains(['\'', '"', '$', '`']) || name.is_empty() {
+            return None;
+        }
+        return Some(name);
+    }
+    None
+}
+
 /// The app's hypridle config.
 pub fn render(settings: &IdleSettings, machine: &Machine) -> String {
     // On a Lua config `hyprctl dispatch` takes Lua.
@@ -124,10 +152,12 @@ pub fn render(settings: &IdleSettings, machine: &Machine) -> String {
     );
     let locks = !machine.lock.is_empty();
     if locks {
-        let program = machine.lock.split_whitespace().next().unwrap_or_default();
-        let program = program.rsplit('/').next().unwrap_or(program);
-        // One at a time.
-        let once = format!("pidof {program} || {}", machine.lock);
+        // One at a time, where the locker can be told by name. A second
+        // one would fail anyway: a session holds one lock.
+        let once = match locker_program(&machine.lock) {
+            Some(program) => format!("pidof {program} || {}", machine.lock),
+            None => machine.lock.clone(),
+        };
         out.push_str(&format!("    lock_cmd = {}\n", hypr_conf::value(&once)));
         if settings.before_sleep {
             out.push_str(&format!("    before_sleep_cmd = {LOCK}\n"));
@@ -288,6 +318,16 @@ pub fn fingerprints() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_locker_is_named_past_what_starts_it() {
+        assert_eq!(locker_program("hyprlock"), Some("hyprlock"));
+        assert_eq!(locker_program("/usr/bin/hyprlock --immediate"), Some("hyprlock"));
+        assert_eq!(locker_program("uwsm app -- hyprlock"), Some("hyprlock"));
+        assert_eq!(locker_program("env WAYLAND_DEBUG=0 setsid -f swaylock -f"), Some("swaylock"));
+        assert_eq!(locker_program("sh -c 'hyprlock || swaylock'"), None);
+        assert_eq!(locker_program("bash ~/lock.sh"), None);
+    }
 
     fn laptop() -> Machine {
         Machine { backlight: true, brightnessctl: true, lock: "hyprlock".into() }

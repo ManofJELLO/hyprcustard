@@ -326,14 +326,16 @@ fn rebuild(text: &str, program: &Path, config_home: &Path) -> Result<String> {
 }
 
 /// The binding with its command replaced by `ipc`, falling back to what it
-/// ran before: `exec_cmd("<ipc> || " .. (<their argument>))`.
+/// ran before: `exec_cmd("<ipc> || ( " .. (<their argument>) .. " )")`. In
+/// a subshell, so all of a command such as `pkill wofi; wofi` is the
+/// fallback, not only its first part.
 fn rewrite(line: &str, ipc: &str) -> Option<String> {
     let (start, end) = exec_arg(line)?;
     let arg = line[start..end].trim();
     Some(format!(
-        "{}{} .. ({arg}){}",
+        "{}{} .. ({arg}) .. \" )\"{}",
         &line[..start],
-        lua_quote(&format!("{ipc} || ")),
+        lua_quote(&format!("{ipc} || ( ")),
         &line[end..]
     ))
 }
@@ -467,7 +469,7 @@ mod tests {
         assert!(new[1].contains(&format!("{MOVED}hl.bind(mainMod")), "{}", new[1]);
         let (_, block) = block_text(&new[1]).expect("a block in keybinds.lua");
         assert!(block.contains("hl.bind(mainMod .. \" + space\""), "{block}");
-        assert!(block.contains("|| \" .. (\"fuzzel\")"), "{block}");
+        assert!(block.contains("|| ( \" .. (\"fuzzel\") .. \" )\")"), "{block}");
         assert_eq!(moved_binds(&new[1]).len(), 1);
 
         // Given back, both files as they were.
@@ -510,7 +512,7 @@ mod tests {
         assert!(
             inner.contains(
                 "hl.bind(mainMod .. \" + space\",      hl.dsp.exec_cmd(\"qs ipc -p \
-                 /home/u/.config/quickshell/hyprcustard call launcher toggle || \" .. (menu)))"
+                 /home/u/.config/quickshell/hyprcustard call launcher toggle || ( \" .. (menu) .. \" )\"))"
             ),
             "{inner}"
         );
@@ -521,7 +523,8 @@ mod tests {
         let both = hand_over(&out, Kind::Power, qs(), home()).unwrap();
         let (_, inner) = block_text(&both).unwrap();
         let launcher = inner.find("call launcher").unwrap();
-        let power = inner.find("call power toggle || \" .. (powermenu))) -- power").unwrap();
+        let power =
+            inner.find("call power toggle || ( \" .. (powermenu) .. \" )\")) -- power").unwrap();
         assert!(launcher < power, "{inner}");
         assert!(user_binds(&both).is_empty());
 

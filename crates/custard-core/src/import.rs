@@ -780,7 +780,7 @@ fn find_plugin_calls(source: &str) -> Vec<PluginCall> {
     out
 }
 
-fn match_paren(source: &str, open: usize) -> Option<usize> {
+pub(crate) fn match_paren(source: &str, open: usize) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut depth = 0i32;
     let mut i = open;
