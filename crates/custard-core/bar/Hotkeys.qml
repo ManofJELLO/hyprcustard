@@ -45,7 +45,7 @@ Item {
 
     Process {
         id: reader
-        command: [Config.watcher, "--hotkeys"]
+        command: Config.watch(["--hotkeys"])
         stdout: StdioCollector {
             onStreamFinished: {
                 root.tried = true;

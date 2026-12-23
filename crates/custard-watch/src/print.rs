@@ -44,6 +44,8 @@ const KEPT: usize = 20;
 enum Wake {
     /// CUPS says that something changed.
     Changed,
+    /// The bus is gone: changes are no longer heard, so they are looked for.
+    Deaf,
     Cancel(i32),
     /// The bar is gone.
     End,
@@ -557,10 +559,19 @@ fn listen_to_cups(tx: Sender<Wake>) -> bool {
     };
     let Ok(mut bus) = connect() else { return false };
     std::thread::spawn(move || {
-        // A message that does not read is as good as any other: something
-        // changed. A bus that has gone ends it, and the slow look is left.
-        while let Ok(m) = bus.read() {
-            if m.kind == SIGNAL && tx.send(Wake::Changed).is_err() {
+        loop {
+            let changed = match bus.read() {
+                Ok(m) => m.kind != SIGNAL || tx.send(Wake::Changed).is_ok(),
+                // A message that does not read is as good as any other:
+                // something changed.
+                Err(e) if e.kind() == io::ErrorKind::InvalidData => tx.send(Wake::Changed).is_ok(),
+                // A bus that has gone: looked for again, polling meanwhile.
+                Err(_) => {
+                    let _ = tx.send(Wake::Deaf);
+                    return;
+                }
+            };
+            if !changed {
                 return;
             }
         }
@@ -630,6 +641,12 @@ pub fn run(done: bool) {
         };
         match rx.recv_timeout(wait) {
             Ok(Wake::End) | Err(RecvTimeoutError::Disconnected) => break,
+            // Looked for from now on, at the slow pace: listening again at
+            // once could spin on a bus that drops each time.
+            Ok(Wake::Deaf) => {
+                heard = Some(false);
+                renew = None;
+            }
             Ok(Wake::Cancel(id)) => {
                 if let Err(e) = cups.cancel(id) {
                     eprintln!("job {id} could not be canceled: {e}");

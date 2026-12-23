@@ -630,7 +630,19 @@ fn quickshell_dir(config_home: &Path) -> PathBuf {
 }
 
 /// The config folder a Quickshell command line names, if it names one.
+///
+/// None for a run of one of its commands (`qs ipc -p <dir> call ...`, `qs
+/// log -p <dir> -f`), which talks to a shell and is not one.
 pub(crate) fn quickshell_arg(args: &[String], root: &Path) -> Option<PathBuf> {
+    const COMMANDS: &[&str] = &["ipc", "log", "list", "kill", "msg"];
+    let valued = ["-c", "--config", "-p", "--path"];
+    let command =
+        args.iter().enumerate().skip(1).any(|(i, a)| {
+            COMMANDS.contains(&a.as_str()) && !valued.contains(&args[i - 1].as_str())
+        });
+    if command {
+        return None;
+    }
     let mut it = args.iter().skip(1);
     while let Some(a) = it.next() {
         let (flag, value) = match a.split_once('=') {
@@ -1346,6 +1358,13 @@ mod tests {
         let root = Path::new("/c/quickshell");
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(quickshell_arg(&args(&["qs"]), root), None);
+        // Talking to a shell is not running one.
+        assert_eq!(
+            quickshell_arg(&args(&["qs", "ipc", "-p", "/x/y", "call", "a", "b"]), root),
+            None
+        );
+        assert_eq!(quickshell_arg(&args(&["qs", "log", "-p", "/x/y", "-f"]), root), None);
+        assert_eq!(quickshell_arg(&args(&["qs", "-c", "log"]), root), Some(root.join("log")));
         assert_eq!(quickshell_arg(&args(&["qs", "-c", "bar"]), root), Some(root.join("bar")));
         assert_eq!(quickshell_arg(&args(&["qs", "--config=bar"]), root), Some(root.join("bar")));
         assert_eq!(

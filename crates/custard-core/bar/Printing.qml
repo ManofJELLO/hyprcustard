@@ -30,7 +30,7 @@ Singleton {
     }
 
     readonly property var command: root.on
-        ? [Config.watcher, "--print-jobs"].concat(Config.printDone ? ["--print-done"] : []) : []
+        ? Config.watch(["--print-jobs"].concat(Config.printDone ? ["--print-done"] : [])) : []
     // Once the settings have settled: they are read a piece at a time.
     onCommandChanged: {
         watcher.running = false;
@@ -50,11 +50,27 @@ Singleton {
         }
     }
 
+    // Gone, it is started again after a while, longer each time; what it
+    // showed is not left standing as if still true.
+    Timer {
+        id: retry
+        interval: 5000
+        onTriggered: if (root.on && !watcher.running) again.restart()
+    }
+
     Process {
         id: watcher
         stdinEnabled: true
+        onExited: {
+            if (!root.on || root.command.length === 0)
+                return;
+            root.jobs = [];
+            retry.interval = Math.min(retry.interval * 2, 60000);
+            retry.restart();
+        }
         stdout: SplitParser {
             onRead: line => {
+                retry.interval = 5000;
                 let next;
                 try {
                     next = JSON.parse(line).jobs ?? [];

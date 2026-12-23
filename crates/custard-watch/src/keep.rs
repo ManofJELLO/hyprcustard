@@ -343,10 +343,10 @@ impl State {
         let (Some(m), Some(d)) = (&self.manager, &self.device) else { return };
         let mut served: HashMap<String, Part> = HashMap::new();
         for p in &parts {
-            if p.mime.starts_with("image/") {
-                served.insert(p.mime.clone(), p.clone());
-            } else {
-                served.insert(p.mime.clone(), p.clone());
+            served.insert(p.mime.clone(), p.clone());
+            // Plain text under every name plain text goes by. Not another
+            // text, such as HTML: as plain text it would paste as markup.
+            if TEXT.contains(&p.mime.as_str()) {
                 for name in TEXT {
                     served.entry(name.to_string()).or_insert_with(|| p.clone());
                 }

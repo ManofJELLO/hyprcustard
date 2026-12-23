@@ -211,7 +211,10 @@ impl Bus {
         let mut whole = head.to_vec();
         whole.resize(16 + rest, 0);
         self.stream.read_exact(&mut whole[16..])?;
-        decode(&whole).ok_or_else(|| io::Error::other("it sent a message that does not read"))
+        // Read whole but not understood: the next one still can be.
+        decode(&whole).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "it sent a message that does not read")
+        })
     }
 }
 

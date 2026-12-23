@@ -42,8 +42,9 @@ PanelWindow {
     // The windows worth switching to: those of this desktop, not the
     // special workspaces, each with the Wayland handle that switches to it.
     function windows() {
+        // By name: named workspaces (`name:web`) have ids below 0 too.
         const all = Hyprland.toplevels.values.filter(t => t && t.wayland
-                                                           && !(t.workspace && t.workspace.id < 0));
+            && !(t.workspace && String(t.workspace.name).startsWith("special:")));
         const rank = t => {
             const i = root.order.indexOf(t.address);
             if (i >= 0)

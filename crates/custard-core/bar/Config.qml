@@ -133,6 +133,12 @@ Singleton {
     readonly property string app: get("app", "") || "hyprcustard"
     // The app's own small program, which joins a new network through iwd.
     readonly property string watcher: get("watcher", "") || ""
+    // custard-watch with `args`: the one bar.json names, or the one on PATH
+    // when that is gone (a build folder cleaned, say).
+    function watch(args) {
+        return ["sh", "-c", '[ -x "$1" ] && w="$1" || w=custard-watch; shift; exec "$w" "$@"',
+                "sh", root.watcher].concat(args);
+    }
     // Whether the bar serves notifications, where they pop up, for how long
     // when the app does not say, how wide, and how many at once.
     readonly property bool notifications: get("notifications", false)

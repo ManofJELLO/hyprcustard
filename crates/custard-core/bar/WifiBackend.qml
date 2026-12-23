@@ -71,8 +71,7 @@ Scope {
             return;
         }
         if (psk !== "")
-            iwd.run(["sh", "-c", '[ -x "$1" ] || set -- custard-watch "$2"; exec "$1" --wifi-join "$2"',
-                     "sh", Config.watcher, key], { joins: key, secret: psk });
+            iwd.run(Config.watch(["--wifi-join", key]), { joins: key, secret: psk });
         else
             iwd.run(["busctl", "--timeout=60", "call", "net.connman.iwd", key, "net.connman.iwd.Network", "Connect"],
                     { joins: key });
