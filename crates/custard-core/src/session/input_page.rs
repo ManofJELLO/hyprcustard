@@ -293,6 +293,11 @@ mod tests {
             s.command("input.setDevice", &json!({ "name": name, "field": field, "value": value }))
                 .unwrap();
         };
+        // With no Hyprland it is only staged: nothing to keep or take back.
+        set(&mut s, "logi-mouse", "left_handed", json!(true));
+        assert!(s.state()["guard"].is_null(), "staged, not on a desktop");
+        s.look.devices.clear();
+        s.live.running = true;
         set(&mut s, "logi-mouse", "scroll_factor", json!(2.0));
         assert!(s.state()["guard"].is_null(), "scrolling faster locks no one out");
         set(&mut s, "logi-mouse", "left_handed", json!(true));
@@ -312,7 +317,9 @@ mod tests {
         assert_eq!(g2["keyboard"], true);
         assert_eq!(g2["labels"].as_array().unwrap().len(), 2);
 
-        s.command("look.guardRevert", &json!({ "id": g2["id"] })).unwrap();
+        // Putting back reloads the desktop, which a test may not reach.
+        let reverted = s.command("look.guardRevert", &json!({ "id": g2["id"] }));
+        assert!(reverted.is_err_and(|e| e.to_string().contains("no hyprctl from a test")));
         assert!(s.state()["guard"].is_null());
         assert_eq!(
             s.look.devices["logi-mouse"].keys().collect::<Vec<_>>(),

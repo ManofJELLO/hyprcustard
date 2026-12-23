@@ -7371,6 +7371,24 @@ hl.config({
         assert!(s.command("style.set", &json!({ "style": "nope" })).is_err());
     }
 
+    /// A part not installed yet gets nothing from a style change, and its
+    /// default falling behind must not make it one with its own style.
+    #[test]
+    fn a_part_not_here_yet_still_follows_when_it_comes() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        let home = paths::apps_config_home();
+        assert!(!crate::toolkit_themes::custard_conf(&home).is_file());
+        s.desk.qt_custard = false;
+        for style in ["acrylic", "neubrutalism", "neumorphic"] {
+            s.command("style.set", &json!({ "style": style })).unwrap();
+        }
+        assert!(!s.settings.style_own.iter().any(|o| o == "qt"), "{:?}", s.settings.style_own);
+        // Installed now: Qt takes the next style.
+        tt_look(&home, "neumorphic");
+        s.command("style.set", &json!({ "style": "acrylic" })).unwrap();
+        assert_eq!(crate::toolkit_themes::custard_look(&home).look, "acrylic");
+    }
+
     fn tt_look(home: &Path, look: &str) {
         use crate::toolkit_themes::{custard_look, set_custard_look};
         let mut now = custard_look(home);

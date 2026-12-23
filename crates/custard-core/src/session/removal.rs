@@ -222,6 +222,23 @@ impl Session {
         Ok(Plan { edits, confs, night, kept })
     }
 
+    /// The plan, once every file is checked before any is written: one that
+    /// changed since it was read is left, and so is everything else.
+    fn checked_removal_plan(&self) -> Result<Plan> {
+        let plan = self.removal_plan()?;
+        for e in &plan.edits {
+            let now = std::fs::read_to_string(&e.path).unwrap_or_default();
+            if now != e.before {
+                return Err(Error::other(format!(
+                    "{} changed while this ran; nothing was changed",
+                    paths::contract(&e.path)
+                )));
+            }
+        }
+        paths::all_writable(plan.edits.iter().map(|e| e.path.as_path()))?;
+        Ok(plan)
+    }
+
     /// Take the app out: back each file up and write it, then read
     /// everything again.
     fn remove_all(&mut self) -> Result<String> {
@@ -243,22 +260,21 @@ impl Session {
         )?;
         // Following the wallpaper also runs at login outside Hyprland's
         // config: stopped first, the way its own switch does.
-        if colors::follow::following().is_some() {
+        let following = colors::follow::following();
+        if following.is_some() {
             self.stop_following()?;
         }
-        let plan = self.removal_plan()?;
-        // Every file is checked before any is written: one that changed
-        // since it was read is left, and so is everything else.
-        for e in &plan.edits {
-            let now = std::fs::read_to_string(&e.path).unwrap_or_default();
-            if now != e.before {
-                return Err(Error::other(format!(
-                    "{} changed while this ran; nothing was changed",
-                    paths::contract(&e.path)
-                )));
+        let plan = match self.checked_removal_plan() {
+            Ok(plan) => plan,
+            Err(e) => {
+                // Nothing was changed, so following goes on as it was.
+                if let Some(colors) = following {
+                    let _ = colors::follow::write_snapshot(&colors);
+                    let _ = self.install_watcher(&colors.start_with);
+                }
+                return Err(e);
             }
-        }
-        paths::all_writable(plan.edits.iter().map(|e| e.path.as_path()))?;
+        };
         let keep = self.settings.backups_to_keep.max(1);
         for e in &plan.edits {
             paths::backup(&e.path, keep)?;

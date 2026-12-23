@@ -80,9 +80,12 @@ impl Session {
         match id {
             "bar" => self.settings.bar.style == "app",
             "titlebars" => self.look.bars_style_file.is_some(),
+            // One not here yet follows: it is given nothing, so its default
+            // falls behind the app's and must not count as a choice of its own.
             _ => {
                 !self.settings.style_own.iter().any(|o| o == id)
-                    && self.style_of(id).is_none_or(|s| s == self.settings.style)
+                    && (!self.style_part_here(id)
+                        || self.style_of(id).is_none_or(|s| s == self.settings.style))
             }
         }
     }

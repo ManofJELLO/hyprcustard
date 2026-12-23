@@ -86,8 +86,10 @@ impl Session {
             .filter(|(k, v)| !self.live.look.get(*k).is_some_and(|now| now.same_as(v)))
             .map(|(k, _)| k)
             .collect();
-        let devices_changed =
-            devices::guarded_part(&before.devices) != devices::guarded_part(&self.look.devices);
+        // Like the options, through what is on the desktop: with no
+        // Hyprland, a device's setting is only staged and needs no keeping.
+        let devices_changed = self.live.running
+            && devices::guarded_part(&before.devices) != devices::guarded_part(&self.look.devices);
         if changed.is_empty() && !devices_changed {
             return;
         }

@@ -12,7 +12,6 @@
 //! to follow a slider as it is dragged.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -4497,12 +4496,13 @@ pub fn read(document: &str) -> Result<Look> {
 ///
 /// Errors come back on stdout with exit status 7, so stdout is the message.
 fn hyprctl_lua(verb: &str, code: &str) -> Result<String> {
-    let out = Command::new("hyprctl").args([verb, code]).output().map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => {
-            Error::Hyprctl("hyprctl is not on PATH — is Hyprland installed?".into())
-        }
-        _ => Error::Hyprctl(e.to_string()),
-    })?;
+    let out =
+        crate::hyprctl::command()?.args([verb, code]).output().map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => {
+                Error::Hyprctl("hyprctl is not on PATH — is Hyprland installed?".into())
+            }
+            _ => Error::Hyprctl(e.to_string()),
+        })?;
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if out.status.success() && !stdout.starts_with("error:") {
         return Ok(stdout);

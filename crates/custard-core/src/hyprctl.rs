@@ -11,13 +11,22 @@ use serde::Deserialize;
 use crate::error::{Error, Result};
 use crate::model::Action;
 
+/// The `hyprctl` program, but never from a unit test: tests run inside the
+/// developer's own session, where it would reach their real desktop.
+pub(crate) fn command() -> Result<Command> {
+    if cfg!(test) {
+        return Err(Error::Hyprctl("no hyprctl from a test".into()));
+    }
+    Ok(Command::new("hyprctl"))
+}
+
 /// True when a Hyprland instance appears to be running for this user.
 pub fn is_running() -> bool {
     std::env::var("HYPRLAND_INSTANCE_SIGNATURE").is_ok()
 }
 
 fn run(args: &[&str]) -> Result<String> {
-    let out = Command::new("hyprctl").args(args).output().map_err(|e| match e.kind() {
+    let out = command()?.args(args).output().map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => {
             Error::Hyprctl("hyprctl is not on PATH — is Hyprland installed?".into())
         }
@@ -194,13 +203,12 @@ pub fn fullscreen_in(monitors: &str, workspaces: &str) -> bool {
 /// call has done its work.
 pub fn dispatch(action: &Action) -> Result<()> {
     let expr = action.to_lua_call("hl.plugin.HyprWindowShade");
-    let out =
-        Command::new("hyprctl").args(["eval", &expr]).output().map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => {
-                Error::Hyprctl("hyprctl is not on PATH — is Hyprland installed?".into())
-            }
-            _ => Error::Hyprctl(e.to_string()),
-        })?;
+    let out = command()?.args(["eval", &expr]).output().map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => {
+            Error::Hyprctl("hyprctl is not on PATH — is Hyprland installed?".into())
+        }
+        _ => Error::Hyprctl(e.to_string()),
+    })?;
 
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
