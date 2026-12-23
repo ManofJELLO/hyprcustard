@@ -1156,7 +1156,8 @@ pub fn start(program: &Path, config_home: &Path) -> Result<()> {
             "Hyprland is not running, so there is nothing to start the bar in",
         ));
     }
-    crate::look::eval(&format!("hl.exec_cmd({})", lua_quote(&start_command(program, config_home))))
+    let command = crate::uwsm::now(&start_command(program, config_home));
+    crate::look::eval(&format!("hl.exec_cmd({})", lua_quote(&command)))
 }
 
 /// Stop every copy of the bar: asked to first, then made to if one is
@@ -1279,9 +1280,8 @@ pub(crate) const BARS: &[&str] = &[
 pub fn body(command: &str) -> String {
     format!(
         "-- Starts hyprcustard's bar at login. Turn it off on hyprcustard's Bar page,\n\
-         -- where \"Give them back\" also brings back any lines this replaced.\n\
-         hl.on(\"hyprland.start\", function()\n    hl.exec_cmd({})\nend)\n",
-        lua_quote(command)
+         -- where \"Give them back\" also brings back any lines this replaced.\n{}",
+        crate::uwsm::at_login(&[(command, None)])
     )
 }
 
@@ -1949,6 +1949,6 @@ hl.bind(\"SUPER + B\", hl.dsp.exec_cmd(\"pkill waybar || waybar\"))
             start_command(Path::new("/usr/bin/quickshell"), Path::new("/home/a b/.config")),
             "quickshell -p '/home/a b/.config/quickshell/hyprcustard'"
         );
-        assert!(body("qs -c hyprcustard").contains("hl.exec_cmd(\"qs -c hyprcustard\")"));
+        assert!(body("qs -c hyprcustard").contains("hl.exec_cmd(app(\"qs -c hyprcustard\"))"));
     }
 }

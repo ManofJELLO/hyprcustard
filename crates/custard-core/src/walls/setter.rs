@@ -672,8 +672,8 @@ pub fn run(steps: &[Step]) -> Result<()> {
         for step in steps {
             match step {
                 Step::Start(argv) => {
-                    let child = Command::new(&argv[0])
-                        .args(&argv[1..])
+                    // In a unit of its own under uwsm, not in the app's.
+                    let child = crate::uwsm::command(argv)
                         .stdin(Stdio::null())
                         .stdout(Stdio::null())
                         .stderr(Stdio::null())

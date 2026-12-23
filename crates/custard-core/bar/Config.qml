@@ -177,5 +177,20 @@ Singleton {
     }))
 
     function has(id) { return root.modules.indexOf(id) >= 0; }
-    function run(command) { if (command !== "") Quickshell.execDetached(["sh", "-c", command]); }
+    // An app the bar opens, as a shell command.
+    function run(command) { if (command !== "") Quickshell.execDetached(inUnit(["sh", "-c", command])); }
+
+    // Whether the session runs under uwsm: Hyprland runs in uwsm's
+    // compositor service, wayland-wm@<id>.service. uwsm asks that apps start
+    // in units of their own rather than in the compositor's, where everything
+    // the bar starts would otherwise stay. Asked once, when the bar starts.
+    property bool uwsm: false
+    Process {
+        running: true
+        command: ["sh", "-c", 'grep -qs /wayland-wm@ "/proc/$(head -n 1 "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock")/cgroup"']
+        onExited: code => root.uwsm = code === 0
+    }
+    // `argv`, for a program that keeps running, started in a unit of its own
+    // under uwsm.
+    function inUnit(argv) { return root.uwsm ? ["uwsm", "app", "--"].concat(argv) : argv; }
 }

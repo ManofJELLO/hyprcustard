@@ -31,17 +31,34 @@ struct Nested {
 }
 
 impl Drop for Nested {
+    /// Asked to stop first, so it takes its sockets with it; its runtime
+    /// folder, which it leaves, goes after.
     fn drop(&mut self) {
+        let _ = Command::new("kill").arg(self.hyprland.id().to_string()).status();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && matches!(self.hyprland.try_wait(), Ok(None)) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
         let _ = self.hyprland.kill();
         let _ = self.hyprland.wait();
+        if let Some(run) = std::env::var_os("XDG_RUNTIME_DIR") {
+            let _ =
+                std::fs::remove_dir_all(std::path::PathBuf::from(run).join("hypr").join(&self.sig));
+        }
     }
 }
 
+/// Start a nested Hyprland on `config`, with no XWayland: the bar needs none,
+/// and one killed with the instance leaves its X lock and sockets behind.
 fn start_hyprland(config: &Path) -> Nested {
     let before = hyprctl::instances().unwrap_or_default();
+    let mut text = std::fs::read_to_string(config).expect("read the nested config");
+    text.push_str("hl.config({ xwayland = { enabled = false } })\n");
+    std::fs::write(config, text).expect("write the nested config");
     let mut child = Command::new("Hyprland")
         .arg("-c")
         .arg(config)
+        .env_remove("DISPLAY")
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
         .env_remove("NOTIFY_SOCKET")
         .env_remove("HYPRLAND_CMD")

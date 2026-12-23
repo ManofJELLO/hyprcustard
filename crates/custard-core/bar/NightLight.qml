@@ -35,7 +35,7 @@ Singleton {
             Quickshell.execDetached(["hyprctl", "hyprsunset", "temperature", k]);
             night.kelvin = Config.nightLightTemperature;
         } else {
-            Quickshell.execDetached(["hyprsunset", "-t", k]);
+            Quickshell.execDetached(Config.inUnit(["hyprsunset", "-t", k]));
             night.running = true;
             night.kelvin = Config.nightLightTemperature;
         }

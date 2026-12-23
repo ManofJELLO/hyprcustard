@@ -417,25 +417,36 @@ impl Session {
         }
     }
 
-    /// Give the variables in the cursor and terminal blocks an older version
-    /// wrote the third argument that hands them to systemd and D-Bus too
-    /// ([`crate::model::lua_env`]), with a backup like any other change. For
-    /// the window to call once it starts.
-    ///
-    /// Hyprland reloads the file at once, but with values it already has it
-    /// changes nothing until the next login, which then exports them.
-    pub fn export_env_blocks(&mut self) {
+    /// Bring the blocks an older version wrote up to this one, with a backup
+    /// like any other change. For the window to call once it starts.
+    /// - The variables in the cursor and terminal blocks get the third
+    ///   argument that hands them to systemd and D-Bus too
+    ///   ([`crate::model::lua_env`]). Hyprland reloads the file at once, but
+    ///   with values it already has it changes nothing until the next login,
+    ///   which then exports them.
+    /// - What the bar, colors, wallpaper and desktop blocks start at login
+    ///   starts in a unit of its own under uwsm ([`crate::uwsm::at_login`]),
+    ///   from the next login on.
+    pub fn update_own_blocks(&mut self) {
         let path = self.settings.resolved_config_path();
         // No config, or one that cannot be read, is reported by `load`.
         let Ok(text) = paths::read_to_string(&path) else { return };
+        type Renew = fn(&str) -> Option<String>;
+        let blocks: [(&crate::block::Markers, Renew); 6] = [
+            (&crate::icons::MARKERS, crate::model::export_env_lines),
+            (&crate::default_apps::MARKERS, crate::model::export_env_lines),
+            (&crate::bar::MARKERS, crate::uwsm::renew_at_login),
+            (&colors::follow::MARKERS, crate::uwsm::renew_at_login),
+            (&crate::walls::startup::MARKERS, crate::uwsm::renew_at_login),
+            (&crate::desktop::MARKERS, crate::uwsm::renew_at_login),
+        ];
         let mut next = text.clone();
-        for markers in [&crate::icons::MARKERS, &crate::default_apps::MARKERS] {
+        for (markers, renew) in blocks {
             // A broken block is reported where it is edited.
             let Ok(Some(split)) = crate::block::split_with(&next, markers) else { continue };
-            let Some(inner) = crate::model::export_env_lines(&split.inner) else { continue };
-            match crate::block::splice_with(&next, &inner, markers) {
-                Ok(spliced) => next = spliced,
-                Err(_) => continue,
+            let Some(inner) = renew(&split.inner) else { continue };
+            if let Ok(spliced) = crate::block::splice_with(&next, &inner, markers) {
+                next = spliced;
             }
         }
         if next == text {
@@ -444,9 +455,7 @@ impl Session {
         if let Err(e) = self.write_config_text(&path, &text, &next) {
             self.problems.push(Problem {
                 source: Source::Config,
-                text: format!(
-                    "The cursor and terminal lines could not be shared with apps systemd starts: {e}"
-                ),
+                text: format!("hyprcustard's blocks could not be brought up to this version: {e}"),
             });
         }
     }
@@ -4679,7 +4688,7 @@ mod tests {
         assert!(msg.contains("hypridle starts at your next login"), "{msg}");
         let text = std::fs::read_to_string(&cfg).unwrap();
         assert!(
-            text.starts_with(mine) && text.contains("hl.exec_cmd(\"hypridle\") -- idle"),
+            text.starts_with(mine) && text.contains("hl.exec_cmd(app(\"hypridle\")) -- idle"),
             "{text}"
         );
         assert_eq!(part(&s, "idle")["added"], true);
@@ -5290,7 +5299,7 @@ mod tests {
             crate::default_apps::MARKERS.end,
         );
         std::fs::write(&cfg, &old).unwrap();
-        s.export_env_blocks();
+        s.update_own_blocks();
         let new = std::fs::read_to_string(&cfg).unwrap();
         assert_eq!(
             new,
@@ -5300,7 +5309,30 @@ mod tests {
         assert!(new.starts_with(mine), "their own line is theirs: {new}");
 
         let before = std::fs::metadata(&cfg).unwrap().modified().unwrap();
-        s.export_env_blocks();
+        s.update_own_blocks();
+        assert_eq!(std::fs::metadata(&cfg).unwrap().modified().unwrap(), before);
+    }
+
+    /// A bar block an older version wrote starts the bar in a unit of its
+    /// own under uwsm once the window has opened, and is left alone after.
+    #[test]
+    fn an_older_bar_block_learns_uwsm() {
+        let mine = "hl.config({ general = { gaps_in = 4 } })\n";
+        let (_dir, cfg, mut s) = rule_session(mine);
+        let old = format!(
+            "{mine}\n{}\n-- Starts hyprcustard's bar at login.\n\
+             hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"qs -p /b\")\nend)\n{}\n",
+            crate::bar::MARKERS.begin,
+            crate::bar::MARKERS.end,
+        );
+        std::fs::write(&cfg, &old).unwrap();
+        s.update_own_blocks();
+        let new = std::fs::read_to_string(&cfg).unwrap();
+        assert!(new.starts_with(mine), "{new}");
+        assert!(new.contains("-- Starts hyprcustard's bar at login.\n"), "{new}");
+        assert!(new.contains("    hl.exec_cmd(app(\"qs -p /b\"))\n"), "{new}");
+        let before = std::fs::metadata(&cfg).unwrap().modified().unwrap();
+        s.update_own_blocks();
         assert_eq!(std::fs::metadata(&cfg).unwrap().modified().unwrap(), before);
     }
 
@@ -6992,7 +7024,7 @@ hl.config({
         s.set_watch_block(Some(Path::new("/opt/bin/custard-watch"))).unwrap();
         let text = std::fs::read_to_string(&cfg).unwrap();
         assert!(text.starts_with(mine));
-        assert!(text.contains("hl.exec_cmd(\"/opt/bin/custard-watch\")"), "{text}");
+        assert!(text.contains("hl.exec_cmd(app(\"/opt/bin/custard-watch\"))"), "{text}");
         // Again: replaced in place, not added twice.
         s.set_watch_block(Some(Path::new("/usr/bin/custard-watch"))).unwrap();
         let text = std::fs::read_to_string(&cfg).unwrap();
@@ -7204,7 +7236,7 @@ hl.config({
 
         s.command("wallpaper.keepAtLogin", &json!({})).unwrap();
         let text = std::fs::read_to_string(&cfg).unwrap();
-        assert!(text.contains("hl.exec_cmd(\"swaybg -o '*' -i /cur.png -m fill\")"), "{text}");
+        assert!(text.contains("hl.exec_cmd(app(\"swaybg -o '*' -i /cur.png -m fill\"))"), "{text}");
         assert!(
             text.contains(&format!("{}hl.exec_cmd(\"swaybg -i /old.png", walls::startup::MOVED))
         );

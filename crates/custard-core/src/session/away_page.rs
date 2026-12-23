@@ -305,7 +305,7 @@ mod tests {
     fn idle_starts_at_login_and_stops_when_taken_out() {
         let (_dir, cfg, mut s) = rule_session(MINE);
         s.command("idle.setUp", &json!({})).unwrap();
-        assert!(read(&cfg).contains("hl.exec_cmd(\"hypridle\") -- idle"), "{}", read(&cfg));
+        assert!(read(&cfg).contains("hl.exec_cmd(app(\"hypridle\")) -- idle"), "{}", read(&cfg));
         let conf = idle::conf();
         assert!(read(&conf.ours).contains("timeout = 720"));
         s.command("idle.set", &json!({ "screen": 20 })).unwrap();

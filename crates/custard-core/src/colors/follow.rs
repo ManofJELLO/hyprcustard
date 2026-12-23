@@ -270,7 +270,8 @@ pub fn start(binary: &Path) -> Result<()> {
     if cfg!(test) || !running_pids().is_empty() {
         return Ok(());
     }
-    let mut child = Command::new(binary)
+    // In a unit of its own under uwsm, not in the app's.
+    let mut child = crate::uwsm::command(&[binary])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -312,9 +313,8 @@ pub fn stop() {
 pub fn startup_block(binary: &Path) -> String {
     format!(
         "-- Keeps your colors matching the wallpaper. Turn it off on hyprcustard's\n\
-         -- Colors page rather than here; this block is rewritten from there.\n\
-         hl.on(\"hyprland.start\", function()\n    hl.exec_cmd({})\nend)\n",
-        crate::model::lua_quote(&binary.to_string_lossy())
+         -- Colors page rather than here; this block is rewritten from there.\n{}",
+        crate::uwsm::at_login(&[(&binary.to_string_lossy(), None)])
     )
 }
 
@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn the_startup_block_and_unit_name_the_binary() {
         let b = Path::new("/opt/x/custard-watch");
-        assert!(startup_block(b).contains("hl.exec_cmd(\"/opt/x/custard-watch\")"));
+        assert!(startup_block(b).contains("hl.exec_cmd(app(\"/opt/x/custard-watch\"))"));
         assert!(startup_block(b).contains("hl.on(\"hyprland.start\""));
         assert!(unit_text(b).contains("ExecStart=/opt/x/custard-watch\n"));
         assert!(unit_text(b).contains("WantedBy=graphical-session.target"));

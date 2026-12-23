@@ -279,13 +279,10 @@ pub fn update(text: &str, body: &str) -> Result<String> {
 pub fn body(commands: &[String]) -> String {
     let mut s = String::from(
         "-- The wallpaper hyprcustard set. Pick another on its Wallpaper page, or\n\
-         -- use \"Give it back\" there to bring back the lines this replaced.\n\
-         hl.on(\"hyprland.start\", function()\n",
+         -- use \"Give it back\" there to bring back the lines this replaced.\n",
     );
-    for c in commands {
-        s.push_str(&format!("    hl.exec_cmd({})\n", crate::model::lua_quote(c)));
-    }
-    s.push_str("end)\n");
+    let lines: Vec<(&str, Option<&str>)> = commands.iter().map(|c| (c.as_str(), None)).collect();
+    s.push_str(&crate::uwsm::at_login(&lines));
     s
 }
 
@@ -477,7 +474,7 @@ hl.exec_cmd(\"swaybg\")
         assert_eq!(moved.len(), 1);
         assert!(moved[0].text.contains("mpvpaper"));
         assert!(taken.contains(&format!("    {MOVED}hl.exec_cmd(\"mpvpaper")));
-        assert!(taken.contains("hl.exec_cmd(\"swaybg -o '*' -i /new.png -m fill\")"));
+        assert!(taken.contains("hl.exec_cmd(app(\"swaybg -o '*' -i /new.png -m fill\"))"));
         let (line, text) = block_text(&taken).unwrap();
         assert_eq!(taken.lines().nth(line - 1), Some(MARKERS.begin));
         assert!(text.contains("swaybg -o '*' -i /new.png") && !text.contains(MARKERS.end));

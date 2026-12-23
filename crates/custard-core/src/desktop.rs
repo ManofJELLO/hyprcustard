@@ -1057,7 +1057,7 @@ fn started(text: &str) -> Vec<(String, String)> {
         .lines()
         .filter_map(|l| {
             let (code, id) = l.trim().rsplit_once(" -- ")?;
-            let command = lua_string(code.strip_prefix("hl.exec_cmd(")?)?;
+            let command = lua_string(crate::uwsm::exec_arg(code.strip_prefix("hl.exec_cmd(")?))?;
             Some((id.trim().to_string(), command))
         })
         .collect()
@@ -1078,13 +1078,11 @@ pub fn set_started(text: &str, id: &str, commands: &[String]) -> Result<String> 
         return block::remove_with(text, &MARKERS);
     }
     let mut body = String::from(
-        "-- Starts what you added on hyprcustard's Overview page; take it out there.\n\
-         hl.on(\"hyprland.start\", function()\n",
+        "-- Starts what you added on hyprcustard's Overview page; take it out there.\n",
     );
-    for (id, command) in now {
-        body.push_str(&format!("    hl.exec_cmd({}) -- {id}\n", lua_quote(&command)));
-    }
-    body.push_str("end)\n");
+    let lines: Vec<(&str, Option<&str>)> =
+        now.iter().map(|(id, command)| (command.as_str(), Some(id.as_str()))).collect();
+    body.push_str(&crate::uwsm::at_login(&lines));
     block::splice_with(text, &body, &MARKERS)
 }
 

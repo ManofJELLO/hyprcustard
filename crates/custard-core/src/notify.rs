@@ -252,15 +252,8 @@ pub fn start(name: &str) -> Result<()> {
     if !DAEMONS.contains(&name) {
         return Err(Error::other(format!("{name} is not a notification daemon")));
     }
-    Command::new("setsid")
-        .arg("-f")
-        .arg(name)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map_err(|e| Error::other(format!("could not start {name}: {e}")))?;
-    Ok(())
+    crate::uwsm::start_detached(&[name])
+        .map_err(|e| Error::other(format!("could not start {name}: {e}")))
 }
 
 /// The daemon a handed-over line starts, by name.

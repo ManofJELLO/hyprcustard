@@ -26,7 +26,7 @@ Module {
         button.dismissTooltip();
         // Already running, it shows its window.
         if (mouse.button === Qt.RightButton)
-            Quickshell.execDetached([Config.app]);
+            Quickshell.execDetached(Config.inUnit([Config.app]));
         else
             button.launcher.toggle();
     }

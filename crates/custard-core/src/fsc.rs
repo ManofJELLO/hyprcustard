@@ -1043,26 +1043,8 @@ pub fn restart() -> Result<String> {
 
 /// Start `fscd` on its own, so it outlives this window.
 pub fn start() -> Result<()> {
-    let mut command = match paths::which("setsid") {
-        Some(setsid) => {
-            let mut c = std::process::Command::new(setsid);
-            c.args(["-f", "fscd"]);
-            c
-        }
-        None => {
-            use std::os::unix::process::CommandExt;
-            let mut c = std::process::Command::new("fscd");
-            c.process_group(0);
-            c
-        }
-    };
-    command
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| Error::other(format!("could not start fscd: {e}")))?;
-    Ok(())
+    crate::uwsm::start_detached(&["fscd"])
+        .map_err(|e| Error::other(format!("could not start fscd: {e}")))
 }
 
 // ---------------------------------------------------------------------------

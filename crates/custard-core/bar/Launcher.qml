@@ -374,7 +374,10 @@ PanelWindow {
             // Field codes (%f, %U...) stand for files to open; there are none.
             const args = Array.from(e.command).filter(x => !/^%[a-zA-Z]$/.test(x)).map(shellQuote).join(" ");
             const cd = e.workingDirectory ? "cd " + shellQuote(e.workingDirectory) + " && " : "";
-            Quickshell.execDetached(["sh", "-c", cd + "exec " + Config.terminal + " " + args]);
+            Quickshell.execDetached(Config.inUnit(["sh", "-c", cd + "exec " + Config.terminal + " " + args]));
+        } else if (Config.uwsm) {
+            // By its entry, which uwsm reads for the unit's name and runs.
+            Quickshell.execDetached(Config.inUnit([a.id + ".desktop"]));
         } else {
             e.execute();
         }

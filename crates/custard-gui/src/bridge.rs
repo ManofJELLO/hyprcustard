@@ -431,7 +431,7 @@ impl cxx_qt::Initialize for qobject::Backend {
         if !crate::instance::offscreen() {
             restart_bar = session.update_bar_files();
             session.retire_autostart();
-            session.export_env_blocks();
+            session.update_own_blocks();
         }
         let problems = session.messages();
         self.as_mut().rust_mut().session = Some(session);

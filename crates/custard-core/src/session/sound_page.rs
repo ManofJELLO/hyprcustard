@@ -234,7 +234,10 @@ mod tests {
         let file = std::fs::read_to_string(&conf.main).unwrap();
         assert!(file.contains("time = 20:30\n    temperature = 3500"), "{file}");
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.starts_with(mine) && text.contains("hl.exec_cmd(\"hyprsunset\")"), "{text}");
+        assert!(
+            text.starts_with(mine) && text.contains("hl.exec_cmd(app(\"hyprsunset\"))"),
+            "{text}"
+        );
         assert_eq!(s.settings.bar.night_light_temperature, 3500);
         assert_eq!(s.state()["sound"]["night"]["fromBlock"], true);
         assert!(s.command("night.set", &json!({ "to": "20:30" })).is_err(), "same time");

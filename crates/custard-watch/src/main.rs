@@ -499,7 +499,8 @@ fn open(id: &str) -> ! {
     use std::os::unix::process::CommandExt;
     let why = match default_apps::Scan::read(&default_apps::Places::session()).start(id) {
         Ok(command) => {
-            let e = std::process::Command::new(&command[0]).args(&command[1..]).exec();
+            // In a unit of its own under uwsm, not in the compositor's.
+            let e = custard_core::uwsm::command(&command).exec();
             format!("{} did not start: {e}", command[0])
         }
         Err(e) => e.to_string(),
