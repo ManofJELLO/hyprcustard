@@ -239,7 +239,8 @@ pub fn body(s: &FscSettings) -> String {
          -- Change it there; edits made here are replaced.\n",
     );
     if s.autostart {
-        out.push_str("hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"fscd\")\nend)\n");
+        // In a unit of its own under uwsm.
+        out.push_str(&crate::uwsm::at_login(&[("fscd", None)]));
     }
     if s.window_rule {
         let class = WINDOW_CLASS.replace('.', r"\\.");
@@ -1614,7 +1615,7 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
         let live: Vec<usize> = user_lines(&taken).iter().map(|l| l.number).collect();
         assert_eq!(live, vec![10]);
         let (_, inner) = block_text(&taken).unwrap();
-        assert!(inner.contains("hl.exec_cmd(\"fscd\")"));
+        assert!(inner.contains("hl.exec_cmd(app(\"fscd\"))"));
         assert!(inner.contains(
             "hl.bind(\"SUPER + SHIFT + A\", hl.dsp.exec_cmd(\"fsc release\"), { release = true })"
         ));

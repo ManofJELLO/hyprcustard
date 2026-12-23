@@ -424,21 +424,22 @@ impl Session {
     ///   ([`crate::model::lua_env`]). Hyprland reloads the file at once, but
     ///   with values it already has it changes nothing until the next login,
     ///   which then exports them.
-    /// - What the bar, colors, wallpaper and desktop blocks start at login
-    ///   starts in a unit of its own under uwsm ([`crate::uwsm::at_login`]),
-    ///   from the next login on.
+    /// - What the bar, colors, wallpaper, desktop and Fishsticks & Custard
+    ///   blocks start at login starts in a unit of its own under uwsm
+    ///   ([`crate::uwsm::at_login`]), from the next login on.
     pub fn update_own_blocks(&mut self) {
         let path = self.settings.resolved_config_path();
         // No config, or one that cannot be read, is reported by `load`.
         let Ok(text) = paths::read_to_string(&path) else { return };
         type Renew = fn(&str) -> Option<String>;
-        let blocks: [(&crate::block::Markers, Renew); 6] = [
+        let blocks: [(&crate::block::Markers, Renew); 7] = [
             (&crate::icons::MARKERS, crate::model::export_env_lines),
             (&crate::default_apps::MARKERS, crate::model::export_env_lines),
             (&crate::bar::MARKERS, crate::uwsm::renew_at_login),
             (&colors::follow::MARKERS, crate::uwsm::renew_at_login),
             (&crate::walls::startup::MARKERS, crate::uwsm::renew_at_login),
             (&crate::desktop::MARKERS, crate::uwsm::renew_at_login),
+            (&crate::fsc::MARKERS, crate::uwsm::renew_at_login),
         ];
         let mut next = text.clone();
         for (markers, renew) in blocks {
@@ -5334,6 +5335,25 @@ mod tests {
         let before = std::fs::metadata(&cfg).unwrap().modified().unwrap();
         s.update_own_blocks();
         assert_eq!(std::fs::metadata(&cfg).unwrap().modified().unwrap(), before);
+    }
+
+    /// The Fishsticks & Custard block 0.46.0 left out learns uwsm too, with
+    /// its keys after the start kept as they are.
+    #[test]
+    fn an_older_fishsticks_block_learns_uwsm() {
+        let (_dir, cfg, mut s) = rule_session("");
+        let keys = "hl.bind(\"SUPER + A\", hl.dsp.exec_cmd(\"fsc type\"))\n";
+        let old = format!(
+            "{}\n-- Fishsticks & Custard.\nhl.on(\"hyprland.start\", function()\n    \
+             hl.exec_cmd(\"fscd\")\nend)\n{keys}{}\n",
+            crate::fsc::MARKERS.begin,
+            crate::fsc::MARKERS.end,
+        );
+        std::fs::write(&cfg, &old).unwrap();
+        s.update_own_blocks();
+        let new = std::fs::read_to_string(&cfg).unwrap();
+        assert!(new.contains("    hl.exec_cmd(app(\"fscd\"))\nend)\n"), "{new}");
+        assert!(new.contains(&format!("end)\n{keys}")), "{new}");
     }
 
     #[test]
