@@ -42,7 +42,7 @@ mod wifi;
 use custard_core::colors::follow::{self, Follower, Next, Status};
 use custard_core::colors::{self, named, targets, wallpaper, ColorSettings};
 use custard_core::settings::Settings;
-use custard_core::{config_tree, default_apps, desktop, hotkeys, hyprctl, login_apps, paths};
+use custard_core::{config_tree, default_apps, desktop, hotkeys, hyprctl, login_apps, paths, uwsm};
 use inotify::{Inotify, WatchDescriptor, WatchMask};
 
 /// What wakes the main loop.
@@ -85,6 +85,8 @@ Options:
   --autostart        instead, start the apps that ask to start at login
                      (~/.config/autostart and /etc/xdg/autostart), skipping
                      those your Hyprland config starts itself
+  --logout           instead, end the session: `uwsm stop` where uwsm runs
+                     it, Hyprland's own exit otherwise
   --version          print the version
   --help             this
 ";
@@ -143,6 +145,11 @@ fn main() {
             login_apps::FLAG => {
                 autostart();
                 return;
+            }
+            uwsm::LOGOUT => {
+                use std::os::unix::process::CommandExt;
+                let e = uwsm::logout().exec();
+                fail(&format!("could not log out: {e}"))
             }
             "--print-done" => print_done = true,
             other => fail(&format!("unknown option {other}; see --help")),
@@ -500,7 +507,7 @@ fn open(id: &str) -> ! {
     let why = match default_apps::Scan::read(&default_apps::Places::session()).start(id) {
         Ok(command) => {
             // In a unit of its own under uwsm, not in the compositor's.
-            let e = custard_core::uwsm::command(&command).exec();
+            let e = uwsm::command(&command).exec();
             format!("{} did not start: {e}", command[0])
         }
         Err(e) => e.to_string(),

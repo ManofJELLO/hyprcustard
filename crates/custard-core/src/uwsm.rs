@@ -131,6 +131,29 @@ pub fn start_detached<S: AsRef<OsStr>>(argv: &[S]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// `custard-watch --logout`: end the session as it was started ([`logout`]).
+pub const LOGOUT: &str = "--logout";
+
+/// What ends a session uwsm does not run: a Lua config's dispatcher first,
+/// then a .conf one's.
+pub const EXIT: &str = "hyprctl dispatch 'hl.dsp.exit()' || hyprctl dispatch exit";
+
+/// What ends this session. Under uwsm, `uwsm stop`, which stops the session's
+/// units in order, the apps before the compositor: uwsm asks never to use
+/// the compositor's own exit, which pulls it out from under them. Otherwise
+/// Hyprland's exit ([`EXIT`]).
+pub fn logout() -> Command {
+    if session() {
+        let mut c = Command::new("uwsm");
+        c.arg("stop");
+        c
+    } else {
+        let mut c = Command::new("sh");
+        c.args(["-c", EXIT]);
+        c
+    }
+}
+
 /// Lua that runs `commands` once Hyprland is up: each a shell command, with
 /// the comment that follows it on its line, if any.
 ///
@@ -345,6 +368,14 @@ mod tests {
         assert_eq!(c.get_program(), "foot");
         assert_eq!(c.get_args().collect::<Vec<_>>(), ["--server"]);
         assert_eq!(now("foot --server"), "foot --server");
+    }
+
+    #[test]
+    fn outside_uwsm_log_out_is_hyprlands_exit() {
+        // Tests never count as a uwsm session.
+        let c = logout();
+        assert_eq!(c.get_program(), "sh");
+        assert_eq!(c.get_args().collect::<Vec<_>>(), ["-c", EXIT]);
     }
 
     #[test]

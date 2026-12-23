@@ -210,10 +210,12 @@ pub const LOCKERS: &[(&str, &str)] =
     &[("hyprlock", "hyprlock"), ("swaylock", "swaylock -f"), ("gtklock", "gtklock -d")];
 
 /// The power menu's commands when neither the page nor the machine names
-/// one. Log out tries a Lua config's dispatcher first, then a .conf one's.
+/// one. Log out asks the watcher's program, which ends the session the way
+/// it was started: `uwsm stop` under uwsm, else Hyprland's exit
+/// ([`crate::uwsm::logout`]).
 pub const POWER_DEFAULTS: &[(&str, &str)] = &[
     ("lock", "loginctl lock-session"),
-    ("logout", "hyprctl dispatch 'hl.dsp.exit()' || hyprctl dispatch exit"),
+    ("logout", "custard-watch --logout"),
     ("suspend", "systemctl suspend"),
     ("reboot", "systemctl reboot"),
     ("shutdown", "systemctl poweroff"),

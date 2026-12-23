@@ -777,7 +777,8 @@ missing.
     move, Enter starts, Esc closes. Apps that run in a terminal open in the one the page names.
   * The power menu has Lock, Log out, Suspend, Reboot and Shut down: choose which, in a row
     or a column, with or without icons, and change what each runs. Log out, Reboot and Shut
-    down ask first.
+    down ask first. Log out ends the session the way it was started: `uwsm stop` under uwsm,
+    which stops your apps before Hyprland, and Hyprland's own exit otherwise.
   * Both open in the middle of the screen or at a side or corner you choose, clear of the bar,
     on the focused monitor or one you name. The launcher's width, how many apps it lists and
     whether it shows their icons are on the page too.

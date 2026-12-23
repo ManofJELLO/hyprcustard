@@ -170,7 +170,8 @@ Singleton {
     // The power menu's commands; an empty one leaves its button out.
     readonly property var power: get("power", ({
         lock: "loginctl lock-session",
-        logout: "hyprctl dispatch 'hl.dsp.exit()' || hyprctl dispatch exit",
+        // `uwsm stop` under uwsm, Hyprland's exit otherwise.
+        logout: "custard-watch --logout",
         suspend: "systemctl suspend",
         reboot: "systemctl reboot",
         shutdown: "systemctl poweroff"
