@@ -646,11 +646,17 @@ fn build_catalog() -> Value {
     Value::Object(out)
 }
 
+/// Lua's reserved words, none of which may stand as a bare key.
+const RESERVED: &[&str] = &[
+    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
+    "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
+];
+
 fn is_ident(k: &str) -> bool {
     let mut chars = k.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && !matches!(k, "and" | "or" | "not" | "nil" | "true" | "false" | "function" | "end")
+        && !RESERVED.contains(&k)
 }
 
 /// A rule from a file — a theme, or the look block's state line — checked
@@ -1028,7 +1034,10 @@ impl Lit {
                 let parts: Vec<String> = items
                     .iter()
                     .map(|(k, v)| match k {
-                        Some(k) => format!("{k} = {}", v.lua()),
+                        // A key that is not a plain name, such as `end`, in
+                        // brackets: bare, it would break the whole config.
+                        Some(k) if is_ident(k) => format!("{k} = {}", v.lua()),
+                        Some(k) => format!("[{}] = {}", lua_quote(k), v.lua()),
                         None => v.lua(),
                     })
                     .collect();
@@ -1681,6 +1690,17 @@ hl.window_rule({ match = { class = "x" .. y }, no_blur = true })
         let c = checked(&ok).unwrap();
         assert_eq!(c.extra[0], ("size".to_string(), "{ 200, 300 }".to_string()));
         assert_eq!(c.effects["rounding"], LookValue::Int(40));
+
+        // Any reserved word as a key would break the whole config.
+        for word in ["local", "return", "if", "while"] {
+            let mut bad = ok.clone();
+            bad.matches.insert(word.into(), LookValue::Text("x".into()));
+            assert!(checked(&bad).is_err(), "{word}");
+        }
+        let mut nested = ok.clone();
+        nested.extra = vec![("size".into(), "{ end = 1, w = 2 }".into())];
+        let c = checked(&nested).unwrap();
+        assert_eq!(c.extra[0].1, "{ [\"end\"] = 1, w = 2 }");
     }
 
     #[test]

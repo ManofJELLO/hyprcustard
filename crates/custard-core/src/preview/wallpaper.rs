@@ -164,11 +164,21 @@ fn borrow_output() -> Result<Borrowed> {
     let found = hyprctl::monitors()?.into_iter().find(|m| !before.contains(&m.name));
     match found {
         Some(m) => Ok(Borrowed { name: m.name, size: (m.width, m.height), cursor }),
-        // Nothing to give back, so no guard is built — but something did
-        // probably arrive late, and the next capture's diff would then adopt
-        // it. Remove by the name it would have had.
+        // Nothing to give back, so no guard is built — but something may
+        // arrive late, and the next capture's diff would then adopt it.
+        // Watched for a while longer and removed by its own name, never by a
+        // guess: a HEADLESS-1 there before is the user's (a streaming screen).
         None => {
-            let _ = hyprctl::run_args(&["output", "remove", "HEADLESS-1"]);
+            for _ in 0..10 {
+                std::thread::sleep(Duration::from_millis(200));
+                let late = hyprctl::monitors()
+                    .ok()
+                    .and_then(|now| now.into_iter().map(|m| m.name).find(|n| !before.contains(n)));
+                if let Some(name) = late {
+                    let _ = hyprctl::run_args(&["output", "remove", &name]);
+                    break;
+                }
+            }
             Err(Error::other("the scratch output never arrived"))
         }
     }

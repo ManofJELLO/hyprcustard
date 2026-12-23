@@ -24,23 +24,25 @@ pub fn scan_dir(dir: &Path) -> Result<Vec<ShaderInfo>> {
             crate::paths::contract(dir)
         )));
     }
-    collect(dir, 2, &mut out)?;
+    let entries = std::fs::read_dir(dir).map_err(|e| Error::io(dir, e))?;
+    collect(entries, 2, &mut out);
     out.sort_by_key(|a| a.name.to_lowercase());
     Ok(out)
 }
 
-fn collect(dir: &Path, depth: usize, out: &mut Vec<ShaderInfo>) -> Result<()> {
-    let entries = std::fs::read_dir(dir).map_err(|e| Error::io(dir, e))?;
+/// A folder's shaders. A folder in it that cannot be read is left out, and
+/// a linked one (a dotfiles checkout, by Stow) is followed like any other.
+fn collect(entries: std::fs::ReadDir, depth: usize, out: &mut Vec<ShaderInfo>) {
     for entry in entries.filter_map(|e| e.ok()) {
         let path = entry.path();
-        let meta = match entry.metadata() {
-            Ok(m) => m,
-            Err(_) => continue,
-        };
+        // Through links: `DirEntry::metadata` does not follow them.
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
 
         if meta.is_dir() {
             if depth > 0 {
-                collect(&path, depth - 1, out)?;
+                if let Ok(inner) = std::fs::read_dir(&path) {
+                    collect(inner, depth - 1, out);
+                }
             }
             continue;
         }
@@ -55,7 +57,6 @@ fn collect(dir: &Path, depth: usize, out: &mut Vec<ShaderInfo>) -> Result<()> {
 
         out.push(read(&path));
     }
-    Ok(())
 }
 
 /// Read and parse one shader. Unreadable files come back as a stub carrying a
@@ -125,6 +126,24 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}");
         assert!(found.iter().any(|s| s.duration == Some(0.5)));
         assert!(found.iter().any(|s| s.border));
+    }
+
+    #[test]
+    fn a_linked_folder_is_walked_and_an_unreadable_one_skipped() {
+        use std::os::unix::fs::PermissionsExt;
+        let dots = tempfile::tempdir().unwrap();
+        write(dots.path(), "linked.glsl", "void main() {}\n");
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "top.glsl", "void main() {}\n");
+        std::os::unix::fs::symlink(dots.path(), dir.path().join("umbriel")).unwrap();
+        let locked = dir.path().join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let found = scan_dir(dir.path());
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut names: Vec<String> = found.unwrap().into_iter().map(|s| s.name).collect();
+        names.sort();
+        assert_eq!(names, ["Linked", "Top"]);
     }
 
     #[test]

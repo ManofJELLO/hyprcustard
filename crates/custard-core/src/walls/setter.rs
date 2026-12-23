@@ -274,6 +274,13 @@ pub fn plan(req: &Request, procs: &[(u32, Vec<String>)]) -> Result<Vec<Step>> {
                     ]),
                     Step::Await(vec!["hyprctl".into(), "hyprpaper".into(), "listactive".into()]),
                 ]
+            } else if path.contains(',') {
+                // The call is `monitor,path,fit`, split at commas.
+                return Err(Error::other(format!(
+                    "hyprpaper cannot be told about a file with a comma in its path ({}): \
+                     rename it, or its folder",
+                    crate::paths::contract(&req.path)
+                )));
             } else {
                 vec![Step::Run(vec![
                     "hyprctl".into(),
@@ -832,6 +839,18 @@ mod tests {
         let running = vec![(7, argv("awww-daemon"))];
         let steps = plan(&req("awww", None, &png), &running).unwrap();
         assert_eq!(steps.len(), 1);
+    }
+
+    #[test]
+    fn hyprpaper_is_not_told_of_a_path_its_call_would_split() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("sunset, beach.png");
+        std::fs::write(&png, "x").unwrap();
+        let running = vec![(3, argv("hyprpaper"))];
+        let err = plan(&req("hyprpaper", None, &png), &running).unwrap_err();
+        assert!(err.to_string().contains("comma"), "{err}");
+        // Started with a config of its own, the path is a whole line: fine.
+        assert!(plan(&req("hyprpaper", None, &png), &[]).is_ok());
     }
 
     #[test]

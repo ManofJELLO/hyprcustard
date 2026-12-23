@@ -262,7 +262,7 @@ impl Preview {
         // to it. A preview that refuses to start is cheaper by a mile.
         let before = hyprctl::instances()?;
         let compositor = spawn_compositor(&config_path, &dir)?;
-        let (signature, socket) = match wait_for_instance(&before) {
+        let (signature, socket) = match wait_for_instance(&before, compositor.id()) {
             Ok(found) => found,
             Err(e) => {
                 let mut compositor = compositor;
@@ -477,12 +477,18 @@ fn spawn_compositor(config: &Path, dir: &Path) -> Result<Child> {
         })
 }
 
-/// Wait for an instance that was not there before, and return it.
-fn wait_for_instance(before: &[hyprctl::Instance]) -> Result<(String, String)> {
+/// Wait for the instance of compositor `pid` (or of a process it started),
+/// and return it. Another that comes up meanwhile, such as a nested test
+/// Hyprland, is not the preview's to drive or clean up after.
+fn wait_for_instance(before: &[hyprctl::Instance], pid: u32) -> Result<(String, String)> {
     let deadline = Instant::now() + START_TIMEOUT;
+    let ours = |i: &hyprctl::Instance| {
+        u32::try_from(i.pid).is_ok_and(|p| p == pid || parent_of(p) == Some(pid))
+    };
     while Instant::now() < deadline {
         if let Ok(now) = hyprctl::instances() {
-            if let Some(new) = now.iter().find(|i| !before.iter().any(|b| b.instance == i.instance))
+            if let Some(new) =
+                now.iter().find(|i| !before.iter().any(|b| b.instance == i.instance) && ours(i))
             {
                 return Ok((new.instance.clone(), new.wl_socket.clone()));
             }
@@ -493,6 +499,14 @@ fn wait_for_instance(before: &[hyprctl::Instance]) -> Result<(String, String)> {
         "the preview compositor did not come up — see preview/hyprland.log in the runtime \
          directory",
     ))
+}
+
+/// The parent of process `pid`, from `/proc/<pid>/stat`.
+fn parent_of(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // After the name, which is in parentheses and may hold spaces.
+    let rest = &stat[stat.rfind(')')? + 1..];
+    rest.split_whitespace().nth(1)?.parse().ok()
 }
 
 /// Give the instance the headless output it draws on.
@@ -856,6 +870,13 @@ mod tests {
     #[test]
     fn an_awkward_path_survives_the_shell() {
         assert_eq!(sh_quote(Path::new("/tmp/it's here.ans")), r"'/tmp/it'\''s here.ans'");
+    }
+
+    #[test]
+    fn a_process_parent_is_read_past_a_name_with_spaces() {
+        let me = std::process::id();
+        let parent = std::os::unix::process::parent_id();
+        assert_eq!(parent_of(me), Some(parent));
     }
 
     #[test]
