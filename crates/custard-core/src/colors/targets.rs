@@ -330,7 +330,9 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
     for t in &mut list {
         if t.id == "starship" {
             t.wired = starship::wired(&std::fs::read_to_string(&t.config).unwrap_or_default());
-        } else if !t.line.is_empty() && !matches!(t.id, "qt6ct" | "qt5ct" | "kvantum") {
+        // These say for themselves whether they are wired: Papirus by the
+        // icon theme in use, whose `line` is a theme's name, not a line.
+        } else if !t.line.is_empty() && !matches!(t.id, "qt6ct" | "qt5ct" | "kvantum" | "papirus") {
             t.wired = loads(&t.config, &t.file);
         }
         // An import before rofi's `@theme` is thrown away by it.
@@ -1568,6 +1570,18 @@ mod tests {
         assert!(text.contains("custom_palette=true\nstyle=Fusion\n"), "{text}");
         assert!(all_again(&list, "qt6ct").wired);
         assert!(!all_again(&list, "qt5ct").wired);
+    }
+
+    #[test]
+    fn papirus_is_wired_while_its_theme_is_the_icon_theme() {
+        let dir = tempfile::tempdir().unwrap();
+        let hypr = dir.path().join("hypr/hyprland.lua");
+        std::fs::create_dir_all(hypr.parent().unwrap()).unwrap();
+        std::fs::write(&hypr, "").unwrap();
+        let desk =
+            Desktop { icon_theme: Some(super::super::papirus::THEME.into()), ..Desktop::default() };
+        let list = all_in(dir.path(), &hypr, &desk);
+        assert!(target(&list, "papirus").wired);
     }
 
     #[test]

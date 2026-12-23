@@ -69,8 +69,7 @@ pub struct Setting {
 /// files, and the login shells' profiles. `home` is `None` to leave the
 /// profiles out.
 pub fn sources(config_home: &Path, home: Option<&Path>, hypr_config: &Path) -> Vec<Source> {
-    let mut out = Vec::new();
-    hypr_files(hypr_config, &mut out, 0);
+    let mut out = hypr_sources(hypr_config);
     if let Ok(dir) = std::fs::read_dir(config_home.join("environment.d")) {
         let mut confs: Vec<PathBuf> = dir
             .filter_map(|e| e.ok().map(|e| e.path()))
@@ -92,50 +91,35 @@ pub fn sources(config_home: &Path, home: Option<&Path>, hypr_config: &Path) -> V
     out
 }
 
-/// The Hyprland config and the files it sources.
+/// The Hyprland config and the files it sources. A Lua config is read the
+/// way the rest of the app reads it ([`crate::config_tree`]): modules from
+/// the config's own folder, as Hyprland finds them, and `init.lua`.
 pub(crate) fn hypr_sources(hypr_config: &Path) -> Vec<Source> {
+    if hypr_config.extension().is_some_and(|e| e == "lua") {
+        return crate::config_tree::read(hypr_config)
+            .parts
+            .into_iter()
+            .map(|p| Source { path: p.path, kind: Kind::Lua })
+            .collect();
+    }
     let mut out = Vec::new();
     hypr_files(hypr_config, &mut out, 0);
     out
 }
 
-/// The Hyprland config, then each file it sources, depth first.
+/// A hyprlang config, then each file it sources, depth first.
 fn hypr_files(path: &Path, out: &mut Vec<Source>, depth: usize) {
     if depth > 4 || out.iter().any(|s| s.path == path) || !path.is_file() {
         return;
     }
-    let lua = path.extension().is_some_and(|e| e == "lua");
-    let kind = if lua { Kind::Lua } else { Kind::Hyprlang };
-    out.push(Source { path: path.to_path_buf(), kind });
+    out.push(Source { path: path.to_path_buf(), kind: Kind::Hyprlang });
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let dir = path.parent().unwrap_or(Path::new("."));
     for line in text.lines() {
-        let line = line.trim();
-        let next = if lua { lua_include(line, dir) } else { hyprlang_source(line, dir) };
-        if let Some(next) = next {
+        if let Some(next) = hyprlang_source(line.trim(), dir) {
             hypr_files(&next, out, depth + 1);
         }
     }
-}
-
-/// `require("a.b")` → `<dir>/a/b.lua`; `dofile("path")`, also as
-/// `pcall(dofile, "path")`.
-fn lua_include(line: &str, dir: &Path) -> Option<PathBuf> {
-    if line.starts_with("--") {
-        return None;
-    }
-    for (call, module) in [("require", true), ("dofile", false)] {
-        let Some(at) = line.find(call) else { continue };
-        let rest = line[at + call.len()..].trim_start();
-        let rest = rest.strip_prefix(['(', ',']).unwrap_or(rest).trim_start();
-        let Some((arg, _)) = quoted(rest) else { continue };
-        return Some(if module {
-            dir.join(format!("{}.lua", arg.replace('.', "/")))
-        } else {
-            resolve(&arg, dir)
-        });
-    }
-    None
 }
 
 /// `source = path`, without globs.
@@ -203,16 +187,18 @@ pub fn value_of(kind: Kind, line: &str) -> Option<String> {
         Kind::Shell => {
             let rest = line.strip_prefix("export ").map(str::trim_start).unwrap_or(line);
             let rest = rest.strip_prefix(VAR)?.strip_prefix('=')?;
-            if rest.is_empty() {
-                return Some(String::new());
-            }
+            // Set to nothing is no override: nothing to take out.
             let (value, rest) = word(rest)?;
-            ends(rest, kind).then_some(value)
+            (ends(rest, kind) && !value.is_empty()).then_some(value)
         }
         Kind::Fish => {
             let mut rest = line.strip_prefix("set ")?;
             loop {
                 let (w, after) = word(rest)?;
+                // Erasing it, or asking whether it is set, sets nothing.
+                if matches!(w.as_str(), "-e" | "--erase" | "-q" | "--query") {
+                    return None;
+                }
                 if w.starts_with('-') {
                     rest = after;
                     continue;
@@ -410,6 +396,33 @@ impl Override {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn erasing_it_or_setting_it_to_nothing_is_no_override() {
+        assert_eq!(value_of(Kind::Fish, "set -e QT_STYLE_OVERRIDE"), None);
+        assert_eq!(value_of(Kind::Fish, "set --erase QT_STYLE_OVERRIDE"), None);
+        assert_eq!(
+            value_of(Kind::Fish, "set -gx QT_STYLE_OVERRIDE kvantum"),
+            Some("kvantum".into())
+        );
+        assert_eq!(value_of(Kind::Shell, "export QT_STYLE_OVERRIDE="), None);
+        assert_eq!(value_of(Kind::Shell, "QT_STYLE_OVERRIDE=kvantum"), Some("kvantum".into()));
+    }
+
+    #[test]
+    fn a_module_a_module_requires_is_found_from_the_configs_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = |name: &str, text: &str| {
+            let p = dir.path().join(name);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        w("hyprland.lua", "require(\"conf.main\")\n");
+        w("conf/main.lua", "require(\"conf.env\")\n");
+        w("conf/env.lua", "hl.env(\"QT_STYLE_OVERRIDE\", \"kvantum\")\n");
+        let found = hypr_sources(&dir.path().join("hyprland.lua"));
+        assert!(found.iter().any(|s| s.path.ends_with("conf/env.lua")), "{found:?}");
+    }
 
     fn at(line: usize, taken: bool) -> Setting {
         Setting { path: "/x/envvars.conf".into(), line, value: "kvantum-dark".into(), taken }

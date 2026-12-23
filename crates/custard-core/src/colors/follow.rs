@@ -249,19 +249,20 @@ pub const PRINT_JOBS: &str = "--print-jobs";
 /// when its app closes.
 pub const KEEP_CLIPBOARD: &str = "--keep-clipboard";
 
-/// Ids of running watchers, other than this process. One that is on an
-/// errand for the bar (a Wi-Fi network to join, the hotkeys, print jobs), the
-/// clipboard or a key is not watching the wallpaper.
+/// Ids of running watchers, other than this process. The watcher is the one
+/// started with nothing, or with `--poll`: one run for anything else (a
+/// Wi-Fi network to join, the hotkeys, print jobs, the clipboard, apps at
+/// login, a key) is on an errand, not watching the wallpaper.
 pub fn running_pids() -> Vec<u32> {
-    let errand = |pid: &u32| {
-        std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| {
-            let first = c.split(|b| *b == 0).nth(1);
-            [WIFI_JOIN, PRINT_JOBS, KEEP_CLIPBOARD, crate::hotkeys::FLAG, crate::default_apps::OPEN]
-                .iter()
-                .any(|f| first == Some(f.as_bytes()))
-        })
-    };
-    crate::procs::named(PROGRAM).into_iter().filter(|p| !errand(p)).collect()
+    let watching =
+        |pid: &u32| std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| watcher_args(&c));
+    crate::procs::named(PROGRAM).into_iter().filter(watching).collect()
+}
+
+/// Whether a `/proc/<pid>/cmdline` is the watcher's own.
+fn watcher_args(cmdline: &[u8]) -> bool {
+    let first = cmdline.split(|b| *b == 0).nth(1).filter(|a| !a.is_empty());
+    first.is_none_or(|a| a == b"--poll")
 }
 
 /// Start the watcher now, in the background. It outlives the app.
@@ -405,6 +406,17 @@ pub(crate) static SNAPSHOT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_run_with_nothing_or_poll_is_the_watcher() {
+        assert!(watcher_args(b"custard-watch\0"));
+        assert!(watcher_args(b"/usr/bin/custard-watch"));
+        assert!(watcher_args(b"custard-watch\0--poll\x0060\0"));
+        for errand in ["--autostart", "--wifi-join", "--hotkeys", "--keep-clipboard"] {
+            let line = format!("custard-watch\0{errand}\0");
+            assert!(!watcher_args(line.as_bytes()), "{errand}");
+        }
+    }
 
     const MIN: Duration = Duration::from_secs(300);
 
