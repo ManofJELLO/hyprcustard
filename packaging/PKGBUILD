@@ -7,7 +7,7 @@
 # installs the binary from the GitHub release instead.
 pkgname=hyprcustard
 _reponame=hyprcustard
-pkgver=0.45.0
+pkgver=0.46.0
 pkgrel=1
 pkgdesc="Assemble a desktop on your own Hyprland config: bar, lock screen, keys, wallpaper and one look for every app"
 arch=('x86_64')

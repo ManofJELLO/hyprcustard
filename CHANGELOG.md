@@ -3,6 +3,30 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.46.0
+
+Sessions started through uwsm, the Universal Wayland Session Manager, are
+handled the way uwsm asks. Nothing changes in a session started without it.
+
+- **Apps in units of their own.** Under uwsm, what hyprcustard starts runs
+  in a systemd unit of its own instead of inside Hyprland's: the bar, the
+  wallpaper, color following, what the Overview starts at login, apps from
+  the bar's launcher, mixer and Wi-Fi buttons, and the default apps your
+  keys open. Whether the session runs under uwsm is decided at each login,
+  so the same config works with either login, and lines written by an
+  earlier version are brought up to date when the window opens.
+- **Log out** in the bar's power menu runs `uwsm stop` under uwsm, which
+  stops your apps before Hyprland, and Hyprland's own exit otherwise
+  (`custard-watch --logout`). A command you set for it on the Bar page is
+  kept.
+- **The cursor and `TERMINAL`** are now shared with apps that systemd or
+  D-Bus start (portals, file managers opened from other apps, user
+  services), in every session, so those apps get the same cursor as the
+  rest. It takes effect from the next login.
+- **The bar.** A bar set up by an older version no longer gets settings
+  meant for newer files before its own files are updated, which could blur
+  its shadows solid.
+
 ## 0.45.0
 
 A bug check of the whole program. The fixes most likely to have reached you:
