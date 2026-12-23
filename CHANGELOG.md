@@ -3,6 +3,13 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.46.1
+
+- **Fishsticks & Custard under uwsm.** `fscd`, started at login from the
+  Fishsticks & Custard page, now runs in a unit of its own under uwsm like
+  everything else hyprcustard starts; 0.46.0 left it inside Hyprland's. The
+  line is brought up to date when the window opens.
+
 ## 0.46.0
 
 Sessions started through uwsm, the Universal Wayland Session Manager, are
