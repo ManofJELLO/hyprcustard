@@ -542,13 +542,13 @@ Item {
                     width: parent.width
                     label: "Font"
                     hint: "Following the system uses the font Qt is given by qt6ct or your desktop."
-                    Dropdown {
+                    Choice {
                         width: parent.width
-                        model: ["Follow the system"].concat(page.fontChoices.map(function (f, i) {
+                        labels: ["Follow the system"].concat(page.fontChoices.map(function (f, i) {
                             return page.fontMissing && i === 0 ? f + " (not installed)" : f
                         }))
-                        currentIndex: page.savedFont === "" ? 0 : page.fontChoices.indexOf(page.savedFont) + 1
-                        onActivated: function (index) {
+                        at: page.savedFont === "" ? 0 : page.fontChoices.indexOf(page.savedFont) + 1
+                        onChose: function (index) {
                             page.set({ font: index === 0 ? "" : page.fontChoices[index - 1] })
                         }
                     }
@@ -654,12 +654,12 @@ Item {
                     hint: "One of the system's readings. It turns red at 90°C, or with 90% of memory in use."
                           + " A laptop's GPU that is asleep shows \"off\" and is not woken to be read. "
                           + "Hover over a temperature to see which sensor it is from."
-                    Dropdown {
+                    Choice {
                         width: 260
                         readonly property var ids: (page.bar.stats || []).map(function (s) { return s.id })
-                        model: (page.bar.stats || []).map(function (s) { return s.label })
-                        currentIndex: Math.max(0, ids.indexOf(page.choice.stat))
-                        onActivated: function (index) { page.set({ stat: ids[index] }) }
+                        labels: (page.bar.stats || []).map(function (s) { return s.label })
+                        at: Math.max(0, ids.indexOf(page.choice.stat))
+                        onChose: function (index) { page.set({ stat: ids[index] }) }
                     }
                 }
                 LabeledSlider {
@@ -837,12 +837,12 @@ Item {
                     label: "Volume icon"
                     hint: page.choice.icons === "glyphs" || (page.choice.icons !== "text" && page.bar.nerdFont)
                           ? "" : "Shown when the bar shows icons (Icons, above); with words it shows Vol."
-                    Dropdown {
+                    Choice {
                         width: 260
                         readonly property var ids: (page.bar.volumeMarks || []).map(function (m) { return m.id })
-                        model: (page.bar.volumeMarks || []).map(function (m) { return m.label })
-                        currentIndex: ids.indexOf(page.choice.volume_tiger)
-                        onActivated: function (index) { page.set({ volume_tiger: ids[index] }) }
+                        labels: (page.bar.volumeMarks || []).map(function (m) { return m.label })
+                        at: ids.indexOf(page.choice.volume_tiger)
+                        onChose: function (index) { page.set({ volume_tiger: ids[index] }) }
                     }
                 }
                 FieldRow {
@@ -983,7 +983,7 @@ Item {
                 FieldRow {
                     width: parent.width
                     label: "Monitor"
-                    Dropdown {
+                    Choice {
                         width: 260
                         readonly property var names: {
                             var all = (page.bar.monitors || []).slice()
@@ -992,10 +992,10 @@ Item {
                                 all.push(mine)
                             return all
                         }
-                        model: ["The focused one"].concat(names)
-                        currentIndex: (page.choice.menu_monitor || "") === "" ? 0
+                        labels: ["The focused one"].concat(names)
+                        at: (page.choice.menu_monitor || "") === "" ? 0
                                       : names.indexOf(page.choice.menu_monitor) + 1
-                        onActivated: function (index) {
+                        onChose: function (index) {
                             page.set({ menu_monitor: index === 0 ? "" : names[index - 1] })
                         }
                     }

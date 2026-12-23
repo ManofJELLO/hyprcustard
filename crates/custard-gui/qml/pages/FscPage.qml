@@ -151,6 +151,9 @@ Item {
     }
 
     function appendLine(line, isTransient) {
+        // Scrolled up to read something, the reader stays there.
+        var bar = logScroll.ScrollBar.vertical
+        var atEnd = bar.position + bar.size >= 0.999
         // pacman and the model download redraw progress bars in place.
         if (page.lastTransient) {
             var cut = log.text.lastIndexOf("\n")
@@ -165,8 +168,8 @@ Item {
             log.text = kept.join("\n")
             page.logLines = kept.length
         }
-        var bar = logScroll.ScrollBar.vertical
-        bar.position = Math.max(0, 1 - bar.size)
+        if (atEnd)
+            bar.position = Math.max(0, 1 - bar.size)
     }
 
     Connections {

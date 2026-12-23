@@ -61,7 +61,14 @@ Item {
     implicitWidth: 380
     implicitHeight: column.implicitHeight + Theme.pad * 2
 
+    // This pane asked for the run in flight or on screen, and for which
+    // shader: another pane's run is not this one's to stop.
+    property bool started: false
+    property string lastPath: ""
+
     function start() {
+        pane.started = true
+        pane.lastPath = pane.shaderPath
         // The screen's own color, so the frame's empty space and the screen
         // it is drawn on are the same shade and the seam disappears.
         App.previewStart(pane.shaderPath, pane.captureWidth, pane.captureHeight,
@@ -75,10 +82,14 @@ Item {
     // the several seconds a start is in flight — and a start abandoned
     // half-way still lands, leaving a compositor cycling terminals for a pane
     // nobody can see. Stopping when nothing is running is a no-op anyway.
-    function stopIfMine() {
+    function stopIfMine(path) {
         pane.hasFrame = false
-        if (App.previewRunning || App.previewBusy)
+        var shader = path === undefined ? pane.shaderPath : path
+        var mine = pane.started
+                   && (App.previewBusy || (App.previewRunning && App.previewShader === shader))
+        if (mine)
             App.previewStop()
+        pane.started = pane.started && !mine && App.previewBusy
     }
 
     // A page once built is kept (see LazyPage), so this fires at window
@@ -100,7 +111,10 @@ Item {
     }
 
     onShaderPathChanged: {
-        pane.stopIfMine()
+        // What it was showing until now is the one to stop.
+        var was = pane.lastPath
+        pane.lastPath = pane.shaderPath
+        pane.stopIfMine(was)
         frame.source = ""
     }
 

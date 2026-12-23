@@ -247,14 +247,14 @@ Item {
                     label: "Size"
                     hint: "In pixels. The sizes listed are the ones the current theme is drawn at."
 
-                    Dropdown {
+                    Choice {
                         id: sizeBox
                         width: 140
-                        model: page.sizesFor(page.cursorNow).map(function (s) { return String(s) })
-                        currentIndex: page.sizesFor(page.cursorNow).indexOf(page.sizeNow)
+                        labels: page.sizesFor(page.cursorNow).map(function (s) { return String(s) })
+                        at: page.sizesFor(page.cursorNow).indexOf(page.sizeNow)
                         displayText: String(page.sizeNow)
                         enabled: page.cursorNow !== ""
-                        onActivated: function (index) {
+                        onChose: function (index) {
                             App.run("icons.setCursor", {
                                 theme: page.cursorNow,
                                 size: page.sizesFor(page.cursorNow)[index]

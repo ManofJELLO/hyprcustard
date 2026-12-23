@@ -30,6 +30,24 @@ Item {
     readonly property bool hasMark: root.markValue !== null && root.markValue !== undefined
                                     && root.markValue >= root.from && root.markValue <= root.to
 
+    // `value` is the page's, bound to its state, and is never written here:
+    // that would cut the binding, and the slider would stop following the
+    // state. While held, and until the page answers, the handle shows where
+    // it was let go.
+    property bool waiting: false
+    readonly property real shown: slider.pressed || root.waiting ? slider.value : root.value
+    function follow() {
+        root.waiting = false
+        slider.value = Qt.binding(function () { return root.value })
+        number.text = Qt.binding(function () { return root.format(root.shown) })
+    }
+    onValueChanged: if (root.waiting) root.follow()
+    Timer {
+        id: answer
+        interval: 1500
+        onTriggered: if (root.waiting) root.follow()
+    }
+
     signal moved(real value)
     signal settled(real value)
 
@@ -75,14 +93,15 @@ Item {
                 bottomPadding: 0
                 mono: true
                 horizontalAlignment: Text.AlignRight
-                text: root.format(root.value)
+                text: root.format(root.shown)
                 onCommit: function (v) {
                     var parsed = parseFloat(v)
                     if (isNaN(parsed))
                         parsed = root.value
                     parsed = Math.max(root.from, Math.min(root.to, parsed))
-                    root.value = parsed
                     root.settled(parsed)
+                    // The page's answer, or what it was, if it refused.
+                    root.follow()
                 }
             }
         }
@@ -97,13 +116,13 @@ Item {
             snapMode: Slider.SnapAlways
             implicitHeight: 22
 
-            onMoved: {
-                root.value = value
-                root.moved(value)
-            }
+            onMoved: root.moved(value)
             onPressedChanged: {
-                if (!pressed)
-                    root.settled(value)
+                if (pressed)
+                    return
+                root.waiting = true
+                answer.restart()
+                root.settled(value)
             }
 
             background: Inset {

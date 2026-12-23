@@ -106,6 +106,8 @@ Item {
     }
 
     function put(path) {
+        // A new pick: what was waiting to go up again is older than it.
+        page.again = []
         if (App.backend)
             App.backend.wallpaperSet(JSON.stringify({ path: path, monitor: page.target }))
     }
@@ -178,6 +180,10 @@ Item {
         var job = page.again[0]
         page.again = page.again.slice(1)
         App.backend.wallpaperSet(JSON.stringify(job))
+        // Refused at once (the program missing, say): the rest would only
+        // come up later, over whatever is picked by then.
+        if (!page.busy)
+            page.again = []
     }
 
     onBusyChanged: if (!page.busy) page.next()
@@ -350,11 +356,11 @@ Item {
                     visible: page.monitors.length > 1
                     width: parent.width
                     label: "Put it on"
-                    Dropdown {
+                    Choice {
                         width: 260
-                        model: ["Every monitor"].concat(page.monitors.map(function (m) { return m.name }))
-                        currentIndex: Math.max(0, page.monitors.map(function (m) { return m.name }).indexOf(page.target) + 1)
-                        onActivated: function (index) {
+                        labels: ["Every monitor"].concat(page.monitors.map(function (m) { return m.name }))
+                        at: Math.max(0, page.monitors.map(function (m) { return m.name }).indexOf(page.target) + 1)
+                        onChose: function (index) {
                             page.target = index === 0 ? "" : page.monitors[index - 1].name
                         }
                     }

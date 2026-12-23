@@ -347,11 +347,11 @@ Item {
                             width: parent.width
                             label: "Monitor"
                             hint: "Whose wallpaper counts, when they differ."
-                            Dropdown {
+                            Choice {
                                 width: 260
-                                model: ["The first one"].concat(monitorRow.monitors)
-                                currentIndex: Math.max(0, monitorRow.monitors.indexOf(page.choice.monitor) + 1)
-                                onActivated: function (index) {
+                                labels: ["The first one"].concat(monitorRow.monitors)
+                                at: Math.max(0, monitorRow.monitors.indexOf(page.choice.monitor) + 1)
+                                onChose: function (index) {
                                     page.set({ monitor: index === 0 ? "" : monitorRow.monitors[index - 1] })
                                 }
                             }
@@ -427,12 +427,11 @@ Item {
                                 return 0
                             }
                             hint: styleRow.styles.length ? styleRow.styles[styleRow.at].hint : ""
-                            Dropdown {
+                            Choice {
                                 width: 260
-                                model: styleRow.styles
-                                textRole: "label"
-                                currentIndex: styleRow.at
-                                onActivated: function (index) {
+                                labels: (styleRow.styles).map(function (x) { return x.label })
+                                at: styleRow.at
+                                onChose: function (index) {
                                     page.set({ style: styleRow.styles[index].id })
                                 }
                             }
@@ -1114,12 +1113,12 @@ Item {
                                                 color: Theme.muted
                                                 font.pixelSize: Theme.fontSize
                                             }
-                                            Dropdown {
+                                            Choice {
                                                 Layout.preferredWidth: 240
-                                                model: ["keep mine"].concat((page.colors.colorChoices || []).map(page.choiceLabel))
-                                                currentIndex: pair.role === "" ? 0
+                                                labels: ["keep mine"].concat((page.colors.colorChoices || []).map(page.choiceLabel))
+                                                at: pair.role === "" ? 0
                                                               : (page.colors.colorChoices || []).indexOf(pair.role) + 1
-                                                onActivated: function (index) {
+                                                onChose: function (index) {
                                                     var picks = Object.assign({}, row.picks)
                                                     picks[pair.modelData.name] = index === 0 ? "" : page.colors.colorChoices[index - 1]
                                                     row.picks = picks

@@ -312,17 +312,16 @@ Item {
                           "app matches the rest of your desktop and changes with it. Color scheme " +
                           "wears the scheme last applied on the Colors page."
 
-                    Dropdown {
+                    Choice {
                         width: parent.width
-                        model: App.themes
-                        textRole: "name"
-                        currentIndex: {
+                        labels: (App.themes).map(function (x) { return x.name })
+                        at: {
                             for (var i = 0; i < App.themes.length; ++i)
                                 if (App.themes[i].id === (App.state.theme && App.state.theme.id))
                                     return i
                             return 0
                         }
-                        onActivated: function (index) {
+                        onChose: function (index) {
                             App.run("config.update", { theme: App.themes[index].id })
                         }
                     }
