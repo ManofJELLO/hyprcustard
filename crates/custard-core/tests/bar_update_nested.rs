@@ -95,7 +95,10 @@ fn a_bar_on_older_files_updates_itself_and_restarts_once() {
     assert!(bar::stale(&home), "another folder's bar does not update this one");
 
     let mut hypr = Command::new("Hyprland");
-    hypr.arg("-c").arg(&config).env_remove("HYPRLAND_INSTANCE_SIGNATURE");
+    hypr.arg("-c")
+        .arg(&config)
+        .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+        .env_remove("NOTIFY_SOCKET");
     isolate(&mut hypr, root, &path);
     let hypr = hypr.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
     let mut guard = Kill(vec![hypr.expect("start a nested Hyprland")]);

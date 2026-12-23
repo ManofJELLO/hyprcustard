@@ -417,6 +417,40 @@ impl Session {
         }
     }
 
+    /// Give the variables in the cursor and terminal blocks an older version
+    /// wrote the third argument that hands them to systemd and D-Bus too
+    /// ([`crate::model::lua_env`]), with a backup like any other change. For
+    /// the window to call once it starts.
+    ///
+    /// Hyprland reloads the file at once, but with values it already has it
+    /// changes nothing until the next login, which then exports them.
+    pub fn export_env_blocks(&mut self) {
+        let path = self.settings.resolved_config_path();
+        // No config, or one that cannot be read, is reported by `load`.
+        let Ok(text) = paths::read_to_string(&path) else { return };
+        let mut next = text.clone();
+        for markers in [&crate::icons::MARKERS, &crate::default_apps::MARKERS] {
+            // A broken block is reported where it is edited.
+            let Ok(Some(split)) = crate::block::split_with(&next, markers) else { continue };
+            let Some(inner) = crate::model::export_env_lines(&split.inner) else { continue };
+            match crate::block::splice_with(&next, &inner, markers) {
+                Ok(spliced) => next = spliced,
+                Err(_) => continue,
+            }
+        }
+        if next == text {
+            return;
+        }
+        if let Err(e) = self.write_config_text(&path, &text, &next) {
+            self.problems.push(Problem {
+                source: Source::Config,
+                text: format!(
+                    "The cursor and terminal lines could not be shared with apps systemd starts: {e}"
+                ),
+            });
+        }
+    }
+
     /// Load settings, the config and the shader list.
     pub fn load() -> Self {
         let (settings, settings_problem) = Settings::load();
@@ -4574,7 +4608,10 @@ mod tests {
         s.command("icons.setCursor", &json!({ "theme": "never-scanned-cursor", "size": 24 }))
             .unwrap();
         let text = std::fs::read_to_string(&cfg).unwrap();
-        assert!(text.contains("hl.env(\"HYPRCURSOR_THEME\", \"never-scanned-cursor\")"), "{text}");
+        assert!(
+            text.contains("hl.env(\"HYPRCURSOR_THEME\", \"never-scanned-cursor\", true)"),
+            "{text}"
+        );
         std::fs::remove_dir_all(&theme).unwrap();
     }
 
@@ -5234,6 +5271,37 @@ mod tests {
         std::fs::write(&cfg, crate::autostart::old_block(mine)).unwrap();
         s.retire_autostart();
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), mine);
+    }
+
+    /// The cursor and terminal an older version set are handed to systemd
+    /// and D-Bus too once the window opens; the rest of the file, and a
+    /// config already up to date, are left as they are.
+    #[test]
+    fn older_cursor_and_terminal_lines_are_shared_with_the_session() {
+        let mine = "hl.env(\"XCURSOR_SIZE\", \"32\")\n";
+        let (_dir, cfg, mut s) = rule_session(mine);
+        let old = format!(
+            "{mine}\n{}\n-- The cursor.\nhl.env(\"XCURSOR_THEME\", \"phinger\")\n\
+             hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"hyprctl setcursor phinger 24\")\nend)\n{}\n\n\
+             {}\nhl.env(\"TERMINAL\", \"kitty\")\n{}\n",
+            crate::icons::MARKERS.begin,
+            crate::icons::MARKERS.end,
+            crate::default_apps::MARKERS.begin,
+            crate::default_apps::MARKERS.end,
+        );
+        std::fs::write(&cfg, &old).unwrap();
+        s.export_env_blocks();
+        let new = std::fs::read_to_string(&cfg).unwrap();
+        assert_eq!(
+            new,
+            old.replace("\"phinger\")", "\"phinger\", true)")
+                .replace("\"kitty\")", "\"kitty\", true)")
+        );
+        assert!(new.starts_with(mine), "their own line is theirs: {new}");
+
+        let before = std::fs::metadata(&cfg).unwrap().modified().unwrap();
+        s.export_env_blocks();
+        assert_eq!(std::fs::metadata(&cfg).unwrap().modified().unwrap(), before);
     }
 
     #[test]

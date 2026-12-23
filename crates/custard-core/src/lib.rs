@@ -70,6 +70,7 @@ pub mod theme;
 pub mod titlebars;
 pub mod toolkit_themes;
 pub mod uninstall;
+pub mod uwsm;
 pub mod walls;
 pub mod xkb;
 

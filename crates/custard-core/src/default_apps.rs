@@ -25,7 +25,6 @@ use serde::Serialize;
 use crate::block::{self, Markers};
 use crate::colors::toolkits::ini_set;
 use crate::error::{Error, Result};
-use crate::model::lua_quote;
 use crate::{config_tree, paths};
 
 /// The block that sets `TERMINAL`.
@@ -1278,7 +1277,7 @@ pub fn apply_env(text: &str, scan: &Scan, on: bool) -> Result<String> {
     let (Some(app), _) = scan.terminal() else {
         return Err(Error::other("no terminal was found to set it to"));
     };
-    let body = format!("hl.env(\"TERMINAL\", {})\n", lua_quote(&app.command()));
+    let body = crate::model::lua_env("TERMINAL", &app.command());
     block::splice_with(text, &body, &MARKERS)
 }
 
@@ -1494,7 +1493,7 @@ mod tests {
         assert_eq!(scan.chosen_terminal().unwrap(), ["true", "--run"]);
         let lua = "hl.env(\"A\", \"b\")\n";
         let on = apply_env(lua, &scan, true).unwrap();
-        assert!(env_on(&on) && on.contains("hl.env(\"TERMINAL\", \"true\")\n"), "{on}");
+        assert!(env_on(&on) && on.contains("hl.env(\"TERMINAL\", \"true\", true)\n"), "{on}");
         assert_eq!(apply_env(&on, &scan, false).unwrap(), lua);
         assert!(set_terminal(&places, &scan, "view.desktop", 3).is_err());
         set_terminal(&places, &scan, "", 3).unwrap();

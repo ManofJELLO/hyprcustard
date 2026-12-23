@@ -77,7 +77,7 @@ hl.config({
 EOF
 
 # No DISPLAY: nothing here may reach, or claim, the session's X server.
-env -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u HYPRLAND_CMD \
+env -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u HYPRLAND_CMD -u NOTIFY_SOCKET \
     Hyprland -c "$dir/hyprland.lua" >"$dir/hyprland.log" 2>&1 </dev/null &
 pid=$!
 

@@ -22,6 +22,7 @@ fn start(config: &std::path::Path, log: &std::path::Path) -> (std::process::Chil
         .arg("-c")
         .arg(config)
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+        .env_remove("NOTIFY_SOCKET")
         .env_remove("HYPRLAND_CMD")
         .stdin(Stdio::null())
         .stdout(std::fs::File::create(log).map(Stdio::from).unwrap_or(Stdio::null()))

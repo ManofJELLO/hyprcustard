@@ -40,6 +40,7 @@ fn nested(config: &Path) -> (Child, String, String) {
         .arg("-c")
         .arg(config)
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+        .env_remove("NOTIFY_SOCKET")
         .env_remove("HYPRLAND_CMD")
         .env_remove("DISPLAY")
         .stdin(Stdio::null())

@@ -980,9 +980,64 @@ pub fn lua_quote(s: &str) -> String {
     out
 }
 
+/// A line that sets an environment variable for the whole session.
+///
+/// The third argument has Hyprland hand the variable to systemd and D-Bus as
+/// well (`systemctl --user import-environment`,
+/// `dbus-update-activation-environment`). Without it only what Hyprland
+/// starts sees the variable, and apps that systemd or D-Bus start do not:
+/// portals, file managers opened through D-Bus, autostart entries under
+/// uwsm, user services.
+pub fn lua_env(name: &str, value: &str) -> String {
+    format!("hl.env({}, {}, true)\n", lua_quote(name), lua_quote(value))
+}
+
+/// `inner`, a managed block's lines, with each `hl.env(name, value)` an
+/// older version wrote given the third argument [`lua_env`] writes. `None`
+/// when no line needed it.
+pub fn export_env_lines(inner: &str) -> Option<String> {
+    let mut changed = false;
+    let out: String = inner
+        .split_inclusive('\n')
+        .map(|line| {
+            let body = line.trim_end_matches('\n');
+            let t = body.trim();
+            if t.starts_with("hl.env(") && t.ends_with("\")") {
+                changed = true;
+                format!("{}, true){}", &body[..body.len() - 1], &line[body.len()..])
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    changed.then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_env_line_is_exported_to_the_session() {
+        assert_eq!(lua_env("XCURSOR_SIZE", "24"), "hl.env(\"XCURSOR_SIZE\", \"24\", true)\n");
+    }
+
+    #[test]
+    fn an_older_blocks_env_lines_are_given_the_third_argument() {
+        let old = "-- Mine.\nhl.env(\"XCURSOR_THEME\", \"a \\\"b\\\"\")\nhl.env(\"XCURSOR_SIZE\", \"24\")\n\
+                   hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"hyprctl setcursor a 24\")\nend)\n";
+        let new = export_env_lines(old).unwrap();
+        assert_eq!(
+            new,
+            "-- Mine.\nhl.env(\"XCURSOR_THEME\", \"a \\\"b\\\"\", true)\nhl.env(\"XCURSOR_SIZE\", \"24\", true)\n\
+             hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"hyprctl setcursor a 24\")\nend)\n"
+        );
+        assert_eq!(export_env_lines(&new), None, "done once");
+        assert_eq!(
+            export_env_lines("hl.env(\"TERMINAL\", \"kitty\")"),
+            Some("hl.env(\"TERMINAL\", \"kitty\", true)".into())
+        );
+    }
 
     #[test]
     fn shader_ref_round_trips_duration() {

@@ -98,6 +98,7 @@ fn start(wrapper: &Path, fd: i32, log: &Path) -> (Child, String) {
         .env("WAYLAND_SOCKET", fd.to_string())
         .env_remove("CUSTARD_PARENT_FD")
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+        .env_remove("NOTIFY_SOCKET")
         .stdin(Stdio::null())
         .stdout(std::fs::File::create(log).map(Stdio::from).unwrap_or(Stdio::null()))
         .stderr(Stdio::null())

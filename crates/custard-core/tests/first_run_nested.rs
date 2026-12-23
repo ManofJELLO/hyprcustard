@@ -18,13 +18,37 @@ use std::time::{Duration, Instant};
 use custard_core::{colors, hyprctl, session::Session};
 use serde_json::{json, Value};
 
+/// A folder of programs that do nothing, put first on the nested Hyprland's
+/// `PATH`: `systemctl` and `dbus-update-activation-environment`. An
+/// `hl.env(name, value, true)` line, such as the cursor block's, runs both,
+/// and a nested Hyprland runs them too, which would hand the test's cursor to
+/// the real session's systemd and D-Bus.
+fn no_session_env(home: &Path) -> std::ffi::OsString {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = home.join(".no-session-env");
+    std::fs::create_dir_all(&bin).unwrap();
+    for name in ["systemctl", "dbus-update-activation-environment"] {
+        let p = bin.join(name);
+        std::fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let mut path = bin.into_os_string();
+    if let Some(rest) = std::env::var_os("PATH") {
+        path.push(":");
+        path.push(rest);
+    }
+    path
+}
+
 /// Start a nested Hyprland on `config`, with `home` as its home folder.
 fn start(config: &Path, home: &Path, log: &Path) -> (Child, String) {
     let before = hyprctl::instances().unwrap_or_default();
     let mut child = Command::new("Hyprland")
+        .env("PATH", no_session_env(home))
         .arg("-c")
         .arg(config)
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+        .env_remove("NOTIFY_SOCKET")
         .env_remove("HYPRLAND_CMD")
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join(".config"))

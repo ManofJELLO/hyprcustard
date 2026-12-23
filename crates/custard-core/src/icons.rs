@@ -555,7 +555,7 @@ pub fn body(name: &str, size: u32, hyprcursor: bool) -> String {
         "-- The cursor hyprcustard set. Pick another on its Icons page, or use\n\
          -- \"Give them back\" there to bring back the lines this replaced.\n",
     );
-    let env = |k: &str, v: &str| format!("hl.env({}, {})\n", lua_quote(k), lua_quote(v));
+    let env = crate::model::lua_env;
     out.push_str(&env("XCURSOR_THEME", name));
     out.push_str(&env("XCURSOR_SIZE", &size.to_string()));
     if hyprcursor {
@@ -878,11 +878,11 @@ end)
         let taken = hand_over(CONFIG, &body).unwrap();
         assert!(managed(&taken) && user_lines(&taken).is_empty());
         assert_eq!(moved_lines(&taken), vec![1, 2, 3, 6]);
-        assert!(taken.contains("hl.env(\"XCURSOR_THEME\", \"phinger-cursors-dark\")"));
+        assert!(taken.contains("hl.env(\"XCURSOR_THEME\", \"phinger-cursors-dark\", true)"));
         assert!(!taken.contains("hl.env(\"HYPRCURSOR_THEME\""), "an X-only theme");
         assert!(taken.contains("hl.exec_cmd(\"hyprctl setcursor phinger-cursors-dark 32\")"));
         let again = apply_block(&taken, &self::body("Adwaita", 24, true)).unwrap();
-        assert!(again.contains("hl.env(\"HYPRCURSOR_THEME\", \"Adwaita\")"));
+        assert!(again.contains("hl.env(\"HYPRCURSOR_THEME\", \"Adwaita\", true)"));
         assert_eq!(give_back(&again).unwrap(), CONFIG);
         // Their sizes, set before a new block, are set again by it, so the
         // block goes in after them with nothing taken out.

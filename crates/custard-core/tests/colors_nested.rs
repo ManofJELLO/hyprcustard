@@ -19,6 +19,7 @@ fn start(config: &std::path::Path) -> (std::process::Child, String) {
         .arg("-c")
         .arg(config)
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+        .env_remove("NOTIFY_SOCKET")
         .env_remove("HYPRLAND_CMD")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

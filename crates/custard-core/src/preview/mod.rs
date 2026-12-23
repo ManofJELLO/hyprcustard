@@ -465,6 +465,10 @@ fn spawn_compositor(config: &Path, dir: &Path) -> Result<Child> {
         // wrong instance the moment anything in it shells out to hyprctl.
         .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
         .env_remove("HYPRLAND_CMD")
+        // The session's under uwsm, which Hyprland hands down to everything
+        // it starts: the nested one would tell the session's own service
+        // it is ready, and later that it is stopping.
+        .env_remove("NOTIFY_SOCKET")
         .stdin(Stdio::null())
         .stdout(log.as_ref().and_then(|f| f.try_clone().ok()).map_or(Stdio::null(), Stdio::from))
         .stderr(log.map_or(Stdio::null(), Stdio::from))
