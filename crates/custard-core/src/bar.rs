@@ -1092,7 +1092,16 @@ pub fn power_commands(settings: &BarSettings, machine: &Machine) -> serde_json::
 }
 
 /// Write [`SETTINGS_FILE`], which a running bar follows at once.
+///
+/// Not into files an older version wrote: their QML can read the same keys
+/// another way. A bar from 0.37.0 took `blur` for its launcher and panels'
+/// layer, which this version's `blur` is not, so it stopped naming its blur
+/// region and a low `ignore_alpha` rule blurred its shadows solid. Its
+/// settings are written with its new files ([`update_if_stale`]'s callers).
 pub fn write_settings(config_home: &Path, settings: &BarSettings, machine: &Machine) -> Result<()> {
+    if stale(config_home) {
+        return Ok(());
+    }
     let text = serde_json::to_string_pretty(&settings_json(settings, machine))?;
     paths::write_atomic(&dir(config_home).join(SETTINGS_FILE), &format!("{text}\n"))
 }
@@ -1757,6 +1766,27 @@ mod tests {
         assert!(!d.join("Old.qml").exists());
         assert_ne!(std::fs::read_to_string(d.join("Bar.qml")).unwrap(), "stale");
         assert_eq!(std::fs::read_to_string(d.join(SETTINGS_FILE)).unwrap(), settings);
+    }
+
+    #[test]
+    fn an_older_bars_settings_wait_for_its_new_files() {
+        // 0.37.0's bar read `blur` as its panels' layer; a newer app's
+        // `blur: false` (no rule for the bar's own layer) left its shadows
+        // under a low ignore_alpha rule's blur.
+        let home = tempfile::tempdir().unwrap();
+        let d = dir(home.path());
+        let old = BarSettings { blur: true, ..BarSettings::default() };
+        install(home.path(), &old, &Machine::default(), &scheme()).unwrap();
+        std::fs::write(d.join(STAMP), "0.37.0\nBar.qml\n").unwrap();
+        let before = std::fs::read_to_string(d.join(SETTINGS_FILE)).unwrap();
+        write_settings(home.path(), &BarSettings::default(), &Machine::default()).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join(SETTINGS_FILE)).unwrap(), before);
+
+        assert!(update_if_stale(home.path()).unwrap());
+        write_settings(home.path(), &BarSettings::default(), &Machine::default()).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(d.join(SETTINGS_FILE)).unwrap()).unwrap();
+        assert_eq!(json["blur"], false, "the new files take this version's meaning");
     }
 
     #[test]
