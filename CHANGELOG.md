@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.47.1
 
 - **Names built from other names.** A command kept in a name such as
   `local top = terminal .. " btop"` is now read through, on the Overview
