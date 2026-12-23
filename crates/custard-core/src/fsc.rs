@@ -1180,6 +1180,7 @@ pub const FIELDS: &[Field] = &[
     f("voice", "max_utterance_secs", "Longest question", "Seconds", Kind::Int(1, 300), "30"),
     f("voice", "cancel_echo", "Talk over a reply", "Takes its own voice out of what the mic hears, so it hears you over its reply on speakers", Kind::Bool, "true"),
     f("voice", "interrupt", "Interrupt by talking", "In a conversation, talking over a spoken reply stops it and takes what you say as the next question; a nod, \"mm-hm\", lets it go on", Kind::Bool, "true"),
+    f("voice", "keep_listening", "Keep listening while it works", "In a conversation, what you say while the agent works is added to the work or waits its turn, and only \"stop\" ends it. Off: anything new stops the work", Kind::Bool, "true"),
     f("voice", "commands", "Spoken commands", "Short commands FSC does itself, not sent to the agent: stop, wait and go on, say that again, louder and quieter, faster and slower, new conversation, goodbye, mute", Kind::Bool, "true"),
     f("voice", "ignore_quieter_by", "Ignore quieter voices", "In a conversation, a voice this many decibels quieter than yours is ignored: a TV, or someone across the room. Lower it if a TV still gets through, raise it if you are ignored; 0 ignores nobody", Kind::Float(0.0, 40.0), "9"),
     f("voice", "only_my_voice", "Only my voice", "Once FSC has learned your voice: all means only your voice wakes it and goes on with a conversation. follow-ups lets anyone wake it. off lets anyone do both. The talk key works for anyone", Kind::Choice(&["all", "follow-ups", "off"]), "\"all\""),
