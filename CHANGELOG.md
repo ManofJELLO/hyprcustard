@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.47.0
 
 - **The Overview's Session card** says whether uwsm runs the session. Under
   uwsm it lists the lines of your own config that start programs at login
