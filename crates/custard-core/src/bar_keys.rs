@@ -395,23 +395,81 @@ pub(crate) fn exec_arg(line: &str) -> Option<(usize, usize)> {
     None
 }
 
-/// The command a binding's argument stands for: a string, or a name given
-/// a string by `local name = "..."` on an earlier line.
+/// The command a binding's argument stands for: a string, a name given one
+/// on an earlier line (`local menu = "rofi -show drun"`), or strings and
+/// such names joined with `..` (`local top = terminal .. " btop"`).
 pub(crate) fn resolve(text: &str, number: usize, arg: &str) -> Option<String> {
-    if let Some(s) = lua_string(arg) {
-        return Some(s);
-    }
-    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    if arg.is_empty() || !arg.chars().all(ident) {
+    resolve_at(text, number, arg, 0)
+}
+
+/// How deep names may stand for other names before the reading gives up.
+const MAX_NAMES: usize = 8;
+
+fn resolve_at(text: &str, number: usize, arg: &str, depth: usize) -> Option<String> {
+    if depth > MAX_NAMES {
         return None;
     }
+    let terms = concat_terms(arg)?;
+    if terms.len() > 1 {
+        return terms.iter().map(|t| resolve_at(text, number, t, depth + 1)).collect();
+    }
+    let term = terms[0];
+    if term.starts_with('"') || term.starts_with('\'') {
+        return lua_string(term);
+    }
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    if term.is_empty() || term.starts_with(|c: char| c.is_ascii_digit()) || !term.chars().all(ident)
+    {
+        return None;
+    }
+    // The nearest earlier line that gives the name its value, read as of
+    // that line.
     let before: Vec<&str> = text.lines().take(number.saturating_sub(1)).collect();
-    before.into_iter().rev().find_map(|l| {
+    before.iter().enumerate().rev().find_map(|(i, l)| {
         let t = l.trim();
         let t = t.strip_prefix("local ").unwrap_or(t).trim_start();
-        let rest = t.strip_prefix(arg)?.trim_start().strip_prefix('=')?;
-        lua_string(rest.trim())
+        let rest = t.strip_prefix(term)?.trim_start().strip_prefix('=')?;
+        // `x == y` is a comparison, not a value.
+        if rest.starts_with('=') {
+            return None;
+        }
+        resolve_at(text, i + 1, rest.trim(), depth + 1)
     })
+}
+
+/// `expr` split at its `..` joins, each part trimmed, up to a comment;
+/// `None` where a string never closes.
+fn concat_terms(expr: &str) -> Option<Vec<&str>> {
+    let b = expr.as_bytes();
+    let mut terms = Vec::new();
+    let mut start = 0;
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if let Some(q) = quote {
+            if c == b'\\' {
+                i += 1;
+            } else if c == q {
+                quote = None;
+            }
+        } else if c == b'"' || c == b'\'' {
+            quote = Some(c);
+        } else if expr[i..].starts_with("--") {
+            break;
+        } else if expr[i..].starts_with("..") {
+            terms.push(expr[start..i].trim());
+            i += 2;
+            start = i;
+            continue;
+        }
+        i += 1;
+    }
+    if quote.is_some() {
+        return None;
+    }
+    terms.push(expr[start..i.min(b.len())].trim());
+    Some(terms)
 }
 
 /// One `hl.bind(...)` on a line of its own, not indented, nothing after it
@@ -445,6 +503,27 @@ mod tests {
         hl.bind(mainMod .. \" + TAB\", hl.dsp.exec_cmd(\"rofi -show window\"))\n\
         hl.bind(mainMod .. \" + BACKSPACE\",  hl.dsp.exec_cmd(powermenu)) -- power\n\
         -- hl.bind(mainMod .. \" + D\", hl.dsp.exec_cmd(\"wofi --show drun\"))\n";
+
+    #[test]
+    fn names_joined_to_strings_are_read_through() {
+        let text = "local terminal = \"kitty\" -- mine\n\
+                    local top      = terminal .. \" btop\"\n\
+                    local both     = top .. ' --utf-force' .. \"\"\n\
+                    local odd      = terminal .. unknown\n\
+                    hl.exec_cmd(x)\n";
+        assert_eq!(resolve(text, 5, "top").as_deref(), Some("kitty btop"));
+        assert_eq!(resolve(text, 5, "both").as_deref(), Some("kitty btop --utf-force"));
+        assert_eq!(
+            resolve(text, 5, "\"uwsm app -- \" .. top").as_deref(),
+            Some("uwsm app -- kitty btop")
+        );
+        assert_eq!(resolve(text, 5, "\"a..b\" .. terminal").as_deref(), Some("a..bkitty"));
+        // A name with no value it can read, or one given later, is not guessed.
+        assert_eq!(resolve(text, 5, "odd"), None);
+        assert_eq!(resolve(text, 2, "top"), None);
+        assert_eq!(resolve(text, 5, "\"open"), None);
+        assert_eq!(resolve(text, 5, "f(terminal)"), None);
+    }
 
     fn home() -> &'static Path {
         Path::new("/home/u/.config")

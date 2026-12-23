@@ -3,6 +3,14 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Names built from other names.** A command kept in a name such as
+  `local top = terminal .. " btop"` is now read through, on the Overview
+  and for the launcher keys, where only `local top = "kitty btop"` was
+  before. The Session card no longer counts such a line as one to split by
+  hand.
+
 ## 0.47.0
 
 - **The Overview's Session card** says whether uwsm runs the session. Under
