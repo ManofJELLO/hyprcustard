@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.48.0
 
 - **Apps at login shows your config's own starts.** The Default apps page's
   Apps at login card listed only autostart entries, so what your Hyprland
@@ -12,6 +12,10 @@ workflow puts each version's section on its GitHub release.
   name and its line, with a switch: off comments the line out behind a
   mark, with a backup, and on puts it back. Taking hyprcustard out turns
   them all back on.
+- **Fishsticks & Custard 0.27.** The Fishsticks & Custard page has its new
+  **Keep listening while it works**: in a conversation, what you say while
+  the agent works is added to the work or waits its turn, and only "stop"
+  ends it. Off, anything new stops the work.
 
 ## 0.47.1
 
