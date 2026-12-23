@@ -287,7 +287,7 @@ Settings lists the files the app reads and any it couldn't follow.
 Hyprland gives you windows and workspaces; the rest of a desktop is programs you choose. This
 page, the first one, lists each part and what fills it now: the bar, notifications, launcher,
 wallpaper, voice assistant, lock screen, idle, password prompts, keyring, default apps, apps at
-login, screenshots, clipboard and screen sharing. Every part is optional.
+login, screenshots, clipboard, screen sharing and the session manager. Every part is optional.
 
 * **Open** goes to the page that sets a part up. **Show** opens what was found for a part without
   a page: the program, the line of your config that runs it, or what is missing.
@@ -302,6 +302,11 @@ login, screenshots, clipboard and screen sharing. Every part is optional.
   own keeper, `custard-watch --keep-clipboard`, keeps it, and unlike wl-clip-persist it never
   holds up your next copy. With cliphist installed, the keeper also gives it each copy, text and
   pictures, for a history that the Clipboard history key on [Keys](#keys) opens.
+* **Session manager** says whether uwsm runs the session. Under uwsm, the lines of your config that
+  start programs at login inside Hyprland's own unit are listed, and **Give them units** puts
+  `uwsm app --` in front of each one that starts a single program, so that logging out stops it
+  before Hyprland (a backup is made first; the lines still work without uwsm, as long as it is
+  installed). A line that runs several commands, such as `a & b`, is yours to split.
 
 ---
 

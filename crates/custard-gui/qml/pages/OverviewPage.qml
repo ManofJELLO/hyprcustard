@@ -42,6 +42,8 @@ Item {
         readonly property bool hasPage: !!row.part.page
         readonly property bool open: !row.hasPage && page.openId === row.part.id
         readonly property var offer: row.part.offer || null
+        // A command of the page's for this part, such as giving lines units.
+        readonly property var button: row.part.button || null
 
         width: parent ? parent.width : 0
         spacing: Theme.gapSmall
@@ -192,7 +194,14 @@ Item {
                     font.pixelSize: Theme.fontSizeSmall
                 }
                 ButtonRow {
-                    visible: row.offer !== null || row.part.added === true
+                    visible: row.offer !== null || row.part.added === true || row.button !== null
+
+                    PillButton {
+                        visible: row.button !== null
+                        text: row.button ? row.button.label : ""
+                        tooltip: row.button ? row.button.tooltip : ""
+                        onClicked: App.run(row.button.run, {})
+                    }
 
                     PillButton {
                         visible: (row.offer !== null && row.offer.addable === true) || row.part.added === true

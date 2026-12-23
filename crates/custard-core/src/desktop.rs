@@ -31,8 +31,12 @@ pub const MARKERS: Markers = Markers {
 };
 
 /// The page's groups, in order.
-pub const GROUPS: &[(&str, &str)] =
-    &[("screen", "On screen"), ("security", "Security and power"), ("tools", "Tools")];
+pub const GROUPS: &[(&str, &str)] = &[
+    ("screen", "On screen"),
+    ("security", "Security and power"),
+    ("tools", "Tools"),
+    ("session", "Session"),
+];
 
 /// Wallpaper programs, by the process that draws.
 const WALLPAPERS: &[(&str, &str)] = &[
@@ -115,6 +119,8 @@ pub struct Scan {
     pub agent: Option<(String, String)>,
     /// Hyprland's screen sharing portal is installed.
     pub portal: bool,
+    /// uwsm runs this session ([`crate::uwsm::session`]).
+    pub uwsm: bool,
 }
 
 impl Scan {
@@ -135,7 +141,13 @@ impl Scan {
                 .chain(HISTORIES)
                 .copied()
                 .chain(SHOOTERS.iter().map(|(p, _)| *p))
-                .chain(["wl-paste", "fsc", "wl-clip-persist", crate::colors::follow::PROGRAM])
+                .chain([
+                    "wl-paste",
+                    "fsc",
+                    "wl-clip-persist",
+                    "uwsm",
+                    crate::colors::follow::PROGRAM,
+                ])
                 .filter(|p| paths::which(p).is_some())
                 .map(str::to_string)
                 .collect(),
@@ -148,6 +160,7 @@ impl Scan {
             portal: data
                 .iter()
                 .any(|d| d.join("xdg-desktop-portal/portals/hyprland.portal").is_file()),
+            uwsm: crate::uwsm::session(),
         }
     }
 
@@ -399,6 +412,19 @@ pub struct Part {
     pub offer: Option<Offer>,
     /// Whether the managed block starts it.
     pub added: bool,
+    /// What a button of its own does, besides adding or copying lines.
+    pub button: Option<Button>,
+}
+
+/// A part's button that runs a command of the page's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Button {
+    /// What it says.
+    pub label: &'static str,
+    /// What it does, in full.
+    pub tooltip: String,
+    /// The command it runs.
+    pub run: &'static str,
 }
 
 /// What the rest of the app knows already.
@@ -511,6 +537,15 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
             "Lets browsers and video calls show your screen, and sandboxed apps take \
              screenshots.",
         ),
+        part(
+            "uwsm",
+            "session",
+            "Session manager",
+            "",
+            "uwsm, the Universal Wayland Session Manager, can run Hyprland and your apps as \
+             systemd units, so they start and stop in order. Optional: Hyprland runs as well \
+             without it.",
+        ),
     ];
     let Some(scan) = scan else {
         for p in &mut out {
@@ -536,6 +571,7 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
             "apps" => find.apps(p),
             "screenshots" => find.screenshots(p),
             "clipboard" => find.clipboard(p),
+            "uwsm" => find.session(p),
             _ => find.portal(p),
         }
         // Added, and waiting for the next login: not a problem.
@@ -568,6 +604,7 @@ fn part(
         lines: Vec::new(),
         offer: None,
         added: false,
+        button: None,
     }
 }
 
@@ -1036,6 +1073,101 @@ impl Finder<'_> {
             p.detail = "Hyprland's portal is not installed.".into();
         }
     }
+
+    fn session(&self, p: &mut Part) {
+        if !self.scan.uwsm {
+            p.status = "not used".into();
+            if self.scan.has("uwsm") {
+                p.detail = "uwsm is installed, and runs the session when you choose a Hyprland \
+                            session marked uwsm-managed on your login screen. Nothing here \
+                            needs it."
+                    .into();
+            }
+            return;
+        }
+        let (movable, by_hand) = outside_units(self.lines);
+        let n = movable.len() + by_hand.len();
+        if n == 0 {
+            p.filled("uwsm", Tone::Ok, "in use");
+            p.detail = "uwsm runs this session, and what your config starts at login runs in \
+                        units of its own."
+                .into();
+            return;
+        }
+        let status =
+            if n == 1 { "1 line to change".to_string() } else { format!("{n} lines to change") };
+        // Working, only not as uwsm would like: yellow is kept for what is
+        // meant to run and does not.
+        p.filled("uwsm", Tone::Ok, &status);
+        p.detail = "uwsm runs this session. The lines below start programs inside Hyprland's \
+                    own unit. uwsm asks for a unit for each, so that logging out stops them \
+                    before Hyprland, not along with it."
+            .into();
+        match movable.len() {
+            0 => {}
+            1 => p.detail.push_str(
+                " Give it a unit puts uwsm app -- in front of the line that starts one program.",
+            ),
+            m => p.detail.push_str(&format!(
+                " Give them units puts uwsm app -- in front of the {m} that start one program."
+            )),
+        }
+        if !by_hand.is_empty() {
+            p.detail.push_str(
+                " A line that runs more than one command is yours to split: one program to a \
+                 line, each as uwsm app -- program.",
+            );
+        }
+        if !movable.is_empty() {
+            p.button = Some(Button {
+                label: if movable.len() == 1 { "Give it a unit" } else { "Give them units" },
+                tooltip: "Put uwsm app -- in front of each program, from your next login. The \
+                          lines still work in a session uwsm does not run, as long as uwsm is \
+                          installed. A backup is made first."
+                    .into(),
+                run: "desktop.units",
+            });
+        }
+        p.lines = movable.into_iter().chain(by_hand).collect();
+    }
+}
+
+/// The user's lines that start something at login outside a unit of its
+/// own, for a uwsm session: those [`give_units`] can change, then those to
+/// split by hand.
+pub fn outside_units(lines: &[Line]) -> (Vec<Line>, Vec<Line>) {
+    use crate::uwsm::Start;
+    let mut movable = Vec::new();
+    let mut by_hand = Vec::new();
+    for l in lines.iter().filter(|l| !l.key) {
+        match crate::uwsm::start(&l.text, &l.command) {
+            Start::Fine => {}
+            Start::Movable => movable.push(l.clone()),
+            Start::ByHand => by_hand.push(l.clone()),
+        }
+    }
+    (movable, by_hand)
+}
+
+/// `text` with each line [`outside_units`] counts as movable made to start
+/// its program through `uwsm app --` ([`crate::uwsm::in_unit`]), and how
+/// many lines that was.
+pub fn give_units(text: &str) -> (String, usize) {
+    let (movable, _) = outside_units(&lines(text));
+    let numbers: BTreeSet<usize> = movable.iter().map(|l| l.number).collect();
+    let mut changed = 0;
+    let out = crate::walls::startup::split_keep(text)
+        .into_iter()
+        .enumerate()
+        .map(|(i, l)| match numbers.contains(&(i + 1)).then(|| crate::uwsm::in_unit(l)).flatten() {
+            Some(new) => {
+                changed += 1;
+                new
+            }
+            None => l.to_string(),
+        })
+        .collect();
+    (out, changed)
 }
 
 /// Whether something starts `program` with the session already: a line of
@@ -1136,13 +1268,15 @@ mod tests {
     #[test]
     fn nothing_on_a_bare_hyprland_is_a_warning() {
         let all = parts(Some(&Scan::default()), &[], &Known::default(), "");
-        assert_eq!(all.len(), 14);
+        assert_eq!(all.len(), 15);
         for p in &all {
             assert_eq!(p.tone, Tone::Off, "{}", p.id);
             assert!(p.by.is_empty() && p.offer.is_none(), "{p:?}");
             assert!(GROUPS.iter().any(|(g, _)| *g == p.group));
-            // A part with no page of its own says what would fill it.
-            assert!(!p.page.is_empty() || !p.packages.is_empty(), "{}", p.id);
+            // A part with no page of its own says what would fill it; but
+            // installing uwsm fills nothing until a login through it, so
+            // that part names no package to come back after.
+            assert!(!p.page.is_empty() || !p.packages.is_empty() || p.id == "uwsm", "{}", p.id);
         }
         // And before anything was looked at, nothing is claimed.
         let unread = parts(None, &[], &Known::default(), "");

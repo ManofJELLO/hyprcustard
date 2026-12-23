@@ -39,13 +39,39 @@ const BRIEF: &[&str] = &[
     "runapp",
     "systemd-run",
     "exec",
+    "xhost",
+    "xrdb",
+    "xsetroot",
+    "setxkbmap",
+    "gsettings",
+    "dconf",
+    "wpctl",
+    "pactl",
+    "brightnessctl",
+    "playerctl",
 ];
+
+/// What starts a program in a unit of its own already.
+const IN_UNIT: &[&str] = &["uwsm app", "uwsm-app", "app2unit", "runapp", "systemd-run"];
 
 /// Whether `command`, a line for a shell, can run as `uwsm app -- <command>`:
 /// one program with its arguments, not a shell's `;`, `&&`, pipe,
 /// redirection or `VAR=value` in front, and not one that is over at once or
 /// starts something elsewhere ([`BRIEF`]).
 pub fn wrappable(command: &str) -> bool {
+    simple(command) && !brief(command)
+}
+
+/// Whether `command`'s program is one of [`BRIEF`].
+fn brief(command: &str) -> bool {
+    let Some(first) = command.split_whitespace().next() else { return false };
+    let first = first.trim_matches(|c| c == '\'' || c == '"');
+    BRIEF.contains(&first.rsplit('/').next().unwrap_or(first))
+}
+
+/// Whether `command` is one program with its arguments: no shell `;`, `&&`,
+/// pipe, redirection, group, open quote or `VAR=value` in front.
+fn simple(command: &str) -> bool {
     let mut quote: Option<char> = None;
     let mut escaped = false;
     for c in command.chars() {
@@ -65,9 +91,80 @@ pub fn wrappable(command: &str) -> bool {
         }
     }
     let Some(first) = command.split_whitespace().next() else { return false };
-    let first = first.trim_matches(|c| c == '\'' || c == '"');
-    let name = first.rsplit('/').next().unwrap_or(first);
-    quote.is_none() && !first.contains('=') && !BRIEF.contains(&name)
+    quote.is_none() && !first.contains('=')
+}
+
+/// How a line of the user's own config that starts something at login
+/// stands with uwsm, which asks each program to start in a unit of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    /// In a unit of its own already, or over at once: nothing to do.
+    Fine,
+    /// One program, which [`in_unit`] can start through `uwsm app --`.
+    Movable,
+    /// More than one command, or one this cannot read: for the user to
+    /// split, one program to a line.
+    ByHand,
+}
+
+/// How `line` stands, `command` being what it runs as far as it could be
+/// read (else the line itself).
+pub fn start(line: &str, command: &str) -> Start {
+    if IN_UNIT.iter().any(|u| line.contains(u)) {
+        Start::Fine
+    } else if !simple(command) {
+        Start::ByHand
+    } else if brief(command) {
+        Start::Fine
+    } else if in_unit(line).is_some() {
+        Start::Movable
+    } else {
+        Start::ByHand
+    }
+}
+
+/// `line`, a call of `exec_cmd`, made to start its program through
+/// `uwsm app --`: inside its string where it is given one, else in front of
+/// the name that holds it (`"uwsm app -- " .. terminal`). `None` where its
+/// argument is neither. The rest of the line, comment and indent included,
+/// stays as it was.
+///
+/// The words are there in every session, not decided at login as in
+/// hyprcustard's own blocks: they are the user's lines, kept as plain as
+/// uwsm's own advice. `uwsm app` works in a session uwsm does not run too,
+/// so the line still starts its program there, as long as uwsm is
+/// installed.
+pub fn in_unit(line: &str) -> Option<String> {
+    let (a, b) = crate::bar_keys::exec_arg(line)?;
+    let arg = &line[a..b];
+    let at = a + (arg.len() - arg.trim_start().len());
+    let body = arg.trim();
+    let prefix = format!("{} ", APP.join(" "));
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let new = match body.chars().next()? {
+        q @ ('"' | '\'') if literal_end(body) == Some(body.len()) => {
+            format!("{q}{prefix}{}", &body[1..])
+        }
+        c if !c.is_ascii_digit() && body.chars().all(ident) => format!("\"{prefix}\" .. {body}"),
+        _ => return None,
+    };
+    Some(format!("{}{new}{}", &line[..at], &line[at + body.len()..]))
+}
+
+/// Where the Lua string `s` opens with ends: the byte after its closing
+/// quote.
+fn literal_end(s: &str) -> Option<usize> {
+    let quote = s.chars().next()?;
+    let mut escaped = false;
+    for (i, c) in s.char_indices().skip(1) {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            c if c == quote => return Some(i + 1),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// `command` as Hyprland should run it now: through `uwsm app --` in a uwsm
@@ -368,6 +465,61 @@ mod tests {
         assert_eq!(c.get_program(), "foot");
         assert_eq!(c.get_args().collect::<Vec<_>>(), ["--server"]);
         assert_eq!(now("foot --server"), "foot --server");
+    }
+
+    #[test]
+    fn a_line_of_ones_own_learns_uwsm_where_it_can() {
+        let cases = [
+            (
+                "    hl.exec_cmd(\"wl-clip-persist --clipboard regular\")",
+                "wl-clip-persist --clipboard regular",
+                Start::Movable,
+                Some("    hl.exec_cmd(\"uwsm app -- wl-clip-persist --clipboard regular\")"),
+            ),
+            (
+                "hl.exec_cmd('mpvpaper -o \"a b\" ALL ~/w/') -- wall",
+                "mpvpaper -o \"a b\" ALL ~/w/",
+                Start::Movable,
+                Some("hl.exec_cmd('uwsm app -- mpvpaper -o \"a b\" ALL ~/w/') -- wall"),
+            ),
+            (
+                "hl.exec_cmd( terminal )",
+                "kitty",
+                Start::Movable,
+                Some("hl.exec_cmd( \"uwsm app -- \" .. terminal )"),
+            ),
+            ("hl.exec_cmd(\"sleep 2; \" .. terminal)", "sleep 2; ", Start::ByHand, None),
+            (
+                "hl.exec_cmd(\"(sleep 2; \" .. top .. \") & steam\")",
+                "hl.exec_cmd(...)",
+                Start::ByHand,
+                None,
+            ),
+            (
+                "hl.exec_cmd(\"systemctl --user start hyprpolkitagent\")",
+                "systemctl --user start hyprpolkitagent",
+                Start::Fine,
+                Some("hl.exec_cmd(\"uwsm app -- systemctl --user start hyprpolkitagent\")"),
+            ),
+            (
+                "hl.exec_cmd(\"xhost si:localuser:root\")",
+                "xhost si:localuser:root",
+                Start::Fine,
+                Some("hl.exec_cmd(\"uwsm app -- xhost si:localuser:root\")"),
+            ),
+            (
+                "hl.exec_cmd(\"uwsm app -- waybar\")",
+                "uwsm app -- waybar",
+                Start::Fine,
+                Some("hl.exec_cmd(\"uwsm app -- uwsm app -- waybar\")"),
+            ),
+            ("hl.exec_cmd(\"uwsm app -- \" .. terminal)", "hl.exec_cmd(...)", Start::Fine, None),
+            ("hl.exec_cmd(\"kitty\", { workspace = 2 })", "hl.exec_cmd(...)", Start::ByHand, None),
+        ];
+        for (line, command, stands, rewritten) in cases {
+            assert_eq!(start(line, command), stands, "{line}");
+            assert_eq!(in_unit(line).as_deref(), rewritten, "{line}");
+        }
     }
 
     #[test]

@@ -3,6 +3,15 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **The Overview's Session card** says whether uwsm runs the session. Under
+  uwsm it lists the lines of your own config that start programs at login
+  inside Hyprland's unit, and **Give them units** puts `uwsm app --` in front
+  of each that starts one program, in the files your config loads too, with
+  a backup first. Lines that run several commands are listed for you to
+  split. Key bindings are left as they are.
+
 ## 0.46.1
 
 - **Fishsticks & Custard under uwsm.** `fscd`, started at login from the

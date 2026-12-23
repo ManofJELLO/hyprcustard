@@ -62,6 +62,26 @@ impl Session {
                     format!("The start of {what} is out of {}", paths::contract(&path))
                 }))
             }
+            "desktop.units" => {
+                // In every file the config loads: a refusal in one changes none.
+                let path = self.settings.resolved_config_path();
+                let text = paths::read_to_string(&path)?;
+                let (next, mut changed) = desktop::give_units(&text);
+                let others = self.edit_others(|t, _| Ok(desktop::give_units(t).0))?;
+                changed +=
+                    others.iter().map(|(part, _)| desktop::give_units(&part.text).1).sum::<usize>();
+                if changed == 0 {
+                    return Ok(Some("No line of yours needs a unit of its own".into()));
+                }
+                self.write_split(&path, &text, &next, &others)?;
+                Ok(Some(match changed {
+                    1 => "One line now starts its program through uwsm app --, from your next login"
+                        .to_string(),
+                    n => format!(
+                        "{n} lines now start their programs through uwsm app --, from your next login"
+                    ),
+                }))
+            }
             other => Err(Error::other(format!("unknown command `{other}`"))),
         }
     }

@@ -4659,6 +4659,70 @@ mod tests {
         }
     }
 
+    /// Under uwsm the Overview lists the login lines outside a unit of
+    /// their own, and gives units to those that start one program, in the
+    /// files the config loads too, leaving the rest as they were.
+    #[test]
+    fn the_overview_gives_login_lines_units_under_uwsm() {
+        let mine = "require(\"autostart\")\n\
+                    local terminal = \"kitty\"\n\
+                    hl.on(\"hyprland.start\", function()\n    \
+                    hl.exec_cmd(\"sleep 2; \" .. terminal)\n    \
+                    hl.exec_cmd(\"systemctl --user start hyprpolkitagent\")\n    \
+                    hl.exec_cmd(terminal) -- mine\n\
+                    end)\n\
+                    hl.bind(\"SUPER + Return\", hl.dsp.exec_cmd(terminal))\n";
+        let (dir, cfg, mut s) = rule_session(mine);
+        let other = dir.path().join("autostart.lua");
+        std::fs::write(&other, "hl.exec_cmd(\"wl-clip-persist --clipboard regular\")\n").unwrap();
+        let part = |s: &Session| {
+            s.state()["desktop"]["groups"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|g| g["parts"].as_array().unwrap().clone())
+                .find(|p| p["id"] == "uwsm")
+                .unwrap()
+        };
+        // Without uwsm: nothing to do.
+        s.desk.desktop_scan = Some(crate::desktop::Scan::default());
+        s.refresh_desk();
+        assert_eq!(part(&s)["status"], "not used");
+        assert!(part(&s)["button"].is_null());
+
+        s.desk.desktop_scan = Some(crate::desktop::Scan { uwsm: true, ..Default::default() });
+        s.refresh_desk();
+        let p = part(&s);
+        assert_eq!(p["by"], "uwsm");
+        assert_eq!(p["status"], "3 lines to change");
+        let lines: Vec<u64> =
+            p["lines"].as_array().unwrap().iter().map(|l| l["number"].as_u64().unwrap()).collect();
+        // The two it can change, then the one to split by hand.
+        assert_eq!(lines, [6, 1, 4]);
+        assert_eq!(p["button"]["run"], "desktop.units");
+
+        let msg = s.command("desktop.units", &json!({})).unwrap().unwrap();
+        assert!(msg.starts_with("2 lines now start"), "{msg}");
+        let text = std::fs::read_to_string(&cfg).unwrap();
+        assert_eq!(
+            text,
+            mine.replace(
+                "exec_cmd(terminal) -- mine",
+                "exec_cmd(\"uwsm app -- \" .. terminal) -- mine"
+            )
+        );
+        assert_eq!(
+            std::fs::read_to_string(&other).unwrap(),
+            "hl.exec_cmd(\"uwsm app -- wl-clip-persist --clipboard regular\")\n"
+        );
+        s.refresh_desk();
+        let p = part(&s);
+        assert_eq!(p["status"], "1 line to change");
+        assert!(p["button"].is_null());
+        let msg = s.command("desktop.units", &json!({})).unwrap().unwrap();
+        assert!(msg.starts_with("No line"), "{msg}");
+    }
+
     #[test]
     fn the_overview_adds_a_start_and_takes_it_out() {
         let mine = "hl.exec_cmd(\"waybar\")\n";
