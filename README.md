@@ -904,6 +904,11 @@ Only the types you chose for change; the rest of the file stays as it is.
   `~/.config/autostart`, which every desktop honors, and **Add an app** puts any installed app
   there. If uwsm or systemd already starts them, or a line of yours runs `dex`, the page says so
   and leaves it at that.
+* Below them, the card lists what your own Hyprland config starts at login, in the files it loads
+  too: each by the app's name (a terminal running a program shows as, say, "btop in kitty"), with
+  its line. Turning one off comments its line out behind a `-- [turned off on hyprcustard's Apps
+  page]` mark, with a backup first, and turning it on takes the mark off again, so nothing that
+  starts with your session is out of sight.
 
 ## Fishsticks & Custard
 
@@ -1072,6 +1077,7 @@ Only one copy runs at a time: starting it again shows the window that is already
 | A default app | Choose **Not chosen** on the Default apps page |
 | The keyring | Choose **Not chosen** under Keyring on the Default apps page |
 | An app at login | Turn it back on, or **Remove** one you added, on the Default apps page |
+| A line of your config turned off under Apps at login | Turn it back on there; taking hyprcustard out turns it on too |
 | The night light's schedule | Turn **On a schedule** off on the Displays page; your own `hyprsunset.conf` comes back |
 | The default speakers or microphone | Choose another on the Sound page |
 | A program started from the Overview | **Take it out** on the Overview page |

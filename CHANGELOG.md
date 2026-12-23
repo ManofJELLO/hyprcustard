@@ -3,6 +3,16 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Apps at login shows your config's own starts.** The Default apps page's
+  Apps at login card listed only autostart entries, so what your Hyprland
+  config starts itself was out of sight there. Those lines are now listed
+  below the entries, from every file your config loads, each by the app's
+  name and its line, with a switch: off comments the line out behind a
+  mark, with a backup, and on puts it back. Taking hyprcustard out turns
+  them all back on.
+
 ## 0.47.1
 
 - **Names built from other names.** A command kept in a name such as

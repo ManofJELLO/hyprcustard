@@ -320,6 +320,16 @@ pub struct Line {
 }
 
 impl Line {
+    /// The command it runs, as far as it could be read; else the line.
+    pub fn command(&self) -> &str {
+        &self.command
+    }
+
+    /// Whether the start of the session runs it, rather than a key.
+    pub fn at_login(&self) -> bool {
+        !self.key
+    }
+
     /// Whether it starts `program` with the session, rather than on a key.
     pub fn runs(&self, program: &str) -> bool {
         !self.key && has_word(&self.command, program)

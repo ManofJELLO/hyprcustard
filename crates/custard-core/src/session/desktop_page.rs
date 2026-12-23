@@ -97,6 +97,8 @@ impl Session {
     pub(super) fn refresh_desktop(&mut self, tree: &Tree) {
         let lines = tree.gather(desktop::lines, |l, f| l.file = f.to_string());
         self.desk.run_lines = lines.clone();
+        self.desk.config_starts =
+            tree.gather(crate::login_apps::config_starts, |s, f| s.file = f.to_string());
         let settings = &self.settings.bar;
         let machine = self.desk.bar_scan.as_ref().map(|s| s.machine.clone()).unwrap_or_default();
         let is = |b: &&bar_keys::Bind| b.kind == bar_keys::Kind::Launcher;

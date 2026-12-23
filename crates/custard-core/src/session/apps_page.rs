@@ -78,6 +78,42 @@ impl Session {
                 let id = text("id").ok_or_else(|| Error::other("apps.loginRemove needs an id"))?;
                 Some(login_apps::remove(&places, &login_apps::Scan::read(&places), id)?)
             }
+            "apps.configStart" => {
+                let file = text("file").unwrap_or("");
+                let line =
+                    text("text").ok_or_else(|| Error::other("apps.configStart needs text"))?;
+                let number = payload.get("number").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(true);
+                let main = self.settings.resolved_config_path();
+                let tree = crate::config_tree::read(&main);
+                let part =
+                    tree.parts.iter().find(|p| p.name == file).ok_or_else(|| {
+                        Error::other(format!("{file} is not part of your config"))
+                    })?;
+                let next = login_apps::set_line(&part.text, number, line, on)?;
+                let what = self
+                    .desk
+                    .config_starts
+                    .iter()
+                    .find(|s| s.file == file && s.number == number)
+                    .map(|s| login_apps::config_label(s, self.desk.apps_scan.as_ref()))
+                    .unwrap_or_else(|| "It".into());
+                let shown = paths::contract(&part.path);
+                if part.path == main {
+                    self.write_config_text(&main, &part.text, &next)?;
+                } else {
+                    let main_text = paths::read_to_string(&main)?;
+                    self.write_split(&main, &main_text, &main_text, &[(part.clone(), next)])?;
+                }
+                Some(if on {
+                    format!("{what} starts again from your next login")
+                } else {
+                    format!(
+                        "{what} does not start at login any more; its line stays in {shown}, \
+                         turned off"
+                    )
+                })
+            }
             "apps.loginRunner" => {
                 let on = payload.get("on").and_then(Value::as_bool).unwrap_or(true);
                 let path = self.settings.resolved_config_path();
@@ -141,6 +177,7 @@ impl Session {
             "login": self.desk.login_apps.as_ref().map(|l| login_apps::view(
                 l,
                 &self.desk.run_lines,
+                &self.desk.config_starts,
                 self.desk.login_apps_ours,
                 Some(scan),
             )),
@@ -152,6 +189,61 @@ impl Session {
 mod tests {
     use super::super::tests::rule_session;
     use super::*;
+
+    /// The start lines of the user's own config are listed with the apps
+    /// at login, and turn off and on there, in the files it loads too.
+    #[test]
+    fn start_lines_of_ones_own_config_are_listed_and_turn_off() {
+        let mine = "require(\"autostart\")\n\
+                    hl.on(\"hyprland.start\", function()\n    \
+                    hl.exec_cmd(\"uwsm app -- mpvpaper ALL ~/w/\")\n\
+                    end)\n";
+        let (dir, cfg, mut s) = rule_session(mine);
+        let other = dir.path().join("autostart.lua");
+        let theirs = "hl.exec_cmd(\"wl-clip-persist --clipboard regular\")\n";
+        std::fs::write(&other, theirs).unwrap();
+        s.command("apps.refresh", &json!({})).unwrap();
+        let listed = |s: &Session| s.state()["apps"]["login"]["config"].as_array().unwrap().clone();
+        let rows = listed(&s);
+        let names: Vec<(&str, &str, bool)> = rows
+            .iter()
+            .map(|r| {
+                (
+                    r["name"].as_str().unwrap(),
+                    r["file"].as_str().unwrap(),
+                    r["on"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(names, [("mpvpaper", "", true), ("wl-clip-persist", "autostart.lua", true)]);
+
+        let off =
+            json!({ "file": "autostart.lua", "number": 1, "text": rows[1]["text"], "on": false });
+        let msg = s.command("apps.configStart", &off).unwrap().unwrap();
+        assert!(msg.starts_with("wl-clip-persist does not start at login"), "{msg}");
+        let text = std::fs::read_to_string(&other).unwrap();
+        assert_eq!(text, format!("{}{theirs}", login_apps::OFF));
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), mine);
+        assert_eq!(listed(&s)[1]["on"], false);
+
+        let on =
+            json!({ "file": "autostart.lua", "number": 1, "text": rows[1]["text"], "on": true });
+        s.command("apps.configStart", &on).unwrap();
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), theirs);
+        // Removing hyprcustard turns such a line on again too.
+        s.command("apps.configStart", &off).unwrap();
+        let out =
+            crate::uninstall::hyprland_file(&std::fs::read_to_string(&other).unwrap(), "").unwrap();
+        assert_eq!(out.text, theirs);
+        assert!(out.what.iter().any(|w| w.contains("turned off")), "{:?}", out.what);
+
+        let stale =
+            json!({ "file": "", "number": 3, "text": "hl.exec_cmd(\"other\")", "on": false });
+        assert!(s.command("apps.configStart", &stale).is_err());
+        assert!(s
+            .command("apps.configStart", &json!({ "file": "nope.lua", "number": 1, "text": "x" }))
+            .is_err());
+    }
 
     #[test]
     fn the_page_is_read_when_asked_and_keeps_to_what_is_there() {

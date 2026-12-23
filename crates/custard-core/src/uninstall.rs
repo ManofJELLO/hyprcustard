@@ -67,6 +67,11 @@ pub fn hyprland_file(text: &str, colors_line: &str) -> Result<Out> {
     out = crate::icons::give_back(&out)?;
     out = crate::walls::startup::give_back(&out)?;
     out = crate::fsc::give_back(&out)?;
+    let turned_off = out != crate::login_apps::all_on(&out);
+    if turned_off {
+        what.push("the start lines you turned off on the Default apps page, turned on".into());
+    }
+    out = crate::login_apps::all_on(&out);
     for (markers, _) in BLOCKS {
         out = block::remove_with(&out, markers)?;
     }

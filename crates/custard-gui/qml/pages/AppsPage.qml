@@ -17,6 +17,9 @@ Item {
     readonly property var keyring: page.view.keyring || ({})
     readonly property var login: page.view.login || ({})
     readonly property var loginEntries: page.login.entries || []
+    // The lines of the user's own Hyprland config that start something at
+    // login, so none of what starts with the session is out of sight.
+    readonly property var loginConfig: page.login.config || []
 
     function look() {
         if (page.visible && App.ready)
@@ -191,8 +194,9 @@ Item {
                 Layout.fillWidth: true
                 visible: !!page.login.status
                 title: "Apps at login"
-                subtitle: "Apps that ask to start with the session, such as a chat or sync app, from "
-                          + "~/.config/autostart and /etc/xdg/autostart."
+                subtitle: "What starts with the session: apps that ask to, such as a chat or sync app, "
+                          + "from ~/.config/autostart and /etc/xdg/autostart, and what your Hyprland "
+                          + "config starts itself."
 
                 Note {
                     text: page.login.status || ""
@@ -240,6 +244,35 @@ Item {
                 Note {
                     visible: page.loginEntries.length === 0
                     text: "No app asks to start at login."
+                }
+                Note {
+                    visible: page.loginConfig.length > 0
+                    text: "Your Hyprland config starts these itself. Turning one off comments its line "
+                          + "out, from your next login; turning it on puts the line back."
+                }
+                Repeater {
+                    // A count rather than the list, as above.
+                    model: page.loginConfig.length
+
+                    FieldRow {
+                        id: configRow
+                        required property int index
+                        readonly property var start: page.loginConfig[configRow.index] || ({})
+                        width: parent.width
+                        // A line that runs several commands has no one name.
+                        label: configRow.start.named ? configRow.start.name : "Several commands"
+                        hint: App.lineIn(configRow.start) + ":  " + (configRow.start.text || "")
+
+                        Toggle {
+                            checked: configRow.start.on === true
+                            onToggled: App.run("apps.configStart", {
+                                file: configRow.start.file,
+                                number: configRow.start.number,
+                                text: configRow.start.text,
+                                on: checked
+                            })
+                        }
+                    }
                 }
                 Note {
                     visible: (page.login.elsewhere || 0) > 0

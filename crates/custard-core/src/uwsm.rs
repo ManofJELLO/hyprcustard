@@ -71,7 +71,7 @@ fn brief(command: &str) -> bool {
 
 /// Whether `command` is one program with its arguments: no shell `;`, `&&`,
 /// pipe, redirection, group, open quote or `VAR=value` in front.
-fn simple(command: &str) -> bool {
+pub(crate) fn simple(command: &str) -> bool {
     let mut quote: Option<char> = None;
     let mut escaped = false;
     for c in command.chars() {
@@ -92,6 +92,22 @@ fn simple(command: &str) -> bool {
     }
     let Some(first) = command.split_whitespace().next() else { return false };
     quote.is_none() && !first.contains('=')
+}
+
+/// `command` past what starts it in a unit of its own (`uwsm app --` and
+/// the like), as it runs in the end.
+pub(crate) fn past_launcher(command: &str) -> &str {
+    let mut rest = command.trim_start();
+    for launcher in ["uwsm app", "uwsm-app", "app2unit", "runapp"] {
+        if let Some(r) = rest.strip_prefix(launcher) {
+            if r.is_empty() || r.starts_with(char::is_whitespace) {
+                rest = r.trim_start();
+                rest = rest.strip_prefix("--").map(str::trim_start).unwrap_or(rest);
+                break;
+            }
+        }
+    }
+    rest
 }
 
 /// How a line of the user's own config that starts something at login

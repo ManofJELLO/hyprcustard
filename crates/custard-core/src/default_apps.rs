@@ -1207,6 +1207,19 @@ impl Scan {
 }
 
 impl Scan {
+    /// What the app that starts `program` calls itself, where one is
+    /// installed and in the menu.
+    pub fn name_for(&self, program: &str) -> Option<&str> {
+        let program = base(program);
+        self.menu().into_iter().find(|a| base(&a.program) == program).map(|a| a.name.as_str())
+    }
+
+    /// Whether `program` is a terminal's.
+    pub fn is_terminal(&self, program: &str) -> bool {
+        let program = base(program);
+        self.apps.values().any(|a| a.emulator && base(&a.program) == program)
+    }
+
     /// The apps a menu shows, by name: not another app's helper, nor a file
     /// of hyprcustard's.
     pub fn menu(&self) -> Vec<&App> {

@@ -182,6 +182,9 @@ struct Desk {
     login_apps: Option<crate::login_apps::Scan>,
     /// The user's lines that run something, from every file of the config.
     run_lines: Vec<crate::desktop::Line>,
+    /// The user's lines that start something at login, those turned off on
+    /// the Default apps page included.
+    config_starts: Vec<crate::login_apps::ConfigStart>,
     /// The Overview's block starts the apps that ask to start at login.
     login_apps_ours: bool,
     /// The Sound page: what PipeWire said, read only when it asks.

@@ -12,7 +12,7 @@
 //! a file of the same name in the user's folder with `Hidden=true`, which
 //! every desktop honors.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
@@ -24,6 +24,7 @@ use crate::default_apps::{
 use crate::desktop::Line;
 use crate::error::{Error, Result};
 use crate::paths;
+use crate::walls::startup::split_keep;
 
 /// What has the watcher's program start the entries instead.
 pub const FLAG: &str = "--autostart";
@@ -41,6 +42,130 @@ const HIDES: &str = "X-HyprCustard-Hides";
 const ADDED: &str = "X-HyprCustard-Added";
 
 const SECTION: &str = "Desktop Entry";
+
+/// Put after a line's indent, before its text, by [`set_line`]: the line
+/// stays in the config, turned off, and turning it on takes this out again.
+pub const OFF: &str = "-- [turned off on hyprcustard's Apps page] ";
+
+/// A line of the user's own Hyprland config that starts something at
+/// login, running or turned off ([`OFF`]): listed with the autostart
+/// entries, so no app that starts with the session is out of sight.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigStart {
+    /// The file it is in, from the config's folder: empty for
+    /// `hyprland.lua` itself.
+    pub file: String,
+    /// 1-based.
+    pub number: usize,
+    /// The line, trimmed, without [`OFF`].
+    pub text: String,
+    /// Not turned off.
+    pub on: bool,
+    /// The program it starts, without its folder, where it starts one:
+    /// past `uwsm app --` and an `env` with variables.
+    pub program: Option<String>,
+    /// What a terminal it starts runs in it, such as `btop` in `kitty btop`.
+    pub inside: Option<String>,
+}
+
+/// The lines of `text` that start something at login, those turned off
+/// included, outside comments and hyprcustard's own blocks.
+pub fn config_starts(text: &str) -> Vec<ConfigStart> {
+    // Turned-off lines read as they would run; the rest as it is.
+    let mut off = BTreeSet::new();
+    let unmarked: String = split_keep(text)
+        .into_iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let t = l.trim_start();
+            match t.strip_prefix(OFF) {
+                Some(rest) => {
+                    off.insert(i + 1);
+                    format!("{}{rest}", &l[..l.len() - t.len()])
+                }
+                None => l.to_string(),
+            }
+        })
+        .collect();
+    crate::desktop::lines(&unmarked)
+        .into_iter()
+        .filter(Line::at_login)
+        .map(|l| {
+            let command = crate::uwsm::past_launcher(l.command());
+            let program = crate::uwsm::simple(command)
+                .then(|| program(command))
+                .flatten()
+                .map(|p| base(&p).to_string());
+            let inside = program.as_deref().and_then(|p| run_inside(command, p));
+            ConfigStart {
+                on: !off.contains(&l.number),
+                number: l.number,
+                text: l.text,
+                file: l.file,
+                program,
+                inside,
+            }
+        })
+        .collect()
+}
+
+/// The program `command` hands to `program` to run, where `program` is a
+/// terminal: the word after it, past `-e` or `--`, unless that is an
+/// option, whose value could be mistaken for a program.
+fn run_inside(command: &str, program: &str) -> Option<String> {
+    let words = apps::words(command);
+    let at = words.iter().position(|w| base(w) == program)?;
+    let next = words[at + 1..].iter().find(|w| *w != "-e" && *w != "--")?;
+    (!next.starts_with('-')).then(|| base(next).to_string())
+}
+
+/// `text` with the login line at `number` turned on or off ([`OFF`]), as
+/// long as it still reads `expected`: a config changed since the page read
+/// it is not guessed at.
+pub fn set_line(text: &str, number: usize, expected: &str, on: bool) -> Result<String> {
+    let found = config_starts(text).into_iter().find(|s| s.number == number && s.text == expected);
+    let Some(found) = found else {
+        return Err(Error::other(
+            "That line of your config is not what the page showed; it changed since. Look again",
+        ));
+    };
+    if found.on == on {
+        return Ok(text.to_string());
+    }
+    let mut out = String::with_capacity(text.len() + OFF.len());
+    for (i, piece) in split_keep(text).into_iter().enumerate() {
+        if i + 1 != number {
+            out.push_str(piece);
+            continue;
+        }
+        let t = piece.trim_start();
+        let lead = &piece[..piece.len() - t.len()];
+        out.push_str(lead);
+        match t.strip_prefix(OFF) {
+            Some(rest) => out.push_str(rest),
+            None => {
+                out.push_str(OFF);
+                out.push_str(t);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `text` with every line [`set_line`] turned off turned on again, as when
+/// hyprcustard is removed.
+pub fn all_on(text: &str) -> String {
+    split_keep(text)
+        .into_iter()
+        .map(|l| {
+            let t = l.trim_start();
+            match t.strip_prefix(OFF) {
+                Some(rest) => format!("{}{rest}", &l[..l.len() - t.len()]),
+                None => l.to_string(),
+            }
+        })
+        .collect()
+}
 
 /// One app that asks to start.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -334,8 +459,26 @@ pub fn command(entry: &Entry, apps: Option<&apps::Scan>) -> Option<Vec<String>> 
     Some(command)
 }
 
+/// What to call a start line of the user's: the app it starts, by its own
+/// name where one is installed, else the program, else the line.
+/// A terminal running a program is called by both, as "btop in kitty".
+pub fn config_label(start: &ConfigStart, apps: Option<&apps::Scan>) -> String {
+    let Some(p) = &start.program else { return start.text.clone() };
+    let name = apps.and_then(|a| a.name_for(p)).unwrap_or(p);
+    match &start.inside {
+        Some(inside) if apps.is_some_and(|a| a.is_terminal(p)) => format!("{inside} in {name}"),
+        _ => name.to_string(),
+    }
+}
+
 /// The page's section.
-pub fn view(scan: &Scan, lines: &[Line], ours: bool, apps: Option<&apps::Scan>) -> Value {
+pub fn view(
+    scan: &Scan,
+    lines: &[Line],
+    starts: &[ConfigStart],
+    ours: bool,
+    apps: Option<&apps::Scan>,
+) -> Value {
     let runner = runner(scan, lines, ours);
     let starting = to_start(scan, lines);
     let status = match &runner {
@@ -387,6 +530,14 @@ pub fn view(scan: &Scan, lines: &[Line], ours: bool, apps: Option<&apps::Scan>) 
                 "notes": notes,
             })
         }).collect::<Vec<_>>(),
+        "config": starts.iter().map(|s| json!({
+            "file": s.file,
+            "number": s.number,
+            "text": s.text,
+            "on": s.on,
+            "name": config_label(s, apps),
+            "named": s.program.is_some(),
+        })).collect::<Vec<_>>(),
         "elsewhere": scan.elsewhere,
         "addIds": addable.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
         "addLabels": addable.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
@@ -415,6 +566,46 @@ mod tests {
 
     fn line(config: &str) -> Vec<Line> {
         crate::desktop::lines(config)
+    }
+
+    #[test]
+    fn config_lines_turn_off_and_on_and_stay_where_they_are() {
+        let config = "local terminal = \"kitty\"\n\
+                      hl.on(\"hyprland.start\", function()\n    \
+                      hl.exec_cmd(\"uwsm app -- \" .. terminal)\n    \
+                      hl.exec_cmd(\"uwsm app -- env A=1 /usr/bin/steam -silent\") -- games\n    \
+                      hl.exec_cmd(\"sleep 2; foo\")\n\
+                      end)\n\
+                      hl.bind(\"SUPER + Return\", hl.dsp.exec_cmd(terminal))\n";
+        let starts = config_starts(config);
+        let seen: Vec<(usize, Option<&str>, bool)> =
+            starts.iter().map(|s| (s.number, s.program.as_deref(), s.on)).collect();
+        assert_eq!(run_inside("kitty btop", "kitty").as_deref(), Some("btop"));
+        assert_eq!(run_inside("/usr/bin/foot -e /usr/bin/yazi ~", "foot").as_deref(), Some("yazi"));
+        assert_eq!(run_inside("kitty --class x btop", "kitty"), None);
+        assert_eq!(run_inside("kitty", "kitty"), None);
+        // The key binding is not a start; a chain has no one program.
+        assert_eq!(seen, [(3, Some("kitty"), true), (4, Some("steam"), true), (5, None, true)]);
+
+        let steam = &starts[1].text;
+        let off = set_line(config, 4, steam, false).unwrap();
+        assert!(off.contains(&format!("\n    {OFF}hl.exec_cmd(\"uwsm app -- env A=1")), "{off}");
+        assert_eq!(off.lines().count(), config.lines().count());
+        let again = config_starts(&off);
+        assert_eq!((again[1].number, again[1].on, &again[1].text), (4, false, steam));
+        // Turning it off twice changes nothing more; on gives the line back.
+        assert_eq!(set_line(&off, 4, steam, false).unwrap(), off);
+        assert_eq!(set_line(&off, 4, steam, true).unwrap(), config);
+        assert_eq!(all_on(&off), config);
+        // A line that changed since the page read it, or a key, is refused.
+        assert!(set_line(config, 4, "hl.exec_cmd(\"steam\")", false).is_err());
+        assert!(set_line(
+            config,
+            7,
+            "hl.bind(\"SUPER + Return\", hl.dsp.exec_cmd(terminal))",
+            false
+        )
+        .is_err());
     }
 
     #[test]
@@ -496,7 +687,7 @@ mod tests {
         assert_eq!(runner(&scan, &[], true), Runner::Ours);
         let dex = line("hl.exec_cmd(\"dex -a -e Hyprland\")\n");
         assert!(matches!(runner(&scan, &dex, true), Runner::Dex(_)));
-        let v = view(&scan, &theirs, false, None);
+        let v = view(&scan, &theirs, &[], false, None);
         assert!(v["entries"][0]["notes"][0].as_str().unwrap().contains("line 1"), "{v}");
         scan.systemd = true;
         assert_eq!(runner(&scan, &dex, true), Runner::Systemd);
