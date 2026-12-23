@@ -3,6 +3,41 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.45.0
+
+A bug check of the whole program. The fixes most likely to have reached you:
+
+- **Your config and backups.** Backups of two files with one name (GTK 3's
+  and GTK 4's `settings.ini`) no longer share and prune one set of copies;
+  they are now named by the file's path. A Stow link whose file is missing
+  stays a link when saved. A `dofile` of a linked file is followed like a
+  `require`. A settings file that cannot be read is reported and left alone
+  instead of being replaced with defaults.
+- **Import.** A shader set at startup after a close-window key is no longer
+  imported as a key binding, and rules that match windows by tag import.
+- **Theme files** cannot carry a Lua reserved word as a key, which would have
+  broken `hyprland.lua`; a color with letters beyond hex is refused instead
+  of crashing the app.
+- **Idle lock.** A lock command run through `uwsm app --`, `env` or a shell
+  locks again; before, the screen never locked on idle, lid or sleep.
+- **Terminals from Flatpak** run apps and set `TERMINAL` by their app id.
+- **Apps at login.** An app whose menu entry is for one desktop only starts,
+  and wallpaper color following no longer quits at login when apps at login
+  start at the same moment.
+- **The bar.** Alt+Tab lists windows on named workspaces. Print jobs keep
+  showing after the system bus restarts, and print jobs and the hotkey list
+  keep working after the watcher's build folder is cleaned. A `qs log` tail
+  no longer counts as the bar running. Notification daemons with long names
+  (mate-notification-daemon) are found and stopped when the bar takes over.
+- **The window.** Sliders keep following the state after you drag them;
+  dropdowns whose lists change (the theme list after saving a theme) show
+  the right entry; the Fishsticks log stays where you scrolled; canceling a
+  close no longer stops the shader preview.
+- **Smaller ones.** Papirus folders shows as loaded when in use; the lock
+  screen keeps its picture when the wallpaper file is gone; the shader list
+  follows linked folders; hyprpaper is not handed a path with a comma; a
+  launcher key handed to the bar no longer opens the old launcher too.
+
 ## 0.44.0
 
 - **Date and time page.** The time zone, by region and place, network time,
