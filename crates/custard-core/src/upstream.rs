@@ -368,11 +368,45 @@ fn fsc_style(root: &Path, r: &mut Report) {
     }
 }
 
+/// The `# key = value` lines of a config file, by `section.key`. A key that
+/// is also set, or shown twice, is left out: those are examples.
+fn commented_defaults(text: &str) -> BTreeMap<String, toml::Value> {
+    let mut out: BTreeMap<String, Option<toml::Value>> = BTreeMap::new();
+    let mut section = String::new();
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.split(']').next()) {
+            section = name.to_string();
+            continue;
+        }
+        let (body, set) = match line.strip_prefix("# ") {
+            Some(b) => (b, false),
+            None => (line, true),
+        };
+        let Ok(table) = body.parse::<toml::Table>() else { continue };
+        for (k, v) in table {
+            let name = format!("{section}.{k}");
+            let again = out.contains_key(&name);
+            out.insert(name, (!set && !again).then_some(v));
+        }
+    }
+    out.into_iter().filter_map(|(k, v)| Some((k, v?))).collect()
+}
+
+#[test]
+fn commented_defaults_are_read_by_section() {
+    let d = commented_defaults(
+        "[a]\nx = 1\n# x = 2\n# y = [\"r\"]   # why\n# prose here\n[b]\n# y = 3\n# z = 1\n# z = 2\n",
+    );
+    let keys: Vec<&str> = d.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["a.y", "b.y"]);
+}
+
 /// The settings page against `config.example.toml` (FSC's documented
 /// defaults) and the types in `config.rs`.
 fn fsc_config(root: &Path, r: &mut Report) {
-    let example: toml::Table =
-        read(root, "packaging/config.example.toml").parse().expect("config.example.toml parses");
+    let example_text = read(root, "packaging/config.example.toml");
+    let example: toml::Table = example_text.parse().expect("config.example.toml parses");
+    let commented = commented_defaults(&example_text);
     let rust = read(root, "crates/fsc-core/src/config.rs");
     let enums = rust_enums(&rust, "PascalCase");
 
@@ -417,6 +451,16 @@ fn fsc_config(root: &Path, r: &mut Report) {
         let mine = &mine["v"];
         if example.get(f.section).and_then(|t| t.get(f.key)).is_some() && mine != theirs {
             r.changed(format!("config key {name}: default is {theirs}, the page says {mine}"));
+        }
+        // One commented out there is the default too, unless either is empty:
+        // that is a key left unset, shown with an example or standing for
+        // the default we name.
+        let unset =
+            |v: &toml::Value| v.as_str() == Some("") || v.as_array().is_some_and(|a| a.is_empty());
+        if let Some(theirs) = commented.get(&name) {
+            if !unset(mine) && !unset(theirs) && mine != theirs {
+                r.changed(format!("config key {name}: default is {theirs}, the page says {mine}"));
+            }
         }
         // An optional key (FSC falls back to another, or to its default)
         // is edited as the value it holds.

@@ -1140,8 +1140,9 @@ pub const FIELDS: &[Field] = &[
     f("claude", "model", "Model", "An alias (sonnet, opus, haiku) or a full model id", Kind::Text, "\"sonnet\""),
     f("claude", "bin", "Claude Code", "The claude program, by name or path", Kind::Text, "\"claude\""),
     f("agent", "session_idle_minutes", "New session after", "Minutes without an exchange; 0 never starts one", Kind::Int(0, 1440), "20"),
+    f("agent", "parallel", "Questions at the same time", "How many questions asked while it is busy are worked on beside the first, each in a session of its own. Each uses your agent's allowance. 0: they wait their turn", Kind::Int(0, 10), "2"),
     f("agent", "memory", "Remember between sessions", "Keeps a short list of facts about you in memory.md", Kind::Bool, "true"),
-    f("agent", "auto_allow", "Runs without asking", "ACP agents only. Split at commas, from: read, edit, delete, move, search, execute, think, fetch, switch_mode, other", Kind::List(TOOL_KINDS), "[\"read\", \"search\", \"fetch\", \"think\"]"),
+    f("agent", "auto_allow", "Runs without asking", "ACP agents only. Split at commas, from: read, edit, delete, move, search, execute, think, fetch, switch_mode, other. With fetch it opens web pages unasked, and a page can carry instructions for the agent", Kind::List(TOOL_KINDS), "[\"read\", \"search\", \"think\"]"),
     f("agent", "memory_path", "Memory folder", "Keeps memory.md and persona.md (and saved conversations) in this folder instead, such as one a sync service shares between your computers. The sync service can read them. Empty keeps them in the home", Kind::Text, "\"\""),
     f("agent", "home", "Assistant's home", "Its persona, memory and the agent's own settings; empty is ~/.local/share/fsc/home", Kind::Text, "\"\""),
     f("claude", "permission_mode", "Permission mode", "default asks first. acceptEdits, auto and plan as in Claude Code", Kind::Choice(&["default", "acceptEdits", "auto", "plan"]), "\"default\""),
@@ -1180,7 +1181,7 @@ pub const FIELDS: &[Field] = &[
     f("voice", "max_utterance_secs", "Longest question", "Seconds", Kind::Int(1, 300), "30"),
     f("voice", "cancel_echo", "Talk over a reply", "Takes its own voice out of what the mic hears, so it hears you over its reply on speakers", Kind::Bool, "true"),
     f("voice", "interrupt", "Interrupt by talking", "In a conversation, talking over a spoken reply stops it and takes what you say as the next question; a nod, \"mm-hm\", lets it go on", Kind::Bool, "true"),
-    f("voice", "keep_listening", "Keep listening while it works", "In a conversation, what you say while the agent works is added to the work or waits its turn, and only \"stop\" ends it. Off: anything new stops the work", Kind::Bool, "true"),
+    f("voice", "keep_listening", "Keep listening while it works", "In a conversation, what you say while the agent works is added to the work, worked on beside it or waits its turn, and only \"stop\" ends it. Off: anything new stops the work", Kind::Bool, "true"),
     f("voice", "commands", "Spoken commands", "Short commands FSC does itself, not sent to the agent: stop, wait and go on, say that again, louder and quieter, faster and slower, new conversation, goodbye, mute", Kind::Bool, "true"),
     f("voice", "ignore_quieter_by", "Ignore quieter voices", "In a conversation, a voice this many decibels quieter than yours is ignored: a TV, or someone across the room. Lower it if a TV still gets through, raise it if you are ignored; 0 ignores nobody", Kind::Float(0.0, 40.0), "9"),
     f("voice", "only_my_voice", "Only my voice", "Once FSC has learned your voice: all means only your voice wakes it and goes on with a conversation. follow-ups lets anyone wake it. off lets anyone do both. The talk key works for anyone", Kind::Choice(&["all", "follow-ups", "off"]), "\"all\""),
@@ -1540,8 +1541,11 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
 
         // FSC's own default is not written into a file that does not set it.
         let mut m = Map::new();
-        m.insert("agent.auto_allow".into(), json!(["read", "search", "fetch", "think"]));
+        m.insert("agent.auto_allow".into(), json!(["read", "search", "think"]));
         assert_eq!(edit_config("", &m).unwrap(), "");
+        // With fetch added it is not the default, so it is.
+        m.insert("agent.auto_allow".into(), json!(["read", "search", "fetch", "think"]));
+        assert!(edit_config("", &m).unwrap().contains("fetch"));
 
         let mut m = Map::new();
         m.insert("agent.auto_allow".into(), json!(["read", "everything"]));

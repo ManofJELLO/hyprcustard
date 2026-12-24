@@ -13,6 +13,11 @@ workflow puts each version's section on its GitHub release.
 - **Custard for GTK**: switches match this app's, with an accent knob on a softer track (a plain
   knob in Neubrutalism). In GTK 4 apps, joined buttons are one shape, and round and pill buttons
   stay round.
+- **Fishsticks & Custard 0.28.** Its page has the new **Questions at the same time**: how many
+  questions asked while it is busy are worked on beside the first.
+- **Fixed: Runs without asking** on that page showed *fetch* as allowed by default. Fishsticks &
+  Custard has asked before opening web pages since 0.8.3, and adding *fetch* here to allow it was
+  not saved. Both are right now.
 
 ## 0.48.0
 
