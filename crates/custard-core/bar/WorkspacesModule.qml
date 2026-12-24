@@ -14,7 +14,9 @@ RowLayout {
     spacing: 0
     Layout.fillHeight: true
 
-    Item { implicitWidth: 14 }
+    // Each has room of its own, so the first one is as far from the module
+    // before it as that is from the next.
+    Item { implicitWidth: Config.has("launcher") || Config.has("clock") ? 4 : Theme.modulePad }
 
     Repeater {
         model: Hyprland.workspaces.values

@@ -5,10 +5,8 @@ import Quickshell
 Module {
     id: clock
 
-    padLeft: 11
-    padRight: 11
-    edgeRight: 3
-    edgeColor: Theme.yellow
+    // At the bar's end when there is no launcher before it.
+    padLeft: Config.has("launcher") ? Theme.modulePad : Theme.groupPad
 
     SystemClock {
         id: sys
@@ -16,7 +14,7 @@ Module {
         precision: Config.clockFormat.indexOf("s") >= 0 ? SystemClock.Seconds : SystemClock.Minutes
     }
 
-    text: " " + Qt.formatDateTime(sys.date, Config.clockFormat) + " "
+    text: Qt.formatDateTime(sys.date, Config.clockFormat)
 
     tooltipRich: true
     tooltip: {

@@ -11,10 +11,8 @@ Module {
     text: Config.glyphs ? "" : "Apps"
     icon: Config.glyphs ? logo : null
     tooltip: "Click for your apps; right-click for hyprcustard"
-    padLeft: 11
-    padRight: 11
-    edgeRight: 3
-    edgeColor: Theme.aqua
+    // At the bar's end; the clock comes after as the marks on the right do.
+    padLeft: Theme.groupPad
 
     Component {
         id: logo

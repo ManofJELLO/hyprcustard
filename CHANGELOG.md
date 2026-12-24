@@ -3,6 +3,11 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.49.1
+
+- **A tidier left end on the bar.** The colored strips after the launcher and the clock are gone, and
+  the launcher, clock and workspaces sit as close together as the marks on the right do.
+
 ## 0.49.0
 
 - **libadwaita apps can wear Custard.** Most newer GNOME apps are built on libadwaita, which takes
