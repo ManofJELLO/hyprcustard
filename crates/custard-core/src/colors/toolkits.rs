@@ -167,10 +167,15 @@ pub(crate) fn draws_with_names(css: &str) -> bool {
 /// Whether a `gtk.css` is a whole theme rather than a few tweaks: it pulls
 /// in a theme's stylesheet, or carries a hundred colors of its own. GTK
 /// draws with it over anything else, so its colors win.
-pub fn whole_theme(css: &str, own_file: &str) -> bool {
+///
+/// The files hyprcustard has it load are not a theme.
+pub fn whole_theme(css: &str) -> bool {
     let imports_theme = css.lines().any(|l| {
         let t = l.trim_start();
-        t.starts_with("@import") && !t.contains(own_file) && t.contains(".css")
+        t.starts_with("@import")
+            && !t.contains(super::targets::GTK_FILE)
+            && !t.contains(super::gtk_theme::SHAPES_FILE)
+            && t.contains(".css")
     });
     static HEX: OnceLock<Regex> = OnceLock::new();
     let hex = HEX.get_or_init(|| Regex::new(r"#[0-9a-fA-F]{6}\b").unwrap());
@@ -852,16 +857,10 @@ mod tests {
 
     #[test]
     fn a_whole_theme_in_gtk_css_is_told_from_a_few_tweaks() {
-        assert!(!whole_theme(
-            "@import \"hyprcustard-colors.css\";\nlabel { color: #ff0000; }\n",
-            "hyprcustard-colors.css"
-        ));
-        assert!(whole_theme(
-            "@import url(\"/home/u/.themes/Nord/gtk-4.0/gtk.css\");\n",
-            "hyprcustard-colors.css"
-        ));
+        assert!(!whole_theme("@import \"hyprcustard-colors.css\";\nlabel { color: #ff0000; }\n"));
+        assert!(whole_theme("@import url(\"/home/u/.themes/Nord/gtk-4.0/gtk.css\");\n"));
         let big: String = (0..150).map(|i| format!(".c{i} {{ color: #{i:06x}; }}\n")).collect();
-        assert!(whole_theme(&big, "hyprcustard-colors.css"));
+        assert!(whole_theme(&big));
     }
 
     #[test]

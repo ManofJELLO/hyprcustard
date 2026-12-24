@@ -2291,15 +2291,24 @@ impl Session {
     }
 
     /// Write Custard for GTK again in the app's look as it is now, once it
-    /// has been used. GTK reads it as an app starts, so open apps keep
-    /// theirs.
+    /// has been used, and what libadwaita apps load, while that is on. GTK
+    /// reads them as an app starts, so open apps keep theirs.
     fn restyle_gtk(&mut self) {
         let dir = colors::gtk_theme::dir();
-        if !colors::gtk_theme::ours(&dir) {
+        let home = paths::apps_config_home();
+        let theme = colors::gtk_theme::ours(&dir);
+        let shapes = colors::gtk_theme::shapes_on(&home);
+        if !theme && !shapes {
             return;
         }
-        let desk = colors::toolkits::Desktop::read(&paths::apps_config_home());
-        let _ = colors::gtk_theme::write(&dir, &self.app_look(), &desk);
+        let look = self.app_look();
+        if theme {
+            let desk = colors::toolkits::Desktop::read(&home);
+            let _ = colors::gtk_theme::write(&dir, &look, &desk);
+        }
+        if shapes {
+            let _ = colors::gtk_theme::write_shapes(&home, &look);
+        }
     }
 
     /// The app's look as it is now: theme, style, font. Asks the desktop for
@@ -5918,6 +5927,26 @@ mod tests {
         assert!(css().contains("in the neubrutalism style"), "{}", css());
         assert!(css().contains("solid #000000"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// libadwaita apps wear the app's look while that is on, following its
+    /// style, and are left as they were when it is turned off.
+    #[test]
+    fn libadwaita_apps_follow_the_app_style_while_on() {
+        let (_dir, _cfg, mut s) = rule_session("");
+        let home = paths::apps_config_home();
+        let file = colors::gtk_theme::shapes_file(&home);
+        s.command("toolkits.adwaita", &json!({ "on": true })).unwrap();
+        assert!(colors::gtk_theme::shapes_on(&home));
+        assert_eq!(s.state()["toolkits"]["adwaita"]["on"], json!(true));
+        let mut settings = serde_json::to_value(&s.settings).unwrap();
+        settings["style"] = json!("neubrutalism");
+        s.command("settings.update", &json!({ "settings": settings })).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("neubrutalism style"), "{text}");
+        s.command("toolkits.adwaita", &json!({ "on": false })).unwrap();
+        assert!(!file.exists());
+        assert_eq!(s.state()["toolkits"]["adwaita"]["on"], json!(false));
     }
 
     /// A choice that saves at once writes itself alone: theming edits waiting

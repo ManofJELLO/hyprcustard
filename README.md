@@ -322,7 +322,8 @@ follows it changes too.
 * **Colors**: the scheme in use, and the way to the [Colors](#colors) page.
 * **Style**: **Neumorphic**, **Neubrutalism** or **Frosted acrylic**, for this app, the bar, title
   bars, Qt apps that use Custard and Fishsticks & Custard's popup. Switch one off and it keeps the
-  style it has. GTK apps take the colors, fonts and opacity, but their shapes are their theme's own.
+  style it has. GTK apps take the shapes too when they use Custard, which the
+  [GTK and Qt](#gtk-and-qt) page sets up, for GTK 3, GTK 4 and libadwaita apps.
 * **Fonts**: the desktop's **interface** and **monospace** fonts, set for Qt and GTK apps at
   once (qt6ct, qt5ct, GTK's `settings.ini` and gsettings). This app, the bar, Hyprland, kitty and
   Ghostty can follow them too, without your own configs being edited. **Make these the desktop's
@@ -460,7 +461,8 @@ and the scheme fills them in, keeping your transparency. **Give them back** undo
 
 **GTK and Qt.** The page reads the theme you run and tells you what will change.
 
-* GTK 4 and libadwaita apps (most GNOME apps) follow the scheme.
+* GTK 4 and libadwaita apps (most GNOME apps) follow the scheme. The [GTK and Qt](#gtk-and-qt)
+  page can give them this app's shapes as well.
 * GTK 3 apps need a theme that uses GTK's named colors. adw-gtk3 does, and the page offers to
   switch to it.
 * Qt apps follow it under qt6ct or qt5ct with a style such as Custard or Fusion. Under Kvantum
@@ -648,7 +650,7 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
   `settings.ini`, and most open apps switch at once. The preview includes your own `gtk.css`, so
   it shows what your apps will look like. A theme with colors of its own keeps them whatever your
   color scheme is; the page says which themes follow the scheme. GTK 4 apps built on libadwaita
-  take no theme, so they follow the Colors page instead.
+  take no theme; they have a card of their own.
 * **GTK apps (Custard)**: hyprcustard's own GTK 3 and GTK 4 theme, written to
   `~/.local/share/themes/Custard` when you press **Use**, which also makes it the GTK theme. It
   wears this app's look: its theme's colors and its style, with raised buttons over pressed-in
@@ -658,8 +660,15 @@ themselves, offscreen, so nothing opens on your screen. Nothing changes until yo
   the adw-gtk3 theme (`adw-gtk-theme`), which covers every widget, and gives the main ones this
   app's shapes; the one thing that does not come through is the fine grain of this app's
   shadows, since GTK's shadows are plain blurs. GTK reads a theme as an app starts, so open apps
-  keep their look until they restart, and apps built on libadwaita take no theme at all. In
-  Neubrutalism, GTK 4 buttons lift under the pointer; GTK 3 cannot move them.
+  keep their look until they restart. In Neubrutalism, GTK 4 buttons lift under the pointer; GTK 3
+  cannot move them.
+* **libadwaita apps (Custard)**: most newer GNOME apps are built on libadwaita, which takes no
+  theme, only the colors the [Colors](#colors) page gives it. Turn this on and they take this
+  app's shapes too, following its look as the GTK theme does. It writes
+  `~/.config/gtk-4.0/hyprcustard-shapes.css` and one line in `gtk.css` that loads it, which other
+  GTK 4 apps read as well. libadwaita does not support being restyled, so some app may have a part
+  that looks out of place, and an update of libadwaita may bring more. Turn it off and the line
+  and the file are gone.
 * **Qt apps (Custard)**: hyprcustard's own Qt 6 style, installed with it. Buttons and closed
   combo boxes are raised, and fields, checks, scrollbars and held buttons are pressed in, with
   the same soft shading as this app; group boxes are cards, and menus are edged and highlighted as

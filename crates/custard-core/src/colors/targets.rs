@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use super::gtk_theme;
 use super::pins::{self, Pin};
 use super::scheme::Scheme;
 use super::starship;
@@ -27,7 +28,7 @@ use crate::model::lua_quote;
 const QS_FILE: &str = "HyprcustardColors.qml";
 
 /// The GTK colors file's name, beside each `gtk.css`.
-const GTK_FILE: &str = "hyprcustard-colors.css";
+pub(super) const GTK_FILE: &str = "hyprcustard-colors.css";
 /// The colors file beside the Hyprland config, loaded from it by one line.
 /// The app's own: never read as part of the user's config.
 pub const HYPR_FILE: &str = "hyprcustard-colors.lua";
@@ -370,7 +371,7 @@ fn toolkit_targets(config_home: &Path, desk: &Desktop, pins: &[Pin]) -> Vec<Targ
         let dir = config_home.join(format!("gtk-{v}.0"));
         let config = dir.join("gtk.css");
         let text = std::fs::read_to_string(&config).unwrap_or_default();
-        let replaces = toolkits::whole_theme(&text, GTK_FILE);
+        let replaces = toolkits::whole_theme(&text);
         let mut usage = String::from(
             "Defines GTK's color names (window_bg_color, accent_bg_color, theme_bg_color…) \
              and every scheme name, for your own rules. Apps opened from now on use them; \
@@ -1073,7 +1074,12 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
         // A whole theme in gtk.css: kept as a backup, and a new gtk.css
         // that only loads the colors takes its place.
         let backup = crate::paths::backup(&target.config, keep.max(1))?;
-        crate::paths::write_atomic(&target.config, &format!("{}\n", target.line))?;
+        let text = std::fs::read_to_string(&target.config).unwrap_or_default();
+        let mut next = format!("{}\n", target.line);
+        if target.id == "gtk4" && gtk_theme::loads_shapes(&text) {
+            next.push_str(&format!("{}\n", gtk_theme::shapes_line()));
+        }
+        crate::paths::write_atomic(&target.config, &next)?;
         return Ok(backup);
     }
     if target.id == "starship" {
@@ -1118,6 +1124,11 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
         after_theme(&text, &target.line)
     } else if target.place == "at the top of" {
         format!("{}\n{text}", target.line)
+    } else if target.id == "gtk4" && gtk_theme::loads_shapes(&text) {
+        // Custard's shapes for libadwaita stay last: their colors are the
+        // app's own, which its style may have changed from the scheme's.
+        let shapes = gtk_theme::shapes_line();
+        text.replacen(&shapes, &format!("{}\n{shapes}", target.line), 1)
     } else {
         let sep = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
         format!("{text}{sep}\n{}\n", target.line)

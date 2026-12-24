@@ -449,6 +449,12 @@ pub fn apply(
             out.failed.push(("GTK (Custard)".to_string(), e.to_string()));
         }
     }
+    let home = crate::paths::apps_config_home();
+    if !cfg!(test) && gtk_theme::shapes_on(&home) {
+        if let Err(e) = gtk_theme::write_shapes(&home, &hyprtoolkit::Look::saved(built)) {
+            out.failed.push(("libadwaita (Custard)".to_string(), e.to_string()));
+        }
+    }
     Ok(out)
 }
 

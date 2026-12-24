@@ -15,6 +15,7 @@ Item {
     readonly property var qt: page.view.qt || ({ themes: [], styles: [] })
     readonly property var custard: page.view.custard || ({ swatches: [] })
     readonly property var custardGtk: page.view.custardGtk || ({})
+    readonly property var adwaita: page.view.adwaita || ({})
     readonly property var custardLook: page.custard.look || ({ look: "neumorphic", opacity: 70, skip: [] })
 
     // The theme on show in each preview: picked by a click, the one in use
@@ -154,7 +155,7 @@ Item {
                 Layout.fillWidth: true
                 visible: !page.found.any
                 title: "Nothing to theme here"
-                body: "This page shows when GTK 3 (the gtk3 package), Kvantum (the kvantum package) "
+                body: "This page shows when GTK 3 (the gtk3 package), libadwaita, Kvantum (the kvantum package) "
                       + "or hyprcustard's own Qt style, Custard, is installed."
             }
 
@@ -167,7 +168,7 @@ Item {
                 title: "GTK apps: Custard"
                 subtitle: "hyprcustard's own GTK 3 and GTK 4 theme, in this app's look: its theme, its "
                           + "style and its colors, which it follows from then on. Built on adw-gtk3. GTK "
-                          + "apps read it as they start; apps built on libadwaita take no theme."
+                          + "apps read it as they start."
 
                 Text {
                     width: parent.width
@@ -202,6 +203,52 @@ Item {
             }
 
             // ---------------------------------------------------------------
+            // GTK: Custard for libadwaita
+            // ---------------------------------------------------------------
+            Card {
+                Layout.fillWidth: true
+                visible: page.found.adwaita === true
+                title: "libadwaita apps: Custard"
+                subtitle: "Most newer GNOME apps are built on libadwaita, which takes no theme, only "
+                          + "colors. This gives them this app's shapes too, through GTK 4's own "
+                          + "gtk.css, and follows this app's look from then on."
+
+                RowLayout {
+                    width: parent.width
+                    spacing: Theme.gap
+
+                    Toggle {
+                        id: adwaitaToggle
+                        enabled: page.view.scanned === true
+                        checked: page.adwaita.on === true
+                        onToggled: {
+                            App.run("toolkits.adwaita", { on: checked })
+                            // What was done, not what was clicked.
+                            checked = Qt.binding(function () { return page.adwaita.on === true })
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Give libadwaita apps this app's look. Other GTK 4 apps load the same file, "
+                              + "so they take it too."
+                        color: Theme.fgDim
+                        font.pixelSize: Theme.fontSize
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    text: "libadwaita does not support being restyled, so an app may have a part that "
+                          + "looks out of place, and an update of libadwaita may bring more. Turn this "
+                          + "off and its own shapes are back the next time an app starts."
+                    color: Theme.fgDim
+                    font.pixelSize: Theme.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            // ---------------------------------------------------------------
             // GTK
             // ---------------------------------------------------------------
             Card {
@@ -209,7 +256,7 @@ Item {
                 visible: page.found.gtk === true
                 title: "GTK 3 apps"
                 subtitle: "Set in gsettings and GTK's settings.ini. GTK 4 apps built on libadwaita "
-                          + "take no theme; they follow the Colors page instead."
+                          + "take no theme; they have a card of their own."
 
                 Text {
                     width: parent.width

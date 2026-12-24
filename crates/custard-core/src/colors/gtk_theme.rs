@@ -21,7 +21,12 @@
 //! The theme follows the app: it is written again whenever the app's theme,
 //! style, opacity or color scheme changes, once it has been used. GTK reads
 //! a theme as an app starts, so open apps keep the look they started with.
-//! Apps built on libadwaita take no theme at all.
+//!
+//! Apps built on libadwaita take no theme at all, only the user's own
+//! `gtk-4.0/gtk.css`, which GTK puts over every stylesheet. So for them the
+//! same colors and shapes, without adw-gtk3, go into a file that `gtk.css`
+//! loads ([`use_shapes`]), when the user asks for it: libadwaita does not
+//! support being restyled, and an update of it may need these rules to change.
 
 use std::path::{Path, PathBuf};
 
@@ -99,6 +104,114 @@ pub fn write(dir: &Path, look: &Look, desk: &Desktop) -> Result<bool> {
         changed = true;
     }
     Ok(changed)
+}
+
+/// The stylesheet `gtk-4.0/gtk.css` loads for libadwaita apps.
+pub const SHAPES_FILE: &str = "hyprcustard-shapes.css";
+
+/// How that file starts, so one that is not the app's is left alone.
+const SHAPES_MARK: &str = "/* Custard for libadwaita, written by hyprcustard";
+
+/// Where it is written.
+pub fn shapes_file(config_home: &Path) -> PathBuf {
+    config_home.join("gtk-4.0").join(SHAPES_FILE)
+}
+
+/// The line that loads it.
+pub fn shapes_line() -> String {
+    format!("@import \"{SHAPES_FILE}\";")
+}
+
+/// Whether `gtk.css`'s text loads it.
+pub fn loads_shapes(gtk_css: &str) -> bool {
+    gtk_css.lines().any(|l| l.trim() == shapes_line())
+}
+
+fn gtk4_css(config_home: &Path) -> PathBuf {
+    config_home.join("gtk-4.0/gtk.css")
+}
+
+/// Whether libadwaita apps wear the app's look.
+pub fn shapes_on(config_home: &Path) -> bool {
+    std::fs::read_to_string(gtk4_css(config_home)).is_ok_and(|t| loads_shapes(&t))
+        && std::fs::read_to_string(shapes_file(config_home))
+            .is_ok_and(|t| t.starts_with(SHAPES_MARK))
+}
+
+/// What the file says, in `look`.
+pub fn render_shapes(look: &Look) -> String {
+    format!(
+        "{SHAPES_MARK}: the colors of {}, in the\n * {} style. Written again whenever \
+         hyprcustard's theme, style or colors change, so change\n * them there rather than \
+         here. The GTK and Qt page turns it off. */\n{}",
+        look.name.replace("*/", "* /").replace('\n', " "),
+        look.style,
+        rules(look, true)
+    )
+}
+
+/// Write the file. Returns whether anything changed.
+pub fn write_shapes(config_home: &Path, look: &Look) -> Result<bool> {
+    let path = shapes_file(config_home);
+    if cfg!(test) {
+        assert!(path.starts_with(std::env::temp_dir()), "a test would write {}", path.display());
+    }
+    let old = std::fs::read_to_string(&path).ok();
+    if old.as_deref().is_some_and(|t| !t.starts_with(SHAPES_MARK)) {
+        return Err(Error::other(format!(
+            "{} is a file that hyprcustard did not write, so it is left alone",
+            crate::paths::contract(&path)
+        )));
+    }
+    let text = render_shapes(look);
+    if old.as_deref() == Some(text.as_str()) {
+        return Ok(false);
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
+    }
+    crate::paths::write_atomic(&path, &text)?;
+    Ok(true)
+}
+
+/// Have libadwaita apps wear `look`: write the file and load it last in
+/// `gtk.css`, over the color scheme's. A `gtk.css` that is a whole theme
+/// would show through, so it is set aside; its backup is returned.
+pub fn use_shapes(config_home: &Path, look: &Look, keep: usize) -> Result<Option<PathBuf>> {
+    write_shapes(config_home, look)?;
+    let css = gtk4_css(config_home);
+    let text = std::fs::read_to_string(&css).unwrap_or_default();
+    if loads_shapes(&text) {
+        return Ok(None);
+    }
+    let line = shapes_line();
+    if super::toolkits::whole_theme(&text) {
+        let backup = crate::paths::backup(&css, keep.max(1))?;
+        crate::paths::write_atomic(&css, &format!("{line}\n"))?;
+        return Ok(backup);
+    }
+    crate::paths::backup(&css, keep)?;
+    let sep = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
+    crate::paths::write_atomic(&css, &format!("{text}{sep}{line}\n"))?;
+    Ok(None)
+}
+
+/// Give libadwaita apps their own shapes back: the line out of `gtk.css`,
+/// and the file gone.
+pub fn drop_shapes(config_home: &Path, keep: usize) -> Result<()> {
+    let css = gtk4_css(config_home);
+    let text = std::fs::read_to_string(&css).unwrap_or_default();
+    if loads_shapes(&text) {
+        crate::paths::backup(&css, keep)?;
+        let line = shapes_line();
+        let left: String = text.split_inclusive('\n').filter(|l| l.trim() != line).collect();
+        crate::paths::write_atomic(&css, &left)?;
+    }
+    let file = shapes_file(config_home);
+    if std::fs::read_to_string(&file).is_ok_and(|t| t.starts_with(SHAPES_MARK)) {
+        std::fs::remove_file(&file).map_err(|e| Error::io(&file, e))?;
+    }
+    Ok(())
 }
 
 fn index(look: &Look) -> String {
@@ -565,7 +678,6 @@ const B: &str = ":not(.flat):not(.titlebutton):not(.sidebar-button):not(.osd)";
 
 /// The stylesheet, for GTK 3 or GTK 4, loading adw-gtk3 from `base`.
 pub fn render(look: &Look, gtk4: bool, base: &Path) -> String {
-    let s = shapes(look);
     let v = if gtk4 { "gtk-4.0" } else { "gtk-3.0" };
     let mut out = format!(
         "/* Custard: hyprcustard's look for GTK {}: the colors of {}, in the {} style.\n * \
@@ -577,7 +689,16 @@ pub fn render(look: &Look, gtk4: bool, base: &Path) -> String {
         look.style,
         file_url(&base.join(v).join("gtk.css"))
     );
-    out.push_str("\n/* GTK's named colors, which adw-gtk3 draws with. */\n");
+    out.push_str(&rules(look, gtk4));
+    out
+}
+
+/// The colors and shapes themselves, over whatever theme is under them:
+/// adw-gtk3, or libadwaita's own stylesheet.
+fn rules(look: &Look, gtk4: bool) -> String {
+    let s = shapes(look);
+    let mut out = String::new();
+    out.push_str("\n/* GTK's named colors, which adw-gtk3 and libadwaita draw with. */\n");
     let named = names(look, &s);
     for (k, v) in &named {
         out.push_str(&format!("@define-color {k} {v};\n"));
@@ -787,7 +908,11 @@ pub fn render(look: &Look, gtk4: bool, base: &Path) -> String {
             ("box-shadow", &s.sunk_small),
         ],
     );
-    sh.rule(&["switch:checked"], &[("background-color", &fill), ("color", &on_fill)]);
+    // On, the track fills with the accent: washed, under a knob in the full
+    // accent, or in neubrutalism the full accent under a plain knob.
+    let brutal = look.style == "neubrutalism";
+    let track = if brutal { fill.clone() } else { css(s.fill, 0.45) };
+    sh.rule(&["switch:checked"], &[("background-color", &track), ("color", &on_fill)]);
     let knob = if look.style == "acrylic" {
         css(shade(rgb(&look.colors.bg), num("acrylic", "face_shade", look.dark)), 0.92)
     } else {
@@ -804,6 +929,13 @@ pub fn render(look: &Look, gtk4: bool, base: &Path) -> String {
             ("box-shadow", &s.raised_small),
         ],
     );
+    let slider_on = slider.replace("switch", "switch:checked");
+    if brutal {
+        // Clear of the track's outline, with a thinner one and no shadow.
+        sh.rule(&[slider], &[("border", &s.small_border), ("box-shadow", "none")]);
+    } else {
+        sh.rule(&[&slider_on], &[("background-color", &fill), ("background-image", "none")]);
+    }
     sh.rule(
         &["scale trough", "progressbar trough", "levelbar trough"],
         &[
@@ -990,8 +1122,299 @@ pub fn render(look: &Look, gtk4: bool, base: &Path) -> String {
         sh.rule(&["row:selected label"], &[("background-color", "transparent")]);
     }
 
+    if gtk4 {
+        adwaita_widgets(&mut sh, look, &s);
+    }
+
     out.push_str(&sh.0);
     out
+}
+
+/// GTK 4's joined buttons and libadwaita's own widgets, which nothing above
+/// names. An app without libadwaita has none of the latter.
+fn adwaita_widgets(sh: &mut Sheet, look: &Look, s: &Shapes) {
+    let brutal = look.style == "neubrutalism";
+    let b = |sel: &str| sel.replace("{B}", B);
+    let r = format!("{}px", s.radius);
+    let rs = format!("{}px", s.radius_small);
+    let pill = if brutal { "0" } else { "100px" };
+    let fg = css(rgb(&look.colors.fg), 1.0);
+    let fill = css(s.fill, 1.0);
+    let on_fill = css(s.on_fill, 1.0);
+    let chosen_fg = if brutal { &on_fill } else { &fg };
+    let list = |sh: &mut Sheet, sels: &[String], decls: &[(&str, &str)]| {
+        let refs: Vec<&str> = sels.iter().map(String::as_str).collect();
+        sh.rule(&refs, decls);
+    };
+
+    sh.note("Round buttons, and joined ones, which are one shape.");
+    list(sh, &[b("button.pill{B}"), b("button.circular{B}")], &[("border-radius", pill)]);
+    // (the button after another, the button before another), by direction.
+    let mut after = Vec::new();
+    let mut before = Vec::new();
+    for dir in ["ltr", "rtl"] {
+        let joined = b(&format!(".linked:not(.vertical):dir({dir}) > button{{B}}"));
+        let split = b(&format!("splitbutton:dir({dir}) > button{{B}}"));
+        let menu = b(&format!("splitbutton:dir({dir}) > menubutton > button{{B}}"));
+        after.push([format!("{joined}:not(:first-child)"), menu]);
+        before.push([format!("{joined}:not(:last-child)"), split]);
+    }
+    let left = [("border-top-left-radius", "0"), ("border-bottom-left-radius", "0")];
+    let right = [("border-top-right-radius", "0"), ("border-bottom-right-radius", "0")];
+    list(sh, &after[0], &left);
+    list(sh, &before[0], &right);
+    list(sh, &after[1], &right);
+    list(sh, &before[1], &left);
+    let stacked = b(".linked.vertical > button{B}");
+    list(
+        sh,
+        &[format!("{stacked}:not(:first-child)")],
+        &[("border-top-left-radius", "0"), ("border-top-right-radius", "0")],
+    );
+    list(
+        sh,
+        &[format!("{stacked}:not(:last-child)")],
+        &[("border-bottom-left-radius", "0"), ("border-bottom-right-radius", "0")],
+    );
+
+    sh.note("Buttons that are flat for where they are, as libadwaita has them.");
+    let mut flat = Vec::new();
+    let mut flat_hover = Vec::new();
+    let mut flat_held = Vec::new();
+    for place in [
+        ".toolbar button{B}",
+        "actionbar button{B}",
+        "searchbar button{B}",
+        "menubutton.flat > button{B}",
+        "dropdown.flat > button{B}",
+        "splitbutton.flat > button{B}",
+        "splitbutton.flat > menubutton > button{B}",
+        "popover button.model{B}",
+        "columnview > header > button{B}",
+        "treeview > header > button{B}",
+    ] {
+        let sel = b(place);
+        flat_hover.push(format!("{sel}:hover"));
+        flat_held.push(format!("{sel}:active"));
+        flat_held.push(format!("{sel}:checked"));
+        flat.push(sel);
+    }
+    let flatten = [
+        ("background-color", "transparent"),
+        ("background-image", "none"),
+        ("box-shadow", "none"),
+        ("border-color", "transparent"),
+        ("transform", "none"),
+    ];
+    list(sh, &flat, &flatten);
+    list(
+        sh,
+        &flat_hover,
+        &[
+            ("background-color", &s.hover),
+            ("background-image", "none"),
+            ("box-shadow", "none"),
+            ("transform", "none"),
+        ],
+    );
+    list(
+        sh,
+        &flat_held,
+        &[
+            ("background-color", &s.well),
+            ("box-shadow", &s.sunk_small),
+            ("color", &fg),
+            ("transform", "none"),
+        ],
+    );
+    // A window's own buttons are the round images in them.
+    let own = b("windowcontrols > button{B}");
+    let own = [format!("headerbar {own}"), own];
+    let mut states = Vec::new();
+    for sel in &own {
+        for state in ["", ":hover", ":active", ":checked"] {
+            states.push(format!("{sel}{state}"));
+        }
+    }
+    list(sh, &states, &flatten);
+    list(sh, &own, &[("border", "none")]);
+    sh.rule(&["windowcontrols > button > image"], &[("border-radius", pill)]);
+    // An accent named on the button's parent, or a raised one in a header.
+    let mut accents = Vec::new();
+    for parent in [
+        "menubutton.suggested-action > ",
+        "splitbutton.suggested-action > ",
+        "splitbutton.suggested-action > menubutton > ",
+    ] {
+        for state in ["", ":hover", ":active", ":checked"] {
+            accents.push(b(&format!("{parent}button{{B}}{state}")));
+        }
+    }
+    list(
+        sh,
+        &accents,
+        &[("background-color", &fill), ("background-image", "none"), ("color", &on_fill)],
+    );
+    list(
+        sh,
+        &[b("headerbar button.raised{B}"), b(".toolbar button.raised{B}")],
+        &[
+            ("background-color", &s.face),
+            ("background-image", &s.face_image),
+            ("border", &s.border),
+            ("box-shadow", &s.raised_small),
+        ],
+    );
+    // An outline makes a button taller than libadwaita's, and the header
+    // bar with it, so split headers would not line up.
+    let outline = if brutal { num("brutal", "ink_width", look.dark) } else { 1.0 };
+    let short = px(24.0 - 2.0 * outline);
+    list(sh, &[b("headerbar button{B}")], &[("min-height", &short)]);
+
+    sh.note("Header bars that stand on their view's color.");
+    sh.rule(
+        &["toolbarview > .top-bar headerbar", "toolbarview > .bottom-bar headerbar"],
+        &[("background-color", "transparent")],
+    );
+    if s.clear_views {
+        sh.rule(
+            &[".sidebar-pane", ".sidebar-pane:backdrop", ".content-pane", ".content-pane:backdrop"],
+            &[("background-color", "transparent")],
+        );
+    }
+
+    sh.note("Spin rows: the row is the field.");
+    sh.rule(
+        &["row.spin spinbutton", "row.spin spinbutton:focus", "row.spin spinbutton:focus-within"],
+        &[
+            ("background-color", "transparent"),
+            ("border-color", "transparent"),
+            ("box-shadow", "none"),
+        ],
+    );
+    let spin = b("row.spin spinbutton > button{B}");
+    list(
+        sh,
+        &[spin.clone(), format!("{spin}:hover")],
+        &[
+            ("background-color", &s.face),
+            ("background-image", &s.face_image),
+            ("border", if brutal { &s.small_border } else { &s.border }),
+            ("border-radius", pill),
+            ("box-shadow", &s.raised_small),
+            ("transform", "none"),
+        ],
+    );
+    list(
+        sh,
+        &[format!("{spin}:active")],
+        &[
+            ("background-color", &s.well),
+            ("background-image", "none"),
+            ("box-shadow", &s.sunk_small),
+        ],
+    );
+
+    sh.note("Rows that are cards of their own.");
+    sh.rule(
+        &["list.boxed-list-separate > row"],
+        &[
+            ("background-color", &s.face),
+            ("border", &s.border),
+            ("border-radius", &r),
+            ("box-shadow", &s.raised_card),
+        ],
+    );
+
+    sh.note("Toggle groups: a pressed-in track, the chosen one raised.");
+    sh.rule(
+        &["toggle-group:not(.flat)"],
+        &[
+            ("background-color", &s.well),
+            ("border", &s.well_border),
+            ("border-radius", &r),
+            ("box-shadow", &s.sunk_small),
+        ],
+    );
+    sh.rule(&["toggle-group > toggle"], &[("border-radius", &rs)]);
+    let (on_face, on_image, on_shadow) = if brutal {
+        (&fill, "none", "none")
+    } else {
+        (&s.face, s.face_image.as_str(), s.raised_small.as_str())
+    };
+    sh.rule(
+        &["toggle-group:not(.flat) > toggle:checked"],
+        &[
+            ("background-color", on_face),
+            ("background-image", on_image),
+            ("color", chosen_fg),
+            ("box-shadow", on_shadow),
+        ],
+    );
+
+    sh.note("The page, tab or view on show: the chosen one, as in the app.");
+    sh.rule(
+        &[
+            "viewswitcher button.toggle:checked",
+            "headerbar viewswitcher button.toggle:checked",
+            "toggle-group.flat > toggle:checked",
+            "tabbar tabbox tab:selected",
+            ".navigation-sidebar > row:selected",
+        ],
+        &[
+            ("background-color", &s.chosen),
+            ("background-image", "none"),
+            ("color", chosen_fg),
+            ("border-radius", &rs),
+            ("box-shadow", &s.chosen_shadow),
+        ],
+    );
+
+    sh.note("Banners, toasts and dialogs.");
+    let tint = css(s.fill, if brutal { 1.0 } else { 0.18 });
+    let edge = if brutal { s.border.clone() } else { "none".to_string() };
+    sh.rule(
+        &["banner > revealer > widget", "banner > revealer > widget:backdrop"],
+        &[
+            ("background-color", &tint),
+            ("color", chosen_fg),
+            ("border-bottom", &edge),
+            ("box-shadow", "none"),
+        ],
+    );
+    sh.rule(
+        &["toast"],
+        &[
+            ("background-color", &css(solid_popup(look), 1.0)),
+            ("color", &fg),
+            ("border", &s.popup_border),
+            ("border-radius", pill),
+            ("box-shadow", &s.popup_shadow),
+        ],
+    );
+    sh.rule(
+        &["floating-sheet > sheet"],
+        &[
+            ("background-color", &css(solid_popup(look), 1.0)),
+            ("border", &s.popup_border),
+            ("border-radius", &r),
+            ("box-shadow", &s.popup_shadow),
+            ("outline", "none"),
+        ],
+    );
+    if brutal {
+        sh.rule(&["window.csd"], &[("border-radius", "0")]);
+    }
+}
+
+/// A popup's solid color, for one with nothing blurred behind it.
+fn solid_popup(look: &Look) -> Rgb {
+    let bg = rgb(&look.colors.bg);
+    match look.style.as_str() {
+        "neubrutalism" => shade(bg, num("brutal", "face_shade", look.dark)),
+        _ if look.dark => shade(bg, num("neu", "popup_shade", look.dark)),
+        _ => bg,
+    }
 }
 
 fn named_value(named: &[(&str, String)], key: &str) -> String {
@@ -1057,6 +1480,55 @@ mod tests {
     }
 
     #[test]
+    fn libadwaita_gets_the_rules_without_a_theme_to_load() {
+        let mut look = Look::plain(&gruvbox());
+        for style in ["neumorphic", "acrylic", "neubrutalism"] {
+            look.style = style.into();
+            let text = render_shapes(&look);
+            assert!(text.starts_with(SHAPES_MARK));
+            assert!(!text.contains("@import"), "libadwaita brings its own stylesheet");
+            assert!(text.contains("toggle-group"));
+            assert!(text.matches('{').count() == text.matches('}').count());
+            assert!(!render(&look, false, &base_dir()).contains("toggle-group"), "not GTK 3's");
+        }
+    }
+
+    #[test]
+    fn shapes_go_in_and_come_out_of_gtk_css() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let css = home.join("gtk-4.0/gtk.css");
+        let read = || std::fs::read_to_string(&css).unwrap();
+        let mut look = Look::plain(&gruvbox());
+        std::fs::create_dir_all(home.join("gtk-4.0")).unwrap();
+        let before = "@import \"hyprcustard-colors.css\";\nwindow { margin: 0; }\n";
+        std::fs::write(&css, before).unwrap();
+        assert!(!shapes_on(home));
+
+        assert!(use_shapes(home, &look, 0).unwrap().is_none());
+        assert!(shapes_on(home));
+        assert_eq!(read(), format!("{before}{}\n", shapes_line()), "last, over the colors");
+        assert!(!super::super::toolkits::whole_theme(&read()), "ours is not a theme of theirs");
+        use_shapes(home, &look, 0).unwrap();
+        assert_eq!(read().matches(SHAPES_FILE).count(), 1);
+
+        assert!(!write_shapes(home, &look).unwrap(), "nothing changed");
+        look.style = "neubrutalism".into();
+        assert!(write_shapes(home, &look).unwrap());
+
+        drop_shapes(home, 0).unwrap();
+        assert_eq!(read(), before);
+        assert!(!shapes_file(home).exists());
+
+        // A file of the user's by that name is neither written nor removed.
+        std::fs::write(shapes_file(home), "button { color: red; }").unwrap();
+        assert!(use_shapes(home, &look, 0).is_err());
+        assert_eq!(read(), before);
+        drop_shapes(home, 0).unwrap();
+        assert!(shapes_file(home).exists());
+    }
+
+    #[test]
     fn a_path_is_escaped_in_its_url() {
         assert_eq!(file_url(Path::new("/a b/\"c\"")), "url(\"file:///a%20b/%22c%22\")");
     }
@@ -1117,6 +1589,8 @@ mod tests {
                 std::fs::write(dir.join("index.theme"), index(&look)).unwrap();
                 std::fs::write(dir.join("gtk-3.0/gtk.css"), render(&look, false, &base)).unwrap();
                 std::fs::write(dir.join("gtk-4.0/gtk.css"), render(&look, true, &base)).unwrap();
+                std::fs::write(dir.join("gtk-4.0").join(SHAPES_FILE), render_shapes(&look))
+                    .unwrap();
             }
         }
     }

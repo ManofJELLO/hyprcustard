@@ -36,12 +36,15 @@ pub(super) struct ToolkitScan {
     pub fonts: Option<fonts::SystemFonts>,
     /// Whether adw-gtk3, which Custard for GTK is built on, is installed.
     pub custard_gtk_base: bool,
+    /// Whether libadwaita apps wear the app's look.
+    pub adwaita_on: bool,
 }
 
 /// What the page has cards for, as installed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Found {
     pub gtk: bool,
+    pub adwaita: bool,
     pub kvantum: bool,
     pub custard: bool,
 }
@@ -51,6 +54,7 @@ pub(super) struct Found {
 pub(super) fn installed() -> Found {
     Found {
         gtk: tt::gtk_installed(),
+        adwaita: tt::adwaita_installed(),
         kvantum: tt::kvantum_installed(),
         custard: tt::custard_installed(),
     }
@@ -60,9 +64,10 @@ pub(super) fn installed() -> Found {
 pub(super) fn found_view(f: Found) -> Value {
     json!({
         "gtk": f.gtk,
+        "adwaita": f.adwaita,
         "kvantum": f.kvantum,
         "custard": f.custard,
-        "any": f.gtk || f.kvantum || f.custard,
+        "any": f.gtk || f.adwaita || f.kvantum || f.custard,
     })
 }
 
@@ -121,12 +126,38 @@ impl Session {
                 let mut msg = format!(
                     "GTK apps now use Custard, in this app's {} look, set in gsettings and GTK's \
                      settings.ini. It follows this app's theme, style and colors from now on. \
-                     Most open GTK 3 apps switch at once; the rest when they next start. Apps \
-                     built on libadwaita take no theme",
+                     Most open GTK 3 apps switch at once; the rest when they next start",
                     super::style::label(&self.settings.style)
                 );
+                if tt::adwaita_installed() && !gtk_theme::shapes_on(&home) {
+                    msg.push_str(". Apps built on libadwaita have a switch of their own below");
+                }
                 msg.push_str(&self.gtk_pins_note());
                 Ok(Some(msg))
+            }
+            "toolkits.adwaita" => {
+                let on = payload.get("on").and_then(Value::as_bool).unwrap_or(false);
+                if on {
+                    let aside = gtk_theme::use_shapes(&home, &self.app_look(), keep)?;
+                    let mut msg = format!(
+                        "libadwaita apps now wear this app's {} look, loaded in \
+                         gtk-4.0/gtk.css. It follows this app's theme, style and colors from now \
+                         on. Open apps change when they next start",
+                        super::style::label(&self.settings.style)
+                    );
+                    if let Some(backup) = aside {
+                        msg.push_str(&format!(
+                            ". Your gtk.css was a whole theme, so it was set aside, in {}",
+                            paths::contract(&backup)
+                        ));
+                    }
+                    Ok(Some(msg))
+                } else {
+                    gtk_theme::drop_shapes(&home, keep)?;
+                    Ok(Some(
+                        "libadwaita apps have their own shapes again as they next start".into(),
+                    ))
+                }
             }
             "toolkits.useKvantum" => {
                 let theme = theme()?;
@@ -480,6 +511,7 @@ impl Session {
         ToolkitScan {
             gtk: tt::gtk_themes(&desk, prefer_dark).into_iter().filter(|t| !ours(t)).collect(),
             custard_gtk_base: gtk_theme::base(&desk, true).is_some(),
+            adwaita_on: gtk_theme::shapes_on(&home),
             kvantum: tt::kvantum_themes(&home, &desk),
             gtk_pins: pins::find(&sources).into_iter().filter(|p| p.key == "gtk-theme").collect(),
             qt_now: tt::qt_now(&home, &desk),
@@ -603,6 +635,7 @@ impl Session {
                 "style": super::style::label(&self.settings.style),
                 "theme": self.theme.name,
             },
+            "adwaita": { "on": scan.adwaita_on },
             "custard": {
                 "inUse": qt.uses_custard(),
                 "palette": scan.custard_palette.as_deref().map(paths::contract),

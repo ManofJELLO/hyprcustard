@@ -64,6 +64,12 @@ pub fn gtk_installed() -> bool {
     !cfg!(test) && toolkits::has_lib("libgtk-3.so.0")
 }
 
+/// Whether libadwaita, which most newer GTK 4 apps are built on, is
+/// installed.
+pub fn adwaita_installed() -> bool {
+    !cfg!(test) && toolkits::has_lib("libadwaita-1.so.0")
+}
+
 /// Whether Kvantum is installed for Qt 6, which is what the preview and
 /// most Qt apps today are drawn with.
 pub fn kvantum_installed() -> bool {

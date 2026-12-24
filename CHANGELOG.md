@@ -3,6 +3,17 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.49.0
+
+- **libadwaita apps can wear Custard.** Most newer GNOME apps are built on libadwaita, which takes
+  no theme, only colors. A new card on the GTK and Qt page gives them this app's shapes too, in all
+  three styles, and they follow this app's look from then on. It is off until you turn it on, and
+  turning it off puts their own shapes back. libadwaita does not support being restyled, so some
+  app may have a part that looks out of place.
+- **Custard for GTK**: switches match this app's, with an accent knob on a softer track (a plain
+  knob in Neubrutalism). In GTK 4 apps, joined buttons are one shape, and round and pill buttons
+  stay round.
+
 ## 0.48.0
 
 - **Apps at login shows your config's own starts.** The Default apps page's
