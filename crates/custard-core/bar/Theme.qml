@@ -87,7 +87,7 @@ Singleton {
     readonly property int fontSize: Config.fontSize
     // The right-hand group's spacing, from the font size so it scales with
     // it: each module's room on either side, and a little more where a
-    // group begins (after the tray, or beside a colored edge).
+    // group begins (after the tray).
     readonly property real modulePad: Math.round(fontSize * 0.5)
     readonly property real groupPad: Math.round(fontSize * 0.85)
 

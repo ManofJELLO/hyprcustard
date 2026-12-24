@@ -3,6 +3,11 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.49.2
+
+- **No more strips on the bar.** The last colored strip, after what's playing, is gone too, along with
+  the blank room around it, so song and window titles have more space.
+
 ## 0.49.1
 
 - **A tidier left end on the bar.** The colored strips after the launcher and the clock are gone, and

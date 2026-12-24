@@ -18,14 +18,10 @@ Module {
 
     visible: shown && info !== ""
     text: (Config.glyphs ? (player?.isPlaying ? "  " : "  ")
-                         : (player?.isPlaying ? "⏸  " : "▶  ")) + info + "  "
+                         : (player?.isPlaying ? "⏸  " : "▶  ")) + info
     tooltip: (player?.identity ?? "") + (player?.identity ? ": " : "") + info
     // At most 450; Bar.qml lowers it to the room the window's title leaves.
     maxTextWidth: 450
-    padLeft: 11
-    padRight: Theme.groupPad
-    edgeRight: 3
-    edgeColor: Theme.blue
 
     buttons: Qt.LeftButton | Qt.RightButton
 

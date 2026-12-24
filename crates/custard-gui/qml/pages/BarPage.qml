@@ -455,12 +455,12 @@ Item {
                           ? "Raised and pressed-in shapes with soft shadows. It looks best with the "
                             + "background opacity near 1; the bar grows a little to make room for its shadow."
                           : styleRow.drawn === "neubrutalism"
-                          ? "Thick outlines and hard shadows offset to the bottom right, with colored "
-                            + "edges between modules. The bar grows a little to make room for its shadow."
+                          ? "Thick outlines and hard shadows offset to the bottom right. The bar "
+                            + "grows a little to make room for its shadow."
                           : styleRow.drawn === "acrylic"
                           ? "Frosted sheets over the blurred desktop, with a soft shadow cast straight "
                             + "down and a lit rim. The background opacity is how frosted they are."
-                          : "Flat, with a thin shadow and colored edges between modules.")
+                          : "Flat, with a thin shadow.")
                           + " The launcher, power menu, tray menus, tooltips and notifications are drawn "
                           + "in it too."
                     Dropdown {

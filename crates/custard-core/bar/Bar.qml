@@ -154,7 +154,7 @@ PanelWindow {
                 id: mediaMod
                 shown: Config.has("media")
                 maxTextWidth: Math.max(1, Math.floor(Math.min(450,
-                    box.mediaRoom - padLeft - padRight - edgeRightSpace)))
+                    box.mediaRoom - padLeft - padRight)))
             }
             RecordingModule {}
             TrayModule { bar: bar; shown: Config.has("tray") }
