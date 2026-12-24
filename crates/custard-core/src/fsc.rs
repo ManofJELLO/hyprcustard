@@ -1161,7 +1161,7 @@ pub const FIELDS: &[Field] = &[
     f("ui", "style", "Popup style", "original: FSC's own hairline pills. neumorphic, neubrutalism, acrylic: as this app's styles, in the popup's colors. Acrylic's frost is the opacity above. FSC's tray switches it too", Kind::Choice(&["original", "neumorphic", "neubrutalism", "acrylic"]), "\"original\""),
     f("ui", "caret", "Styled caret", "The text field's caret drawn in the style, as this app draws it: acrylic's glowing line, neubrutalism's thick block, neumorphic's lit line; FSC's red glow in the original style. Off: a thin accent line", Kind::Bool, "true"),
     f("ui", "palette", "Popup colors", "qt: your Qt theme (qt6ct, KDE). gtk: your GTK theme and gtk.css. app: FSC's own, with the accent above. FSC's tray switches it too", Kind::Choice(&["qt", "gtk", "app"]), "\"qt\""),
-    f("ui", "tray_icon", "Tray icon", "A red dot in its corner means it is recording", Kind::Choice(&["police-box", "fishbone", "fez"]), "\"police-box\""),
+    f("ui", "tray_icon", "Tray icon", "A dot in its corner means it is recording", Kind::Choice(&["custard-fish", "fishbone", "fez"]), "\"custard-fish\""),
     f("ui", "visualiser", "Visualizer", "spectrum: frequency bars. loudness: level over time", Kind::Choice(&["spectrum", "loudness"]), "\"spectrum\""),
     f("ui", "bands", "Spectrum bars", "", Kind::Int(1, 64), "16"),
     f("ui", "block_percent", "Bar block size", "Each bar lights in blocks of this many percent", Kind::Int(1, 50), "10"),
@@ -1245,6 +1245,13 @@ pub const MOVED_KEYS: &[(&str, &str)] = &[
     ("agent.home", "claude.home"),
 ];
 
+/// Values FSC gave a new name, by setting: the old one, then the new. FSC
+/// still reads the old, so the page shows it as the new.
+const RENAMED_VALUES: &[(&str, &str, &str)] = &[
+    // FSC 0.29 put its custard fish in the police box's place.
+    ("ui.tray_icon", "police-box", "custard-fish"),
+];
+
 fn split(name: &str) -> (&str, &str) {
     name.split_once('.').unwrap_or((name, ""))
 }
@@ -1263,7 +1270,12 @@ pub fn config_values(text: &str) -> Result<Map<String, Value>> {
         let name = format!("{}.{}", f.section, f.key);
         let old = MOVED_KEYS.iter().find(|(new, _)| *new == name).map(|(_, old)| *old);
         if let Some(v) = get(&name).or_else(|| old.and_then(get)) {
-            out.insert(name, serde_json::to_value(v)?);
+            let renamed = RENAMED_VALUES
+                .iter()
+                .find(|(n, old, _)| *n == name && v.as_str() == Some(old))
+                .map(|(_, _, new)| Value::from(*new));
+            let v = renamed.map_or_else(|| serde_json::to_value(v), Ok)?;
+            out.insert(name, v);
         }
     }
     Ok(out)
@@ -1590,6 +1602,18 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
         assert_eq!(doc["agent"]["session_idle_minutes"].as_integer(), Some(30));
         assert!(doc["claude"].get("session_idle_minutes").is_none());
         assert_eq!(doc["claude"]["model"].as_str(), Some("opus"));
+    }
+
+    #[test]
+    fn a_renamed_value_shows_as_its_new_name() {
+        let icon = |v: &str| {
+            config_values(&format!("[ui]\ntray_icon = \"{v}\"\n")).unwrap()["ui.tray_icon"].clone()
+        };
+        assert_eq!(icon("police-box"), json!("custard-fish"));
+        assert_eq!(icon("fez"), json!("fez"));
+        for (name, _, new) in RENAMED_VALUES {
+            assert!(checked(field(name).unwrap(), &json!(new)).is_ok(), "{name}: {new}");
+        }
     }
 
     #[test]

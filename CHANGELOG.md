@@ -7,6 +7,9 @@ workflow puts each version's section on its GitHub release.
 
 - **A tidier left end on the bar.** The colored strips after the launcher and the clock are gone, and
   the launcher, clock and workspaces sit as close together as the marks on the right do.
+- **Fishsticks & Custard's new icon.** Its 0.29 release has a new icon, a custard fish, in place of
+  the police box. The Fishsticks & Custard page offers it under **Tray icon**, and shows it if you had
+  the police box. Update Fishsticks & Custard to 0.29 to get it.
 
 ## 0.49.0
 
