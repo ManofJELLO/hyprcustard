@@ -22,14 +22,17 @@ Item {
     property bool sunk: false
     // Standing on the wallpaper rather than on the bar's own color: in
     // neumorphic, one plain shadow to the bottom right instead of the light
-    // and dark pair, which would not belong to anything there.
+    // and dark pair, which would not belong to anything there. In acrylic
+    // it is a window, not a sheet on one: a window's own tint, the same as a
+    // terminal's and the title bars' beside it.
     property bool floating: false
     // How much of its shadow it casts, 1 to 0: a window on its way out has
     // none (Closing).
     property real cast: 1
     property real radius: 6
     property real depth: neu.sunk ? Theme.depth : Theme.depth
-    property color fill: Config.acrylic ? (neu.sunk ? Theme.frostWell : Theme.frostFace)
+    property color fill: Config.acrylic ? (neu.sunk ? Theme.frostWell
+                                                           : neu.floating ? Theme.background : Theme.frostFace)
                                         : neu.sunk ? Theme.glass(Theme.well)
                                         : Config.brutal ? Theme.glass(Theme.face) : Theme.background
     // Neubrutalism only: filled with `tint` at full strength.

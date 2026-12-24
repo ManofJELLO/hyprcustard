@@ -56,9 +56,10 @@ float_offset = 1.0
 # Acrylic: frosted sheets over the blurred desktop, lit from straight above.
 [acrylic]
 # A sheet's face: a little lighter than the background. The opacity the user
-# sets (one for every member of the opacity sync) is a window's own tint, and
-# the bar's sheets, which have no window under them; a sheet in a window is
-# coated over that tint (card_coat), so it stands apart.
+# sets (one for every member of the opacity sync) is a window's own tint. The
+# bar and its panels stand on the wallpaper as windows do, so they take that
+# tint too, in the background's own color; the sheets on them are this face.
+# A sheet in a window is coated over the tint (card_coat), so it stands apart.
 face_shade = [0.07, 0.5]
 # A pressed-in shape: darker, and this much more opaque than a sheet.
 well_shade = [-0.45, -0.12]

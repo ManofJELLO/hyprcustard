@@ -3,6 +3,11 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.49.3
+
+- **The acrylic bar matches your windows.** In Frosted acrylic the bar and its panels were a shade
+  lighter than the terminal and the title bars. They now have the same tint.
+
 ## 0.49.2
 
 - **No more strips on the bar.** The last colored strip, after what's playing, is gone too, along with
