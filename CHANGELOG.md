@@ -3,6 +3,17 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.49.5
+
+- **The Bluetooth star shows again.** The bar's wireless mark left its blue star out when a device
+  was already connected as the bar started. Qt does not paint a shape that is transparent when it is
+  made and gets its color before the first frame, so each look of the star is now a shape of its own.
+- **Notifications stay with the bar.** One sent before the bar was up, at login or while it
+  restarted, made the session start dunst (or another daemon that starts on demand), which then kept
+  every notification to itself: they popped up, and the bar's mark and list never heard of them. The
+  bar now takes them back each time it starts. A daemon that your config or systemd starts is left
+  alone, for you to hand over on the Notifications page.
+
 ## 0.49.4
 
 - **The Overview names what you just added.** A part added there, such as the clipboard keeper, said

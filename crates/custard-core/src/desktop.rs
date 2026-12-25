@@ -221,7 +221,7 @@ fn read_argv(argv: &[String], names: &mut BTreeSet<String>, watching: &mut BTree
 }
 
 /// `XDG_DATA_HOME` and the `XDG_DATA_DIRS`.
-fn data_dirs() -> Vec<PathBuf> {
+pub(crate) fn data_dirs() -> Vec<PathBuf> {
     let dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty());
     let dirs = dirs.unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     std::iter::once(paths::data_home()).chain(dirs.split(':').map(PathBuf::from)).collect()
@@ -242,6 +242,12 @@ fn has_config(name: &str) -> bool {
 /// something and none is serving. With several, the bus picks, so none is
 /// named.
 fn on_demand(data: &[PathBuf]) -> Option<String> {
+    let mut found = all_on_demand(data);
+    (found.len() == 1).then(|| found.pop_first()).flatten()
+}
+
+/// Every notification daemon D-Bus can start by itself.
+pub(crate) fn all_on_demand(data: &[PathBuf]) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for dir in data {
         let Ok(rd) = std::fs::read_dir(dir.join("dbus-1/services")) else { continue };
@@ -258,7 +264,7 @@ fn on_demand(data: &[PathBuf]) -> Option<String> {
             }
         }
     }
-    (found.len() == 1).then(|| found.pop_first()).flatten()
+    found
 }
 
 /// Enabled systemd user units, from the links that enable them, so nothing

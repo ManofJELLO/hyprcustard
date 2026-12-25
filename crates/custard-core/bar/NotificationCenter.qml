@@ -41,6 +41,10 @@ Scope {
         active: center.on
         component: NotificationServer {
             keepOnReload: true
+            // Another daemon may serve by now: the bus starts dunst for a
+            // notification sent before the bar is up. This server takes over
+            // once that one is stopped.
+            Component.onCompleted: Quickshell.execDetached(Config.watch(["--take-notifications"]))
             bodySupported: true
             bodyMarkupSupported: true
             bodyHyperlinksSupported: true

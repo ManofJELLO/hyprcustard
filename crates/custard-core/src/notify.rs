@@ -3,15 +3,20 @@
 //!
 //! Only one program at a time can serve notifications: whichever holds
 //! `org.freedesktop.Notifications` on the session bus. The bar asks for the
-//! name when its notifications are turned on, and waits in line behind
-//! another daemon that holds it, so it takes over as soon as that one stops
+//! name when its notifications are turned on, and again when another daemon
+//! that holds it goes, so it takes over as soon as that one stops
 //! (tried with dunst on a private bus). Handing over therefore means
 //! commenting out the other daemon's start line, so it does not come back
 //! at the next login, and stopping it now. Giving back puts the line back
 //! as it was. A daemon that the session bus starts on demand (dunst ships
-//! such a file) starts by itself again when the bar is not serving.
+//! such a file) starts by itself again when the bar is not serving. That
+//! needs only one notification sent before the bar is up, at login or while
+//! it restarts, and the daemon would then keep the name for good. So the bar
+//! has [`take`] stop it each time it starts serving.
 
+use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -141,13 +146,30 @@ pub fn serving() -> Serving {
     if cfg!(test) {
         return Serving::default();
     }
-    let out =
-        Command::new("busctl").args(["--user", "status", "org.freedesktop.Notifications"]).output();
-    let Ok(out) = out else { return Serving::default() };
-    let text = String::from_utf8_lossy(&out.stdout);
-    let by = text.lines().find_map(|l| l.strip_prefix("Comm=")).unwrap_or("").trim().to_string();
-    let bar = by == "qs" || by == "quickshell";
+    let by = holder(&name_status()).map(|(_, by)| by).unwrap_or_default();
+    let bar = is_bar(&by);
     Serving { by, bar }
+}
+
+/// What busctl says of the name's holder; empty when nothing holds it.
+/// Asking starts no daemon.
+fn name_status() -> String {
+    Command::new("busctl")
+        .args(["--user", "status", "org.freedesktop.Notifications"])
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+/// The holder's process and its name, from [`name_status`].
+fn holder(status: &str) -> Option<(u32, String)> {
+    let get = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).map(str::trim);
+    Some((get("PID=")?.parse().ok()?, get("Comm=")?.to_string()))
+}
+
+/// Whether a process of this name is a Quickshell.
+fn is_bar(comm: &str) -> bool {
+    comm == "qs" || comm == "quickshell"
 }
 
 /// A made-up notification for "Send an example".
@@ -247,6 +269,73 @@ pub fn stop_others() -> Vec<String> {
     names
 }
 
+/// `custard-watch --take-notifications`: [`take`].
+pub const TAKE: &str = "--take-notifications";
+
+/// Hand notifications to the bar that asks for them as it starts: stop the
+/// daemon that got in first, and see that the bar has the name. Only one the
+/// session bus started on demand ([`on_demand_only`]): one the user starts
+/// is theirs to hand over, on the Notifications page. Says which it stopped.
+pub fn take(config: &Path) -> Option<&'static str> {
+    const LOOK: Duration = Duration::from_millis(200);
+    let mut stopped = None;
+    let mut told = Vec::new();
+    // Looks until the bar has it: another notification before it does would
+    // have the bus start the daemon again.
+    for _ in 0..25 {
+        let status = name_status();
+        match holder(&status) {
+            Some((_, by)) if is_bar(&by) => break,
+            Some((pid, _)) if !told.contains(&pid) => {
+                let daemon = daemon_running_as(pid)?;
+                if !on_demand_only(daemon, &status, config) {
+                    return stopped;
+                }
+                let _ = Command::new("kill").arg(pid.to_string()).status();
+                told.push(pid);
+                stopped = Some(daemon);
+            }
+            _ => {}
+        }
+        std::thread::sleep(LOOK);
+    }
+    stopped
+}
+
+/// Whether only the session bus starts `daemon`: it has a file for that, no
+/// line of the config starts it, and it is not an enabled service. Such a
+/// one comes back by itself when the bar stops serving.
+fn on_demand_only(daemon: &str, status: &str, config: &Path) -> bool {
+    if !crate::desktop::all_on_demand(&crate::desktop::data_dirs()).contains(daemon) {
+        return false;
+    }
+    if started_by_config(daemon, config) {
+        return false;
+    }
+    let unit = status.lines().find_map(|l| l.strip_prefix("UserUnit=")).map(str::trim);
+    let enabled = unit.filter(|u| u.ends_with(".service")).is_some_and(|u| {
+        Command::new("systemctl")
+            .args(["--user", "is-enabled", u])
+            .output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim().starts_with("enabled"))
+    });
+    !enabled
+}
+
+/// Whether a line of the config, or of a file it loads, starts `daemon`.
+fn started_by_config(daemon: &str, config: &Path) -> bool {
+    crate::config_tree::read(config)
+        .parts
+        .iter()
+        .flat_map(|p| user_lines(&p.text))
+        .any(|l| has_word(&l.text, daemon))
+}
+
+/// Which known daemon process `pid` is.
+fn daemon_running_as(pid: u32) -> Option<&'static str> {
+    DAEMONS.iter().copied().find(|d| crate::procs::named(d).contains(&pid))
+}
+
 /// Start `name` again, on its own, after the lines were given back.
 pub fn start(name: &str) -> Result<()> {
     if !DAEMONS.contains(&name) {
@@ -264,6 +353,28 @@ pub fn daemon_of(line: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_holder_is_read_from_busctl() {
+        let status = "PID=435463\nPIDFDId=9\nPPID=956\nComm=dunst\nCommandLine=/usr/bin/dunst\n";
+        assert_eq!(holder(status), Some((435463, "dunst".into())));
+        assert_eq!(holder(""), None);
+        assert!(is_bar("qs") && is_bar("quickshell") && !is_bar("dunst"));
+        // Only a known daemon is ever stopped: not this test, say.
+        assert_eq!(daemon_running_as(std::process::id()), None);
+    }
+
+    #[test]
+    fn a_daemon_the_config_starts_is_the_users_to_hand_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("hyprland.lua");
+        std::fs::write(&config, CONFIG).unwrap();
+        assert!(started_by_config("dunst", &config));
+        assert!(!started_by_config("mako", &config));
+        assert!(!on_demand_only("dunst", "", &config));
+        std::fs::write(&config, hand_over(CONFIG).unwrap()).unwrap();
+        assert!(!started_by_config("dunst", &config), "handed over");
+    }
 
     #[test]
     fn the_examples_take_turns() {

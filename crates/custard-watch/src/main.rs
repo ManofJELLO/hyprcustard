@@ -19,10 +19,11 @@
 //! case it waits out the minimum gap.
 //!
 //! It also starts the default app a hotkey asks for, and the apps that ask
-//! to start at login ([`login_apps`]), and has three errands
+//! to start at login ([`login_apps`]), and has a few errands
 //! of the bar's, which have nothing to do with
 //! wallpapers but need a program that is installed and small: joining a
-//! Wi-Fi network ([`wifi`]), telling what every key does ([`hotkeys`]), and
+//! Wi-Fi network ([`wifi`]), telling what every key does ([`hotkeys`]),
+//! taking notifications over from another daemon ([`notify::take`]), and
 //! following the user's print jobs ([`print`]). And it keeps the clipboard
 //! ([`keep`]): it feeds cliphist, and keeps the last copy when its app
 //! closes.
@@ -42,7 +43,9 @@ mod wifi;
 use custard_core::colors::follow::{self, Follower, Next, Status};
 use custard_core::colors::{self, named, targets, wallpaper, ColorSettings};
 use custard_core::settings::Settings;
-use custard_core::{config_tree, default_apps, desktop, hotkeys, hyprctl, login_apps, paths, uwsm};
+use custard_core::{
+    config_tree, default_apps, desktop, hotkeys, hyprctl, login_apps, notify, paths, uwsm,
+};
 use inotify::{Inotify, WatchDescriptor, WatchMask};
 
 /// What wakes the main loop.
@@ -85,6 +88,9 @@ Options:
   --autostart        instead, start the apps that ask to start at login
                      (~/.config/autostart and /etc/xdg/autostart), skipping
                      those your Hyprland config starts itself
+  --take-notifications
+                     instead, stop a notification daemon that D-Bus started
+                     in the bar's place, for the bar as it starts
   --logout           instead, end the session: `uwsm stop` where uwsm runs
                      it, Hyprland's own exit otherwise
   --version          print the version
@@ -144,6 +150,12 @@ fn main() {
             }
             login_apps::FLAG => {
                 autostart();
+                return;
+            }
+            notify::TAKE => {
+                if let Some(daemon) = notify::take(&Settings::load().0.resolved_config_path()) {
+                    println!("stopped {daemon}, for the bar to show notifications");
+                }
                 return;
             }
             uwsm::LOGOUT => {
