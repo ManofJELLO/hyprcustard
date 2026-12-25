@@ -1141,6 +1141,7 @@ pub const FIELDS: &[Field] = &[
     f("claude", "bin", "Claude Code", "The claude program, by name or path", Kind::Text, "\"claude\""),
     f("agent", "session_idle_minutes", "New session after", "Minutes without an exchange; 0 never starts one", Kind::Int(0, 1440), "20"),
     f("agent", "parallel", "Questions at the same time", "How many questions asked while it is busy are worked on beside the first, each in a session of its own. Each uses your agent's allowance. 0: they wait their turn", Kind::Int(0, 10), "2"),
+    f("agent", "updates", "Say what it is looking up", "Before it looks something up it says what, and in longer work how that is going. Off: you hear only the answer. FSC 0.30 and newer", Kind::Bool, "true"),
     f("agent", "memory", "Remember between sessions", "Keeps a short list of facts about you in memory.md", Kind::Bool, "true"),
     f("agent", "auto_allow", "Runs without asking", "ACP agents only. Split at commas, from: read, edit, delete, move, search, execute, think, fetch, switch_mode, other. With fetch it opens web pages unasked, and a page can carry instructions for the agent", Kind::List(TOOL_KINDS), "[\"read\", \"search\", \"think\"]"),
     f("agent", "memory_path", "Memory folder", "Keeps memory.md and persona.md (and saved conversations) in this folder instead, such as one a sync service shares between your computers. The sync service can read them. Empty keeps them in the home", Kind::Text, "\"\""),

@@ -13,6 +13,8 @@ workflow puts each version's section on its GitHub release.
   every notification to itself: they popped up, and the bar's mark and list never heard of them. The
   bar now takes them back each time it starts. A daemon that your config or systemd starts is left
   alone, for you to hand over on the Notifications page.
+- **Fishsticks & Custard 0.30:** the Fishsticks page has its new setting, Say what it is looking up,
+  for whether it tells you what it is doing before the answer.
 
 ## 0.49.4
 
