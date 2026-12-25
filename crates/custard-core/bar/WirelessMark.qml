@@ -93,14 +93,39 @@ Item {
             capStyle: ShapePath.RoundCap
             PathSvg { path: mark.arc(mark.radii[2]) }
         }
-        // Bluetooth's star.
+    }
+
+    // Bluetooth's star, one shape for each look, shown and hidden. Not one
+    // whose colors change: Qt never paints a path that is transparent when it
+    // is made and gets its color before the first frame, which is when the
+    // bar hears of the adapter and its devices.
+    readonly property string starPath: mark.star(22.6, 3.4, 3.3, 0.8)
+    Shape {
+        width: 26
+        height: 20
+        preferredRendererType: Shape.CurveRenderer
+        transform: Scale { xScale: mark.k; yScale: mark.k }
+        visible: mark.bluetooth === "on"
         ShapePath {
             strokeWidth: 0.9
-            strokeColor: mark.bluetooth === "connected" ? mark.btBlue
-                       : mark.bluetooth === "on" ? Theme.wash(Theme.foreground, 0.55) : "transparent"
-            fillColor: mark.bluetooth === "connected" ? mark.btBlue : "transparent"
+            strokeColor: Theme.wash(Theme.foreground, 0.55)
+            fillColor: "transparent"
             joinStyle: ShapePath.MiterJoin
-            PathSvg { path: mark.star(22.6, 3.4, 3.3, 0.8) }
+            PathSvg { path: mark.starPath }
+        }
+    }
+    Shape {
+        width: 26
+        height: 20
+        preferredRendererType: Shape.CurveRenderer
+        transform: Scale { xScale: mark.k; yScale: mark.k }
+        visible: mark.bluetooth === "connected"
+        ShapePath {
+            strokeWidth: 0.9
+            strokeColor: mark.btBlue
+            fillColor: mark.btBlue
+            joinStyle: ShapePath.MiterJoin
+            PathSvg { path: mark.starPath }
         }
     }
 }
