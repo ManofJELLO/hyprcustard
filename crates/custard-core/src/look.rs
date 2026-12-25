@@ -2195,6 +2195,18 @@ pub static OPTIONS: &[Opt] = &[
             "",
         ), &["scrolling"]),
     // --- behavior: moving and resizing ---
+    // Not Hyprland's own: see [`crate::floats`].
+    opt(
+        crate::floats::KEY,
+        Group::Moving,
+        "Float windows at a usable size",
+        Kind::Bool,
+        NONE,
+        "false",
+        "A tiled window you float gets 85% of its tile, or the size you last gave it, and \
+         stays on screen with its title bar. Off: the size it opened with, which can be larger \
+         than the screen.",
+    ),
     opt(
         "general.resize_on_border",
         Group::Moving,
@@ -2256,7 +2268,7 @@ pub static OPTIONS: &[Opt] = &[
         Kind::Int,
         (0.0, 2.0, 1.0),
         "2",
-        "0: anywhere. 1: wholly on screen. 2: at least partly.",
+        "0: anywhere. 1: at least partly on screen. 2: wholly.",
     ),
     opt(
         "misc.float_force_onscreen",
@@ -4183,15 +4195,17 @@ pub struct Look {
     /// turned off. See [`Look::migrate`].
     #[serde(default, skip_serializing)]
     pub bars_floating_only: bool,
-    /// Set when [`Look::migrate`] moved title bars over from hyprbars: the
-    /// file still has hyprbars' Lua until the block is saved again.
+    /// Set when [`Look::migrate`] changed what the block says: the file has
+    /// the old Lua until the block is saved again.
     #[serde(skip)]
     pub migrated: bool,
 }
 
 /// The look block's schema version now. 2: title bars by CustardBars; a
 /// block from before is moved over as it is read (see [`Look::migrate`]).
-pub const LOOK_VERSION: u32 = 2;
+/// 3: floating windows at a usable size ([`crate::floats`]), on unless
+/// turned off.
+pub const LOOK_VERSION: u32 = 3;
 
 fn one() -> u32 {
     1
@@ -4275,16 +4289,28 @@ impl Look {
         out
     }
 
+    /// Bring a block an older version wrote up to date. One from before
+    /// [`crate::floats`] gets it turned on.
+    pub fn migrate(&mut self) {
+        if self.version >= LOOK_VERSION {
+            return;
+        }
+        if self.version < 2 {
+            self.migrate_bars();
+        }
+        self.version = LOOK_VERSION;
+        if !self.is_empty() && !self.values.contains_key(crate::floats::KEY) {
+            self.values.insert(crate::floats::KEY.to_string(), LookValue::Bool(true));
+            self.migrated = true;
+        }
+    }
+
     /// Move a block written for hyprbars over to CustardBars, which took its
     /// place: its options, which CustardBars has under the same names, its
     /// rules' title bar effects, and "floating windows only", which was a
     /// rule and is the plugin's own default now. A block that drew bars on
     /// every window keeps doing so.
-    pub fn migrate(&mut self) {
-        if self.version >= LOOK_VERSION {
-            return;
-        }
-        self.version = LOOK_VERSION;
+    fn migrate_bars(&mut self) {
         const OLD: &str = "plugin.hyprbars.";
         const NEW: &str = "plugin.custardbars.";
         let had_bars = self.values.keys().any(|k| k.starts_with(OLD))
@@ -4358,9 +4384,13 @@ impl Look {
 /// first read. A plugin re-reads the config as it loads, so they take
 /// effect then. The same holds live: setting one while the plugin is not
 /// loaded does nothing, rather than failing.
+///
+/// [`crate::floats`] is no option of Hyprland's, and is Lua of its own.
 pub fn config_call(values: &[(&str, &LookValue)]) -> String {
+    let (floats, values): (Vec<_>, Vec<_>) =
+        values.iter().copied().partition(|(k, _)| *k == crate::floats::KEY);
     let (core, plugins): (Vec<_>, Vec<_>) =
-        values.iter().copied().partition(|(k, _)| plugin_of(k).is_none());
+        values.into_iter().partition(|(k, _)| plugin_of(k).is_none());
     let mut out = String::new();
     if !core.is_empty() {
         out.push_str(&plain_config_call(&core));
@@ -4384,6 +4414,12 @@ pub fn config_call(values: &[(&str, &LookValue)]) -> String {
             out.push('\n');
         }
         out.push_str("end\n");
+    }
+    for (_, value) in floats {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(crate::floats::lua(value));
     }
     out
 }
@@ -4571,7 +4607,9 @@ pub fn live_questions() -> Vec<String> {
          local function hex(s) return string.format('%08x', tonumber(s)) end \
          local out = {{}} \
          for _, k in ipairs({{ {keys} }}) do \
-           local v = hl.get_config(k) local t = type(v) local s = nil \
+           local v \
+           if k == {floats} then v = {running} else v = hl.get_config(k) end \
+           local t = type(v) local s = nil \
            if t == 'boolean' then s = 'b ' .. tostring(v) \
            elseif t == 'number' then \
              if math.type(v) == 'integer' then s = 'i ' .. v else s = 'f ' .. n(v) end \
@@ -4587,7 +4625,9 @@ pub fn live_questions() -> Vec<String> {
            if s then out[#out + 1] = k .. ' ' .. s end \
          end \
          return table.concat(out, '\\n')",
-        keys = keys.join(", ")
+        keys = keys.join(", "),
+        floats = lua_quote(crate::floats::KEY),
+        running = crate::floats::RUNNING,
     );
     let follows = follow_keys().map(|k| format!("getoption {}", k.replace('.', ":")));
     std::iter::once(code).chain(follows).collect()
@@ -4904,14 +4944,49 @@ mod tests {
         assert!(!serde_json::to_string(&look).unwrap().contains("bars_floating_only"));
         // No bars at all: nothing about them.
         let look = old(r#"{"version":1,"values":{"decoration.rounding":{"int":4}}}"#);
-        assert_eq!(look.values.len(), 1);
-        assert!(!look.migrated);
+        assert!(!look.values.keys().any(|k| k.starts_with("plugin.")), "{look:?}");
+        // Past hyprbars already: bars kept to floating windows stay there.
+        let look = old(r#"{"version":2,"values":{"plugin.custardbars.bar_height":{"int":24}}}"#);
+        assert!(!look.values.contains_key(crate::titlebars::FLOATING_ONLY));
         // A block this version wrote is left alone: there, no option means
         // the plugin's default.
         let mut new = Look::default();
         new.values.insert("plugin.custardbars.bar_height".into(), LookValue::Int(24));
         let json = serde_json::to_string(&new).unwrap();
         assert_eq!(old(&json), new);
+    }
+
+    #[test]
+    fn a_block_from_before_usable_floats_gets_them() {
+        let old = |json: &str| extract(&format!("{STATE_PREFIX}{json}\n")).unwrap();
+        let on = Some(&LookValue::Bool(true));
+        let look = old(r#"{"version":2,"values":{"decoration.rounding":{"int":4}}}"#);
+        assert_eq!(look.values.get(crate::floats::KEY), on);
+        assert!(look.migrated, "to be saved again");
+        // Turned off, or reset, in a block that knows of them: left so.
+        for json in [
+            r#"{"version":3,"values":{"hyprcustard.usable_floats":{"bool":false}}}"#,
+            r#"{"version":3,"values":{"decoration.rounding":{"int":4}}}"#,
+        ] {
+            let look = old(json);
+            assert_ne!(look.values.get(crate::floats::KEY), on);
+            assert!(!look.migrated);
+        }
+        // Nothing set: no block to put them in.
+        assert!(old(r#"{"version":2}"#).is_empty());
+    }
+
+    #[test]
+    fn usable_floats_are_lua_of_their_own() {
+        let (on, off, r) = (LookValue::Bool(true), LookValue::Bool(false), LookValue::Int(4));
+        let lua = config_call(&[(crate::floats::KEY, &on), ("decoration.rounding", &r)]);
+        let (config, floats) = lua.split_once("})\n\n").unwrap();
+        assert!(config.contains("rounding = 4") && !config.contains("usable_floats"), "{lua}");
+        assert!(floats.contains("hl.on(") && floats.ends_with("end\n"), "{lua}");
+        let lua = config_call(&[(crate::floats::KEY, &off)]);
+        assert!(lua.contains("stop()") && !lua.contains("hl."), "{lua}");
+        // A theme is a look, and leaves them alone.
+        assert!(!crate::preset::themed(crate::floats::KEY));
     }
 
     #[test]
@@ -5133,7 +5208,7 @@ mod tests {
         look.values.insert("decoration.shadow.color".into(), LookValue::Color("#661d1d1d".into()));
         look.values.insert("decoration.shadow.offset".into(), LookValue::Vec2([2.0, -3.5]));
         let body = emit(&look).unwrap();
-        assert!(body.contains(r#""version":2"#));
+        assert!(body.contains(r#""version":3"#));
         assert!(body.contains(r#"color = "rgba(1d1d1d66)","#));
         assert!(body.contains("offset = { 2, -3.5 },"));
         let doc = crate::block::splice_with("-- mine\n", &body, &MARKERS).unwrap();

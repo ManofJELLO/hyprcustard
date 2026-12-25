@@ -131,6 +131,7 @@ icons:
 live:
 	$(CARGO) test -p custard-core --test first_run_nested --test rules_nested \
 	  --test themes_nested --test colors_nested --test bar_nested \
+	  --test floats_nested \
 	  -- --ignored --test-threads=1
 
 # Real people's configs, each run in a nested Hyprland inside a sandbox

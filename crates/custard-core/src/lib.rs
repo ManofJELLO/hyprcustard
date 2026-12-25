@@ -35,6 +35,7 @@ pub mod devices;
 pub mod displays;
 pub mod emit;
 pub mod error;
+pub mod floats;
 pub mod fonts;
 pub mod fsc;
 pub mod hotkeys;

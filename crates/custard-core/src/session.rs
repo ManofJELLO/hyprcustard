@@ -918,6 +918,16 @@ impl Session {
                 &titlebars::style_file(&self.app_look(), marks.as_ref()),
             )?;
         }
+        // The first look block comes with floating windows at a usable size,
+        // as an older one gets it when read (see `Look::migrate`). Once: a
+        // later first block, after everything was cleared, does not.
+        let floats_offered = self.settings.floats_offered;
+        if !floats_offered
+            && !self.look.is_empty()
+            && block::split_with(&existing, &look::MARKERS)?.is_none()
+        {
+            self.look.values.entry(crate::floats::KEY.into()).or_insert(LookValue::Bool(true));
+        }
         updated = if self.look.is_empty() {
             block::remove_with(&updated, &look::MARKERS)?
         } else {
@@ -947,6 +957,12 @@ impl Session {
             if !marked {
                 titlebars::Marks::remove();
             }
+        }
+        let floats = self.look.values.get(crate::floats::KEY).cloned();
+        if !floats_offered && !self.look.is_empty() {
+            self.settings.floats_offered = true;
+            // The config is written by now: at worst it is offered again.
+            let _ = self.settings.save();
         }
         // Saving is keeping: whoever pressed Save could reach it.
         self.guard_keep();
@@ -1003,6 +1019,12 @@ impl Session {
                 if buttons_taken == 1 { "one".to_string() } else { buttons_taken.to_string() },
                 if buttons_taken == 1 { "" } else { "s" },
             ));
+        }
+        if !floats_offered && floats == Some(LookValue::Bool(true)) {
+            msg.push_str(
+                ". A tiled window you float now gets a usable size; the switch is on the \
+                 Behavior page",
+            );
         }
         if loader_dropped {
             msg.push_str(
@@ -4402,12 +4424,24 @@ mod tests {
         assert!(!written.contains(block::BEGIN), "an empty shade block was written");
         assert_eq!(read_look(&cfg_path).unwrap(), s.look);
 
+        // The first block comes with floating windows at a usable size.
+        assert_eq!(s.look.values.get(crate::floats::KEY), Some(&LookValue::Bool(true)));
+
         // Resetting the last override and saving takes the block out again.
+        s.command("look.reset", &json!({ "key": crate::floats::KEY })).unwrap();
+        s.save().unwrap();
+        assert!(!s.look.values.contains_key(crate::floats::KEY), "reset, it stays off");
         s.command("look.reset", &json!({ "key": "decoration.rounding" })).unwrap();
         assert!(s.dirty());
         s.save().unwrap();
         let written = std::fs::read_to_string(&cfg_path).unwrap();
         assert_eq!(written, "hl.config({ decoration = { rounding = 6 } })\n");
+
+        // And a new block does not turn on again what was turned off.
+        s.command("look.set", &json!({ "key": "decoration.rounding", "value": 3 })).unwrap();
+        let msg = s.save().unwrap();
+        assert!(!s.look.values.contains_key(crate::floats::KEY));
+        assert!(!msg.contains("usable size"), "{msg}");
     }
 
     #[test]
@@ -6266,7 +6300,7 @@ mod tests {
         assert!(s.command("curve.remove", &json!({ "name": "snappy" })).is_err());
         s.command("motion.reset", &json!({ "leaf": "windowsIn" })).unwrap();
         s.command("curve.remove", &json!({ "name": "snappy" })).unwrap();
-        assert!(s.look.is_empty());
+        assert!(s.look.curves.is_empty() && s.look.animations.is_empty());
     }
 
     const THEIR_ANIMATIONS: &str = "\

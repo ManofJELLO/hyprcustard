@@ -993,6 +993,11 @@ show at once, and only what you change is written, into the same look block.
 * **Mouse focus**: whether focus follows the pointer, how far it has to move first, and where
   focus goes when a window closes.
 * **Moving and resizing**, and **snapping** floating windows to each other and the screen's edges.
+  **Float windows at a usable size** is on from your first save: a tiled window you float gets 85%
+  of its tile, or the size you last gave it, and stays on screen with its title bar in reach. A new
+  window of the same app gets that size too, until you log out. Hyprland by itself floats a window at the size it opened with, which for
+  one that had the screen to itself is larger than the screen. It is a little Lua in the look block,
+  as Hyprland has no option for it; turn it off to have Hyprland's own way.
 * **Window groups**: how windows join and leave groups, and what the tab bar does with a scroll
   or a middle click.
 * **Swallowing**: a terminal giving its place to the app it starts.

@@ -3,6 +3,17 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.50.0
+
+- **Windows float at a usable size.** Switching a tiled window to floating used to give it the size
+  it opened with, often larger than the screen, with its title bar behind the bar and its corners out
+  of reach. It now gets 85% of its tile, in the same place, and always stays on screen with its title
+  bar. A size you give it is kept, tiled in between or even closed, until you log out. It works however
+  you float the window: a key, the title bar's button, or an app. Your look block shows as unsaved after the update:
+  Save turns it on. The switch is Float windows at a usable size, on the Behavior page.
+- The Behavior page's two settings for keeping floating windows on screen had 1 and 2 the wrong way
+  round in their description: 1 is partly on screen, 2 is wholly.
+
 ## 0.49.5
 
 - **The Bluetooth star shows again.** The bar's wireless mark left its blue star out when a device
