@@ -370,14 +370,22 @@ PanelWindow {
         root.usage = counts;
         usageFile.setText(JSON.stringify(counts));
         const e = a.entry;
+        // Field codes (%f, %U...) stand for files to open; there are none.
+        const command = Array.from(e.command).filter(x => !/^%[a-zA-Z]$/.test(x));
         if (e.runInTerminal && Config.terminal !== "") {
-            // Field codes (%f, %U...) stand for files to open; there are none.
-            const args = Array.from(e.command).filter(x => !/^%[a-zA-Z]$/.test(x)).map(shellQuote).join(" ");
+            const args = command.map(shellQuote).join(" ");
             const cd = e.workingDirectory ? "cd " + shellQuote(e.workingDirectory) + " && " : "";
             Quickshell.execDetached(Config.inUnit(["sh", "-c", cd + "exec " + Config.terminal + " " + args]));
-        } else if (Config.uwsm) {
-            // By its entry, which uwsm reads for the unit's name and runs.
+        } else if (Config.uwsm && e.runInTerminal) {
+            // By its entry: uwsm finds a terminal for it.
             Quickshell.execDetached(Config.inUnit([a.id + ".desktop"]));
+        } else if (Config.uwsm && command.length > 0) {
+            // Its command, as execute() runs it, in a unit named for it. Not
+            // by its entry: uwsm turns down an id with a space in it, as
+            // Wine's have, and an entry with any small mistake.
+            const there = e.workingDirectory
+                ? ["sh", "-c", 'cd "$1"; shift; exec "$@"', "sh", e.workingDirectory] : [];
+            Quickshell.execDetached(Config.inUnit(there.concat(command), a.id));
         } else {
             e.execute();
         }

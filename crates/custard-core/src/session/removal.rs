@@ -152,6 +152,15 @@ impl Session {
             if own != text {
                 what.push(format!("{}'s own colors put back", t.name));
             }
+            // The app's shapes for libadwaita, loaded beside them.
+            let shapes = t.id == "gtk4" && colors::gtk_theme::loads_shapes(&own);
+            let own = if shapes {
+                what.push("Custard's look for libadwaita apps".into());
+                let line = colors::gtk_theme::shapes_line();
+                crate::uninstall::drop_lines(&own, |l| l == line)
+            } else {
+                own
+            };
             let after = if !t.wired {
                 own.clone()
             } else if by_a_line(t.id) && !t.line.trim().is_empty() {
@@ -280,6 +289,8 @@ impl Session {
             paths::backup(&e.path, keep)?;
             paths::write_atomic(&e.path, &e.after)?;
         }
+        // Its line is out by now, so this is only the file it loaded.
+        colors::gtk_theme::drop_shapes(&paths::apps_config_home(), keep)?;
         for c in &plan.confs {
             let left = c.take_out(keep)?;
             if c.program == "hypridle" {

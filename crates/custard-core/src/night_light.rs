@@ -232,7 +232,10 @@ fn restart() {
     }
     stop();
     // Started by Hyprland, as at login, so closing the app leaves it.
-    let _ = crate::look::eval(&format!("hl.exec_cmd(\"{PROGRAM}\")"));
+    let _ = crate::look::eval(&format!(
+        "hl.exec_cmd({})",
+        crate::model::lua_quote(&crate::uwsm::now(PROGRAM))
+    ));
 }
 
 /// What to do with hyprsunset.

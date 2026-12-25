@@ -8,6 +8,10 @@
 //! `DISPLAY`, so nothing reaches the session.
 //!
 //! cargo test -p custard-watch --test keep_nested -- --ignored
+//!
+//! Only one clipboard keeper runs for a user, so with your own running this one
+//! ends at once. Put this in front, to run the test where yours is not seen:
+//! unshare --user --map-current-user --pid --fork --mount-proc
 
 use std::collections::HashMap;
 use std::io::Write;

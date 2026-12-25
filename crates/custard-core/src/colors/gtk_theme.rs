@@ -178,16 +178,23 @@ pub fn write_shapes(config_home: &Path, look: &Look) -> Result<bool> {
 /// `gtk.css`, over the color scheme's. A `gtk.css` that is a whole theme
 /// would show through, so it is set aside; its backup is returned.
 pub fn use_shapes(config_home: &Path, look: &Look, keep: usize) -> Result<Option<PathBuf>> {
-    write_shapes(config_home, look)?;
     let css = gtk4_css(config_home);
-    let text = std::fs::read_to_string(&css).unwrap_or_default();
+    let text = crate::paths::read_or_empty(&css)?;
+    write_shapes(config_home, look)?;
     if loads_shapes(&text) {
         return Ok(None);
     }
     let line = shapes_line();
     if super::toolkits::whole_theme(&text) {
         let backup = crate::paths::backup(&css, keep.max(1))?;
-        crate::paths::write_atomic(&css, &format!("{line}\n"))?;
+        // The scheme's colors stay loaded, if they were.
+        let colors = format!("@import \"{}\";", super::targets::GTK_FILE);
+        let colors = if text.lines().any(|l| l.trim() == colors) {
+            format!("{colors}\n")
+        } else {
+            String::new()
+        };
+        crate::paths::write_atomic(&css, &format!("{colors}{line}\n"))?;
         return Ok(backup);
     }
     crate::paths::backup(&css, keep)?;
@@ -200,7 +207,7 @@ pub fn use_shapes(config_home: &Path, look: &Look, keep: usize) -> Result<Option
 /// and the file gone.
 pub fn drop_shapes(config_home: &Path, keep: usize) -> Result<()> {
     let css = gtk4_css(config_home);
-    let text = std::fs::read_to_string(&css).unwrap_or_default();
+    let text = crate::paths::read_or_empty(&css)?;
     if loads_shapes(&text) {
         crate::paths::backup(&css, keep)?;
         let line = shapes_line();
@@ -1526,6 +1533,21 @@ mod tests {
         assert_eq!(read(), before);
         drop_shapes(home, 0).unwrap();
         assert!(shapes_file(home).exists());
+        std::fs::remove_file(shapes_file(home)).unwrap();
+
+        // A whole theme is set aside; the scheme's colors stay loaded.
+        std::fs::write(&css, format!("@import \"some/theme.css\";\n{before}")).unwrap();
+        use_shapes(home, &look, 0).unwrap();
+        assert_eq!(read(), format!("@import \"hyprcustard-colors.css\";\n{}\n", shapes_line()));
+        drop_shapes(home, 0).unwrap();
+        assert_eq!(read(), "@import \"hyprcustard-colors.css\";\n");
+
+        // A file that cannot be read is left as it is, not taken for empty.
+        let latin1 = b"/* caf\xe9 */\nwindow { margin: 0; }\n";
+        std::fs::write(&css, latin1).unwrap();
+        assert!(use_shapes(home, &look, 0).is_err());
+        assert_eq!(std::fs::read(&css).unwrap(), latin1);
+        assert!(!shapes_file(home).exists());
     }
 
     #[test]

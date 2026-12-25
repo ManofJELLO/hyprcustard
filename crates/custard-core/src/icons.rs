@@ -507,7 +507,7 @@ pub fn set_cursor_theme(p: &Places, name: &str, size: u32, keep: usize) -> Resul
     // What X apps fall back to. Kept to the one line when it exists, since
     // other tools write the file too.
     let x = x_default(p);
-    let text = std::fs::read_to_string(&x).unwrap_or_default();
+    let text = paths::read_or_empty(&x)?;
     let next = if text.trim().is_empty() {
         format!("[Icon Theme]\nName=Default\nComment=Default Cursor Theme\nInherits={name}\n")
     } else {

@@ -3,6 +3,29 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.49.4
+
+- **The Overview names what you just added.** A part added there, such as the clipboard keeper, said
+  "None" until the next login. It now says what will start, and that it starts at your next login.
+- **Fixes from a bug check** of everything since 0.45.0:
+  - Default apps: turning off a login line that is part of the code around it, such as one that opens
+    a function or a table, could stop your whole config from loading. Such a line is now shown
+    without a working switch, and says why.
+  - Default apps: Flatpak apps are told apart, so a login line is named for its own app, and one
+    Flatpak app in your config no longer keeps the others from starting. When an app would still
+    start at login after its line is turned off, the page says so.
+  - The app closed itself on a config with accented letters in a command written in `[[ ]]`.
+  - The bar: Log out works when hyprcustard is not installed on the `PATH`. Under uwsm, the launcher
+    opens apps whose names uwsm turns down, such as Windows programs under Wine.
+  - Under uwsm: setting a wallpaper no longer flashes an empty background on a busy machine, or fails
+    where apps are set to start as services. hypridle and hyprsunset get units of their own when they
+    are started again, and a line with window rules (`[workspace 2 silent] firefox`) is no longer
+    changed in a way that stopped it.
+  - libadwaita apps: turning Custard on keeps your color scheme loaded, and taking hyprcustard out
+    takes it out too.
+  - A settings file that cannot be read, such as one with old accented letters, is left alone rather
+    than taken for empty and written over.
+
 ## 0.49.3
 
 - **The acrylic bar matches your windows.** In Frosted acrylic the bar and its panels were a shade

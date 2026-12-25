@@ -91,11 +91,14 @@ impl Session {
                         Error::other(format!("{file} is not part of your config"))
                     })?;
                 let next = login_apps::set_line(&part.text, number, line, on)?;
-                let what = self
+                let start = self
                     .desk
                     .config_starts
                     .iter()
                     .find(|s| s.file == file && s.number == number)
+                    .cloned();
+                let what = start
+                    .as_ref()
                     .map(|s| login_apps::config_label(s, self.desk.apps_scan.as_ref()))
                     .unwrap_or_else(|| "It".into());
                 let shown = paths::contract(&part.path);
@@ -105,8 +108,23 @@ impl Session {
                     let main_text = paths::read_to_string(&main)?;
                     self.write_split(&main, &main_text, &main_text, &[(part.clone(), next)])?;
                 }
+                // Without the line, its own entry starts it, where something
+                // starts those.
+                let scan = login_apps::Scan::read(&places);
+                let ours = self.desk.login_apps_ours;
+                let runs = login_apps::runner(&scan, &self.desk.run_lines, ours);
+                let entry = start
+                    .as_ref()
+                    .and_then(|s| login_apps::entry_beside(&scan, s))
+                    .filter(|_| runs != login_apps::Runner::Nobody);
                 Some(if on {
                     format!("{what} starts again from your next login")
+                } else if let Some(e) = entry {
+                    format!(
+                        "That line of {shown} is turned off, but {what} still starts at login: \
+                         {} asks to as well. Turn it off in the list too",
+                        e.name
+                    )
                 } else {
                     format!(
                         "{what} does not start at login any more; its line stays in {shown}, \

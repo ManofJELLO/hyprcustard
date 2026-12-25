@@ -5947,6 +5947,15 @@ mod tests {
         s.command("toolkits.adwaita", &json!({ "on": false })).unwrap();
         assert!(!file.exists());
         assert_eq!(s.state()["toolkits"]["adwaita"]["on"], json!(false));
+
+        // Taking hyprcustard out takes it out too.
+        s.command("toolkits.adwaita", &json!({ "on": true })).unwrap();
+        let plan = s.removal_plan().unwrap();
+        let css = home.join("gtk-4.0/gtk.css");
+        let edit = plan.edits.iter().find(|e| e.path == css).expect("gtk.css is in the plan");
+        assert!(!colors::gtk_theme::loads_shapes(&edit.after), "{}", edit.after);
+        assert!(edit.what.iter().any(|w| w.contains("libadwaita")), "{:?}", edit.what);
+        s.command("toolkits.adwaita", &json!({ "on": false })).unwrap();
     }
 
     /// A choice that saves at once writes itself alone: theming edits waiting

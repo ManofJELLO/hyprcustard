@@ -70,7 +70,9 @@ fn brief(command: &str) -> bool {
 }
 
 /// Whether `command` is one program with its arguments: no shell `;`, `&&`,
-/// pipe, redirection, group, open quote or `VAR=value` in front.
+/// pipe, redirection, group, open quote or `VAR=value` in front, nor
+/// Hyprland's window rules (`[workspace 2 silent] kitty`), which only count
+/// at the very start.
 pub(crate) fn simple(command: &str) -> bool {
     let mut quote: Option<char> = None;
     let mut escaped = false;
@@ -91,7 +93,7 @@ pub(crate) fn simple(command: &str) -> bool {
         }
     }
     let Some(first) = command.split_whitespace().next() else { return false };
-    quote.is_none() && !first.contains('=')
+    quote.is_none() && !first.contains('=') && !first.starts_with('[')
 }
 
 /// `command` past what starts it in a unit of its own (`uwsm app --` and
@@ -207,14 +209,42 @@ pub fn command<S: AsRef<OsStr>>(argv: &[S]) -> Command {
         .and_then(OsStr::to_str)
         .is_some_and(|n| BRIEF.contains(&n));
     if session() && !brief {
+        // A scope whatever the user presets: as a service it would run
+        // apart from the process started here, which would end at once.
         let mut c = Command::new(APP[0]);
-        c.args(&APP[1..]).args(argv);
+        c.args([APP[1], "-t", "scope", APP[2]]).args(argv);
         c
     } else {
         let mut c = Command::new(argv.first().map(AsRef::as_ref).unwrap_or(OsStr::new("true")));
         c.args(argv.iter().skip(1));
         c
     }
+}
+
+/// Wait until the process `pid`, started by [`command`], has become the
+/// program asked for: until then it is uwsm, then systemd-run, which can
+/// take most of a second on a busy machine. Not for longer than `limit`.
+pub fn wait_handed_over(pid: u32, limit: std::time::Duration) {
+    if !session() {
+        return;
+    }
+    let until = std::time::Instant::now() + limit;
+    while std::time::Instant::now() < until {
+        match std::fs::read(format!("/proc/{pid}/cmdline")) {
+            Ok(c) if handing_over(&c) => {}
+            _ => return,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Whether a `/proc/<pid>/cmdline` is still uwsm's, by itself or run by
+/// Python, or systemd-run's.
+fn handing_over(cmdline: &[u8]) -> bool {
+    cmdline.split(|b| *b == 0).take(2).any(|word| {
+        let name = word.rsplit(|b| *b == b'/').next().unwrap_or(word);
+        name == b"uwsm" || name == b"systemd-run"
+    })
 }
 
 /// Start `argv` on its own, so it outlives the caller, and do not wait for
@@ -469,9 +499,25 @@ mod tests {
             "(foot)",
             "foot 'unclosed",
             "exec foot",
+            "[workspace 2 silent] foot",
         ] {
             assert!(!wrappable(no), "{no}");
         }
+    }
+
+    #[test]
+    fn a_program_is_waited_for_until_uwsm_has_handed_over() {
+        let argv = |s: &str| s.replace(' ', "\0").into_bytes();
+        assert!(handing_over(&argv("/usr/bin/python3 /usr/bin/uwsm app -t scope -- swaybg")));
+        assert!(handing_over(&argv("/usr/bin/systemd-run --user --scope -- swaybg -i /a.png")));
+        assert!(!handing_over(&argv("swaybg -i /a.png")));
+        assert!(!handing_over(b""), "gone, or a zombie");
+    }
+
+    #[test]
+    fn a_line_with_window_rules_is_left_to_the_user() {
+        let line = "hl.exec_cmd(\"[workspace 2 silent] firefox\")";
+        assert_eq!(start(line, "[workspace 2 silent] firefox"), Start::ByHand);
     }
 
     #[test]

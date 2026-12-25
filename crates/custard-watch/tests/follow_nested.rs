@@ -9,6 +9,10 @@
 //! are printed along the way.
 //!
 //! cargo test -p custard-watch --test follow_nested -- --ignored --nocapture
+//!
+//! Only one watcher runs for a user, so with your own running this one
+//! ends at once. Put this in front, to run the test where yours is not seen:
+//! unshare --user --map-current-user --pid --fork --mount-proc
 
 use std::path::Path;
 use std::process::{Child, Command, Stdio};

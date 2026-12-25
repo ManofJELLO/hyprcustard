@@ -1056,7 +1056,7 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
             ));
         }
         let backup = crate::paths::backup(&target.config, keep)?;
-        let text = std::fs::read_to_string(&target.config).unwrap_or_default();
+        let text = crate::paths::read_or_empty(&target.config)?;
         let file = target.file.to_string_lossy();
         let next = if target.id == "kvantum" {
             toolkits::ini_set(&text, "General", &[("theme", KVANTUM_THEME)])
@@ -1074,7 +1074,7 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
         // A whole theme in gtk.css: kept as a backup, and a new gtk.css
         // that only loads the colors takes its place.
         let backup = crate::paths::backup(&target.config, keep.max(1))?;
-        let text = std::fs::read_to_string(&target.config).unwrap_or_default();
+        let text = crate::paths::read_or_empty(&target.config)?;
         let mut next = format!("{}\n", target.line);
         if target.id == "gtk4" && gtk_theme::loads_shapes(&text) {
             next.push_str(&format!("{}\n", gtk_theme::shapes_line()));
@@ -1088,7 +1088,7 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
                 "there is no palette to copy into starship.toml yet: apply a scheme first",
             ));
         };
-        let text = std::fs::read_to_string(&target.config).unwrap_or_default();
+        let text = crate::paths::read_or_empty(&target.config)?;
         let next = starship::splice(&text, &colors)?;
         let backup = crate::paths::backup(&target.config, keep)?;
         crate::paths::write_atomic(&target.config, &next)?;
@@ -1119,7 +1119,7 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
         return Ok(None);
     }
     let backup = crate::paths::backup(&target.config, keep)?;
-    let text = std::fs::read_to_string(&target.config).unwrap_or_default();
+    let text = crate::paths::read_or_empty(&target.config)?;
     let wired = if target.id == "rofi" {
         after_theme(&text, &target.line)
     } else if target.place == "at the top of" {

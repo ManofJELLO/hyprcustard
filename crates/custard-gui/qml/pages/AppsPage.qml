@@ -262,8 +262,13 @@ Item {
                         // A line that runs several commands has no one name.
                         label: configRow.start.named ? configRow.start.name : "Several commands"
                         hint: App.lineIn(configRow.start) + ":  " + (configRow.start.text || "")
+                              + (configRow.start.alone === false
+                                 ? "\nPart of the code around it, so change it in the file." : "")
 
                         Toggle {
+                            // One that opens a function or a table, say,
+                            // cannot be commented out by itself.
+                            enabled: configRow.start.alone !== false
                             checked: configRow.start.on === true
                             onToggled: App.run("apps.configStart", {
                                 file: configRow.start.file,

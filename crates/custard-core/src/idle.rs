@@ -262,7 +262,10 @@ fn restart() -> Result<()> {
     }
     stop()?;
     // Started by Hyprland, as at login, so closing the app leaves it.
-    crate::look::eval("hl.exec_cmd(\"hypridle\")")
+    crate::look::eval(&format!(
+        "hl.exec_cmd({})",
+        crate::model::lua_quote(&crate::uwsm::now("hypridle"))
+    ))
 }
 
 /// What to do with the running hypridle.

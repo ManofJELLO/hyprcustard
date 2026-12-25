@@ -66,6 +66,11 @@ pub struct ConfigStart {
     pub program: Option<String>,
     /// What a terminal it starts runs in it, such as `btop` in `kitty btop`.
     pub inside: Option<String>,
+    /// The Flatpak app it starts, by id, where the program is `flatpak`.
+    pub flatpak: Option<String>,
+    /// Whether it can be commented out without breaking the code around it
+    /// ([`alone`]).
+    pub alone: bool,
 }
 
 /// The lines of `text` that start something at login, those turned off
@@ -87,18 +92,23 @@ pub fn config_starts(text: &str) -> Vec<ConfigStart> {
             }
         })
         .collect();
+    let alone = alone(text);
     crate::desktop::lines(&unmarked)
         .into_iter()
         .filter(Line::at_login)
         .map(|l| {
-            let command = crate::uwsm::past_launcher(l.command());
+            let command = crate::uwsm::past_launcher(past_rules(l.command()));
             let program = crate::uwsm::simple(command)
                 .then(|| program(command))
                 .flatten()
                 .map(|p| base(&p).to_string());
             let inside = program.as_deref().and_then(|p| run_inside(command, p));
+            let on = !off.contains(&l.number);
             ConfigStart {
-                on: !off.contains(&l.number),
+                on,
+                alone: !on || alone.contains(&l.number),
+                flatpak: apps::flatpak_id(command)
+                    .filter(|_| program.as_deref() == Some("flatpak")),
                 number: l.number,
                 text: l.text,
                 file: l.file,
@@ -107,6 +117,111 @@ pub fn config_starts(text: &str) -> Vec<ConfigStart> {
             }
         })
         .collect()
+}
+
+/// `command` past the window rules Hyprland takes in front of one:
+/// `[workspace 2 silent] kitty`.
+fn past_rules(command: &str) -> &str {
+    let c = command.trim_start();
+    c.strip_prefix('[').and_then(|r| r.split_once(']')).map_or(c, |(_, rest)| rest.trim_start())
+}
+
+/// The lines of `text`, a Lua config, that can each be commented out with
+/// the rest still reading as it did: whole statements, or several, not one
+/// that opens or closes a call, a table or a function, nor a value in one.
+/// A hyprlang `exec-once = …` always can.
+fn alone(text: &str) -> BTreeSet<usize> {
+    let b = text.as_bytes();
+    let mut out = BTreeSet::new();
+    // What is open: `(`, `{`, `[`, or `b` for a block an `end` closes.
+    let mut open: Vec<u8> = Vec::new();
+    // The last thing read before this line, as far as it matters: whether
+    // it leaves a statement unfinished (`local x =`).
+    let mut unfinished = false;
+    let (mut number, mut start) = (1, 0);
+    // This line so far: what was open as it began, the least open since,
+    // and whether anything speaks against it.
+    let (mut before, mut least, mut bad) = (Vec::new(), 0, false);
+    let mut i = 0;
+    while i <= b.len() {
+        if i == b.len() || b[i] == b'\n' {
+            let hyprlang = text[start..i].trim_start().starts_with("exec-once");
+            if hyprlang || (!bad && !unfinished && open == before && least == before.len()) {
+                out.insert(number);
+            }
+            (number, start) = (number + 1, i + 1);
+            before.clone_from(&open);
+            least = open.len();
+            // Between brackets it is a value or an argument, not a statement.
+            bad = unfinished || open.last().is_some_and(|o| *o != b'b');
+            i += 1;
+            continue;
+        }
+        let c = b[i];
+        let rest = &b[i..];
+        if rest.starts_with(b"--") && !rest.starts_with(b"--[[") {
+            i += rest.iter().position(|c| *c == b'\n').unwrap_or(rest.len());
+            continue;
+        }
+        if rest.starts_with(b"[[") || rest.starts_with(b"--[[") {
+            // A long string or comment: no line it runs over stands alone.
+            let end = rest.windows(2).position(|w| w == b"]]").map_or(rest.len(), |e| e + 2);
+            let lines = rest[..end].iter().filter(|c| **c == b'\n').count();
+            if lines > 0 {
+                number += lines;
+                start = i + rest[..end].iter().rposition(|c| *c == b'\n').unwrap_or(0) + 1;
+                bad = true;
+            }
+            unfinished &= rest.starts_with(b"--");
+            i += end;
+            continue;
+        }
+        match c {
+            b'"' | b'\'' => {
+                i += 1;
+                while i < b.len() && b[i] != c && b[i] != b'\n' {
+                    i += if b[i] == b'\\' && b.get(i + 1).is_some_and(|n| *n != b'\n') {
+                        2
+                    } else {
+                        1
+                    };
+                }
+                i += usize::from(b.get(i) == Some(&c));
+                unfinished = false;
+                continue;
+            }
+            b'(' | b'{' | b'[' => open.push(c),
+            b')' | b'}' | b']' => {
+                open.pop();
+            }
+            _ if c.is_ascii_alphabetic() || c == b'_' => {
+                let len = rest
+                    .iter()
+                    .position(|c| !c.is_ascii_alphanumeric() && *c != b'_')
+                    .unwrap_or(rest.len());
+                match &rest[..len] {
+                    b"function" | b"do" | b"then" | b"repeat" => open.push(b'b'),
+                    b"end" | b"until" | b"elseif" => {
+                        open.pop();
+                    }
+                    // Without it, what follows joins the branch before it.
+                    b"else" if open.len() <= before.len() => bad = true,
+                    _ => {}
+                }
+                least = least.min(open.len());
+                unfinished = matches!(&rest[..len], b"and" | b"or" | b"not" | b"return");
+                i += len;
+                continue;
+            }
+            _ => {}
+        }
+        least = least.min(open.len());
+        if !c.is_ascii_whitespace() {
+            unfinished = matches!(c, b'=' | b'.' | b',' | b'+' | b'-' | b'*' | b'/' | b'<' | b'>');
+        }
+        i += 1;
+    }
+    out
 }
 
 /// The program `command` hands to `program` to run, where `program` is a
@@ -131,6 +246,12 @@ pub fn set_line(text: &str, number: usize, expected: &str, on: bool) -> Result<S
     };
     if found.on == on {
         return Ok(text.to_string());
+    }
+    if !on && !found.alone {
+        return Err(Error::other(
+            "That line is part of the code around it, so it cannot be turned off by itself. Take \
+             the command out of your config there",
+        ));
     }
     let mut out = String::with_capacity(text.len() + OFF.len());
     for (i, piece) in split_keep(text).into_iter().enumerate() {
@@ -195,6 +316,13 @@ pub struct Entry {
     pub hidden_by_us: bool,
     /// A file for it is outside the user's folder too.
     pub system: bool,
+}
+
+impl Entry {
+    /// The Flatpak app it starts, by id, if it is one.
+    fn flatpak(&self) -> Option<String> {
+        apps::flatpak_id(&self.exec).filter(|_| self.program == "flatpak")
+    }
 }
 
 /// What was found.
@@ -315,9 +443,24 @@ pub fn dex_lines(lines: &[Line]) -> Vec<Line> {
         .collect()
 }
 
-/// A line of the user's config that starts `entry`'s program already.
+/// A line of the user's config that starts `entry`'s program already: its
+/// app, where that is Flatpak's.
 pub fn started_by<'a>(entry: &Entry, lines: &'a [Line]) -> Option<&'a Line> {
-    lines.iter().find(|l| l.runs(&entry.program))
+    let flatpak = entry.flatpak();
+    let word = flatpak.as_deref().unwrap_or(&entry.program);
+    lines.iter().find(|l| l.runs(word))
+}
+
+/// The entry that starts what `start`, a line of the user's, does: with the
+/// line turned off, it is this that starts it.
+pub fn entry_beside<'a>(scan: &'a Scan, start: &ConfigStart) -> Option<&'a Entry> {
+    scan.entries.iter().find(|e| {
+        e.on && e.installed
+            && match (&start.flatpak, e.flatpak()) {
+                (None, None) => start.program.as_ref() == Some(&e.program),
+                (mine, theirs) => *mine == theirs,
+            }
+    })
 }
 
 /// The entries to start: on, installed, and not started by a line of the
@@ -464,6 +607,9 @@ pub fn command(entry: &Entry, apps: Option<&apps::Scan>) -> Option<Vec<String>> 
 /// A terminal running a program is called by both, as "btop in kitty".
 pub fn config_label(start: &ConfigStart, apps: Option<&apps::Scan>) -> String {
     let Some(p) = &start.program else { return start.text.clone() };
+    if let Some(id) = &start.flatpak {
+        return apps.and_then(|a| a.flatpak_name(id)).unwrap_or(id).to_string();
+    }
     let name = apps.and_then(|a| a.name_for(p)).unwrap_or(p);
     match &start.inside {
         Some(inside) if apps.is_some_and(|a| a.is_terminal(p)) => format!("{inside} in {name}"),
@@ -535,6 +681,7 @@ pub fn view(
             "number": s.number,
             "text": s.text,
             "on": s.on,
+            "alone": s.alone,
             "name": config_label(s, apps),
             "named": s.program.is_some(),
         })).collect::<Vec<_>>(),
@@ -651,6 +798,83 @@ mod tests {
         assert!(scan.entries[0].on && !scan.entries[0].mine);
         let after = std::fs::read_to_string(places.config[1].join("autostart/n.desktop")).unwrap();
         assert_eq!(after, system);
+    }
+
+    #[test]
+    fn only_a_line_of_its_own_turns_off() {
+        let text = "\
+hl.exec_cmd(\"kitty\", {
+    workspace = 2,
+})
+hl.exec_cmd(\"foot\", { workspace = 3 }) -- mine
+hl.on(\"hyprland.start\", function() hl.exec_cmd(\"waybar\")
+    hl.exec_cmd(\"dunst\")
+    if x then hl.exec_cmd(\"a\") else hl.exec_cmd(\"b\") end
+    if y then
+        hl.exec_cmd(\"c (\")
+    else hl.exec_cmd(\"d\")
+    end
+    hl.exec_cmd(\"e\") end)
+local pid =
+    hl.exec_cmd(\"f\")
+both(1,
+    hl.exec_cmd(\"g\")
+)
+hl.exec_cmd([[h]])
+hl.exec_cmd([[i
+    exec j]])
+hl.exec_cmd(\"k\")
+";
+        let on: Vec<usize> =
+            config_starts(text).into_iter().filter(|s| s.alone).map(|s| s.number).collect();
+        assert_eq!(on, [4, 6, 7, 9, 18, 21]);
+        for s in config_starts(text) {
+            let off = set_line(text, s.number, &s.text, false);
+            assert_eq!(off.is_ok(), s.alone, "{}", s.text);
+            // Off, it can always be turned on again.
+            if let Ok(off) = off {
+                let s = config_starts(&off).into_iter().find(|o| o.number == s.number).unwrap();
+                assert!(!s.on && s.alone);
+                assert_eq!(set_line(&off, s.number, &s.text, true).unwrap(), text);
+            }
+        }
+    }
+
+    #[test]
+    fn flatpak_apps_and_window_rules_are_told_apart() {
+        let text = "hl.exec_cmd(\"flatpak run --branch=stable com.spotify.Client\")\n\
+                    hl.exec_cmd(\"[workspace 2 silent] uwsm app -- firefox\")\n";
+        let starts = config_starts(text);
+        assert_eq!(starts[0].flatpak.as_deref(), Some("com.spotify.Client"));
+        assert_eq!(config_label(&starts[0], None), "com.spotify.Client");
+        assert_eq!(config_label(&starts[1], None), "firefox");
+
+        let entry = |name: &str, exec: &str| Entry {
+            id: format!("{name}.desktop"),
+            name: name.into(),
+            exec: exec.into(),
+            program: base(&program(exec).unwrap()).into(),
+            on: true,
+            installed: true,
+            ..Default::default()
+        };
+        let scan = Scan {
+            entries: vec![
+                entry("Bottles", "/usr/bin/flatpak run com.usebottles.bottles"),
+                entry("Spotify", "/usr/bin/flatpak run com.spotify.Client"),
+                entry("Firefox", "firefox %u"),
+            ],
+            ..Default::default()
+        };
+        // One Flatpak app's line does not start them all.
+        let lines = crate::desktop::lines(text);
+        let left: Vec<&str> = to_start(&scan, &lines).iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(left, ["Bottles"]);
+        // And with its line off, it is its own entry that starts it.
+        assert_eq!(entry_beside(&scan, &starts[0]).unwrap().name, "Spotify");
+        assert_eq!(entry_beside(&scan, &starts[1]).unwrap().name, "Firefox");
+        let other = config_starts("hl.exec_cmd(\"dunst\")\n");
+        assert!(entry_beside(&scan, &other[0]).is_none());
     }
 
     #[test]

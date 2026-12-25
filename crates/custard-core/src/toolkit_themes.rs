@@ -442,7 +442,7 @@ pub fn custard_popup_opacity(config_home: &Path) -> u8 {
 /// Set that opacity. Open Qt apps use it from their next popup.
 pub fn set_custard_popup_opacity(config_home: &Path, percent: u8, keep: usize) -> Result<()> {
     let path = custard_conf(config_home);
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let text = paths::read_or_empty(&path)?;
     let value = percent.clamp(30, 100).to_string();
     if ini_get(&text, "Popups", "opacity").as_deref() == Some(value.as_str()) {
         return Ok(());
@@ -518,7 +518,7 @@ pub fn set_custard_look(config_home: &Path, look: &CustardLook, keep: usize) -> 
         return Err(Error::other(format!("Custard has no look called {:?}", look.look)));
     }
     let path = custard_conf(config_home);
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let text = paths::read_or_empty(&path)?;
     let (lo, hi) = CUSTARD_ACRYLIC_OPACITIES;
     let opacity = look.opacity.clamp(lo, hi).to_string();
     let skip = look.skip.join(", ");
@@ -558,7 +558,7 @@ pub fn use_gtk(config_home: &Path, id: &str, keep: usize) -> Result<()> {
 /// is not the theme chosen. Returns the qt5ct/qt6ct configs changed.
 pub fn use_kvantum(config_home: &Path, theme: &str, keep: usize) -> Result<Vec<String>> {
     let path = config_home.join("Kvantum/kvantum.kvconfig");
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let text = paths::read_or_empty(&path)?;
     if ini_get(&text, "General", "theme").as_deref() != Some(theme) {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;

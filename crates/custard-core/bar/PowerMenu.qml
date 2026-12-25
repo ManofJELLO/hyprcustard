@@ -91,7 +91,7 @@ PanelWindow {
         const command = Config.power[a.id] ?? "";
         hide();
         if (command !== "")
-            Quickshell.execDetached(["sh", "-c", command]);
+            Quickshell.execDetached(Config.powerArgv(command));
     }
 
     function uptimeText() {

@@ -455,9 +455,9 @@ fn concat_terms(expr: &str) -> Option<Vec<&str>> {
             }
         } else if c == b'"' || c == b'\'' {
             quote = Some(c);
-        } else if expr[i..].starts_with("--") {
+        } else if b[i..].starts_with(b"--") {
             break;
-        } else if expr[i..].starts_with("..") {
+        } else if b[i..].starts_with(b"..") {
             terms.push(expr[start..i].trim());
             i += 2;
             start = i;
@@ -523,6 +523,9 @@ mod tests {
         assert_eq!(resolve(text, 2, "top"), None);
         assert_eq!(resolve(text, 5, "\"open"), None);
         assert_eq!(resolve(text, 5, "f(terminal)"), None);
+        // Nor is one in long brackets, whatever its letters.
+        assert_eq!(resolve(text, 5, "[[notify-send Ol\u{e1}]]"), None);
+        assert_eq!(resolve(text, 5, "terminal .. \" \u{d6}\"").as_deref(), Some("kitty \u{d6}"));
     }
 
     fn home() -> &'static Path {

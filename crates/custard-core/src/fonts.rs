@@ -212,7 +212,7 @@ pub fn set(
 /// Whether the file changed.
 fn set_desktop(config_home: &Path, families: Option<(&str, &str)>, keep: usize) -> Result<bool> {
     let path = fonts_conf(config_home);
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let text = paths::read_or_empty(&path)?;
     let next = with_block(&text, families);
     if next == text {
         return Ok(false);

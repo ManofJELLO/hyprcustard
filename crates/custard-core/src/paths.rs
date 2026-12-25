@@ -453,8 +453,27 @@ pub fn read_to_string(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|e| Error::io(path, e))
 }
 
+/// The text of a file about to be written again: empty where there is none
+/// yet. One that is there and cannot be read (not UTF-8, no permission) is
+/// an error, not an empty file: writing it again would lose what it holds.
+pub fn read_or_empty(path: &Path) -> Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        other => other.map_err(|e| Error::io(path, e)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_an_empty_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("gtk.css");
+        assert_eq!(super::read_or_empty(&file).unwrap(), "");
+        std::fs::write(&file, b"/* caf\xe9 */").unwrap();
+        assert!(super::read_or_empty(&file).is_err());
+    }
+
     #[test]
     fn a_write_through_a_symlink_lands_in_the_file_it_points_to() {
         // As GNU Stow links a dotfiles repo into ~/.config.

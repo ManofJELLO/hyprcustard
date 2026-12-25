@@ -682,6 +682,8 @@ pub fn run(steps: &[Step]) -> Result<()> {
                         .process_group(0)
                         .spawn()
                         .map_err(|e| Error::other(format!("could not start {}: {e}", argv[0])))?;
+                    // What follows is timed from the program's own start.
+                    crate::uwsm::wait_handed_over(child.id(), Duration::from_secs(5));
                     started.push((argv[0].clone(), child));
                 }
                 Step::Run(argv) => {

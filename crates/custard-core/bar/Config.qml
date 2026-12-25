@@ -180,6 +180,17 @@ Singleton {
     function has(id) { return root.modules.indexOf(id) >= 0; }
     // An app the bar opens, as a shell command.
     function run(command) { if (command !== "") Quickshell.execDetached(inUnit(["sh", "-c", command])); }
+    // One of the power menu's commands, as the program and arguments to run.
+    // The usual Log out goes to the custard-watch bar.json names, which may
+    // not be on PATH; without any, it ends the session as that would.
+    function powerArgv(command) {
+        if (command !== "custard-watch --logout")
+            return ["sh", "-c", command];
+        return ["sh", "-c",
+                '[ -x "$1" ] && exec "$1" --logout; command -v custard-watch >/dev/null && exec custard-watch --logout; '
+                + (root.uwsm ? "exec uwsm stop" : "hyprctl dispatch 'hl.dsp.exit()' || hyprctl dispatch exit"),
+                "sh", root.watcher];
+    }
 
     // Whether the session runs under uwsm: Hyprland runs in uwsm's
     // compositor service, wayland-wm@<id>.service. uwsm asks that apps start
@@ -192,6 +203,10 @@ Singleton {
         onExited: code => root.uwsm = code === 0
     }
     // `argv`, for a program that keeps running, started in a unit of its own
-    // under uwsm.
-    function inUnit(argv) { return root.uwsm ? ["uwsm", "app", "--"].concat(argv) : argv; }
+    // under uwsm, named `name` if given.
+    function inUnit(argv, name) {
+        if (!root.uwsm)
+            return argv;
+        return ["uwsm", "app"].concat(name ? ["-a", name] : [], ["--"], argv);
+    }
 }

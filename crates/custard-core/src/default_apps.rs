@@ -539,6 +539,14 @@ fn launch_of(exec: &str, program: &str) -> (Vec<String>, String) {
     (vec![program.to_string()], base(program).to_string())
 }
 
+/// The Flatpak app `command` runs, by its id: `com.spotify.Client` in
+/// `flatpak run --branch=stable com.spotify.Client`.
+pub(crate) fn flatpak_id(command: &str) -> Option<String> {
+    let mut words = words(command).into_iter().skip_while(|w| base(w) != "flatpak").skip(1);
+    words.by_ref().find(|w| w == "run")?;
+    words.find(|w| !w.starts_with('-'))
+}
+
 /// The command Flatpak exports for app `id`, for the user or the system.
 fn flatpak_export(id: &str) -> Option<String> {
     if cfg!(test) {
@@ -1208,10 +1216,27 @@ impl Scan {
 
 impl Scan {
     /// What the app that starts `program` calls itself, where one is
-    /// installed and in the menu.
+    /// installed and in the menu. Of several that do, the one that starts it
+    /// with nothing more, as LibreOffice's own entry does beside Writer's;
+    /// none where that does not tell them apart.
     pub fn name_for(&self, program: &str) -> Option<&str> {
         let program = base(program);
-        self.menu().into_iter().find(|a| base(&a.program) == program).map(|a| a.name.as_str())
+        let of: Vec<&App> =
+            self.menu().into_iter().filter(|a| base(&a.program) == program).collect();
+        let plain = || of.iter().filter(|a| bare(&a.exec).len() == 1).collect::<Vec<_>>();
+        match (of.as_slice(), plain().as_slice()) {
+            ([one], _) => Some(&one.name),
+            (_, [one]) => Some(&one.name),
+            _ => None,
+        }
+    }
+
+    /// What the Flatpak app `id` calls itself, where it is in the menu.
+    pub fn flatpak_name(&self, id: &str) -> Option<&str> {
+        self.menu()
+            .into_iter()
+            .find(|a| flatpak_id(&a.exec).as_deref() == Some(id))
+            .map(|a| a.name.as_str())
     }
 
     /// Whether `program` is a terminal's.
@@ -1319,6 +1344,33 @@ pub fn env_lines(tree: &config_tree::Tree) -> Vec<(String, usize, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_several_apps_share_is_not_named_for_the_first() {
+        let app = |name: &str, exec: &str| {
+            // Of a program every machine has: one that is not there is left out.
+            let text = format!("[Desktop Entry]\nType=Application\nName={name}\nExec=sh\n");
+            let id = format!("{name}.desktop");
+            let app = App::parse(&id, &text, &[]).unwrap();
+            (id, App { exec: exec.into(), program: program(exec).unwrap(), ..app })
+        };
+        let scan = Scan {
+            apps: [
+                app("Base", "libreoffice --base %U"),
+                app("LibreOffice", "libreoffice %U"),
+                app("Bottles", "flatpak run com.usebottles.bottles"),
+                app("Spotify", "flatpak run com.spotify.Client @@u %U @@"),
+                app("Foot", "foot"),
+            ]
+            .into_iter()
+            .collect(),
+            ..Default::default()
+        };
+        assert_eq!(scan.name_for("libreoffice"), Some("LibreOffice"));
+        assert_eq!(scan.name_for("/usr/bin/foot"), Some("Foot"));
+        assert_eq!(scan.name_for("flatpak"), None);
+        assert_eq!(scan.flatpak_name("com.spotify.Client"), Some("Spotify"));
+    }
 
     const LIST: &str = "# mine\n[Default Applications]\ntext/plain=gone.desktop\n\
         image/png=view.desktop\nx-scheme-handler/claude=other.desktop\n\n\
