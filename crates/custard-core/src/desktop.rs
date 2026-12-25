@@ -90,6 +90,8 @@ const HISTORIES: &[&str] = &["cliphist", "clipse", "copyq", "clipman", "clipvaul
 /// hyprcustard's clipboard keeper, as it runs and as a line starts it. Among
 /// the running programs it goes by this whole line.
 const KEEPER: &str = "custard-watch --keep-clipboard";
+/// What to call it, beside other clipboard programs.
+const KEEPER_NAME: &str = "hyprcustard's clipboard keeper";
 
 /// Where programs live that are not meant to be typed.
 const LIBEXEC: &[&str] = &["/usr/lib", "/usr/libexec", "/usr/local/lib", "/usr/local/libexec"];
@@ -566,7 +568,9 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
     let added = started(config);
     let find = Finder { scan, lines, known };
     for p in &mut out {
-        p.added = added.iter().any(|(id, _)| id == p.id);
+        let commands: Vec<&str> =
+            added.iter().filter(|(id, _)| id == p.id).map(|(_, c)| c.as_str()).collect();
+        p.added = !commands.is_empty();
         match p.id {
             "bar" => find.bar(p),
             "notifications" => find.notifications(p),
@@ -585,12 +589,41 @@ pub fn parts(scan: Option<&Scan>, lines: &[Line], known: &Known, config: &str) -
             _ => find.portal(p),
         }
         // Added, and waiting for the next login: not a problem.
+        let keeper = commands.contains(&KEEPER);
         if p.added && p.tone != Tone::Ok {
+            // Named for what was added: nothing runs yet to be found by, or
+            // it is another program of the user's that is not running.
+            if p.by.is_empty() || keeper {
+                p.by = added_name(&commands);
+            }
             p.set(Tone::Off, "starts at login");
-            p.detail = format!("You added {} here, and it starts at your next login.", p.by);
+            let what = if keeper { KEEPER_NAME } else { &p.by };
+            p.detail = format!("You added {what} here, and it starts at your next login.");
+        } else if keeper && !scan.runs(KEEPER) {
+            // Beside a program that already runs, which stays the card's name.
+            p.detail = format!(
+                "{} is running. You added {KEEPER_NAME} here, and it starts at your next login.",
+                p.by
+            );
         }
     }
     out
+}
+
+/// What to call the program `commands`, one part's in the block, start.
+fn added_name(commands: &[&str]) -> String {
+    if commands.iter().any(|c| *c == KEEPER || *c == crate::login_apps::COMMAND) {
+        return "hyprcustard".into();
+    }
+    // cliphist is started by wl-paste, which watches for it.
+    if let Some(name) = HISTORIES.iter().find(|n| commands.iter().any(|c| has_word(c, n))) {
+        return name.to_string();
+    }
+    // The others are the program alone, by name or path, or a unit that
+    // systemctl starts: the last word either way.
+    let last = commands.first().and_then(|c| c.split_whitespace().last()).unwrap_or_default();
+    let name = last.rsplit('/').next().unwrap_or(last);
+    name.strip_suffix(".service").unwrap_or(name).into()
 }
 
 fn part(
@@ -1232,7 +1265,7 @@ pub fn set_started(text: &str, id: &str, commands: &[String]) -> Result<String> 
 /// the clipboard keeper, which a part offers beside a program already there.
 pub fn what_starts(part: &Part, commands: &[String]) -> String {
     if commands.iter().any(|c| c == KEEPER) {
-        "hyprcustard's clipboard keeper".into()
+        KEEPER_NAME.into()
     } else if commands.iter().any(|c| c == crate::login_apps::COMMAND) {
         "The apps that ask to start at login".into()
     } else if part.by.is_empty() {
@@ -1512,6 +1545,54 @@ mod tests {
         assert_eq!(what_starts(&part, &[KEEPER.into()]), "hyprcustard's clipboard keeper");
         let added = set_started("", "clipboard", &[KEEPER.into()]).unwrap();
         assert_eq!(started_by(&added, "clipboard"), [KEEPER]);
+    }
+
+    #[test]
+    fn a_part_just_added_is_named_before_it_runs() {
+        let known = Known::default();
+        let card = |scan: &Scan, own: &str, id: &str, commands: &[&str]| {
+            let commands: Vec<String> = commands.iter().map(|c| c.to_string()).collect();
+            get(scan, &set_started(own, id, &commands).unwrap(), &known, id)
+        };
+        let mut scan = Scan {
+            installed: set(&["cliphist", "wl-paste", "custard-watch"]),
+            ..Default::default()
+        };
+        let p = card(&scan, "", "clipboard", &[KEEPER]);
+        assert_eq!(brief(&p), ("hyprcustard", "starts at login", Tone::Off));
+        assert_eq!(
+            p.detail,
+            "You added hyprcustard's clipboard keeper here, and it starts at your next login."
+        );
+        // Not for a program of the user's that is not running.
+        let own = "hl.exec_cmd(\"wl-paste --watch cliphist store\")\n";
+        assert_eq!(card(&scan, own, "clipboard", &[KEEPER]).by, "hyprcustard");
+
+        // cliphist's watchers are cliphist, not wl-paste.
+        let p = card(&scan, "", "clipboard", &["wl-paste --type text --watch cliphist store"]);
+        assert_eq!(brief(&p), ("cliphist", "starts at login", Tone::Off));
+        assert!(p.detail.contains("added cliphist here"), "{}", p.detail);
+
+        // Beside a history that runs already, that one keeps the card.
+        scan.watching = set(&["cliphist"]);
+        let p = card(&scan, "", "clipboard", &[KEEPER]);
+        assert_eq!(brief(&p), ("cliphist", "running", Tone::Ok));
+        assert!(p.detail.contains("You added hyprcustard's clipboard keeper"), "{}", p.detail);
+        // And once it runs, nothing is waiting.
+        scan.running = set(&[KEEPER]);
+        let p = card(&scan, "", "clipboard", &[KEEPER]);
+        assert_eq!(brief(&p), ("hyprcustard", "running", Tone::Ok));
+        assert!(!p.detail.contains("next login"), "{}", p.detail);
+
+        // Nothing found for the part at all: still the program added.
+        let bare = Scan::default();
+        for (id, command, name) in [
+            ("idle", "hypridle", "hypridle"),
+            ("polkit", "/usr/lib/polkit-gnome/polkit-gnome-agent", "polkit-gnome-agent"),
+            ("polkit", "systemctl --user start hyprpolkitagent.service", "hyprpolkitagent"),
+        ] {
+            assert_eq!(card(&bare, "", id, &[command]).by, name);
+        }
     }
 
     #[test]
