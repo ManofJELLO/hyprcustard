@@ -124,6 +124,8 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("WirelessModule.qml", include_str!("../bar/WirelessModule.qml").as_bytes()),
     ("WirelessPanel.qml", include_str!("../bar/WirelessPanel.qml").as_bytes()),
     ("SoundPanel.qml", include_str!("../bar/SoundPanel.qml").as_bytes()),
+    ("SoundChoice.qml", include_str!("../bar/SoundChoice.qml").as_bytes()),
+    ("SoundChooser.qml", include_str!("../bar/SoundChooser.qml").as_bytes()),
     ("SoundSlider.qml", include_str!("../bar/SoundSlider.qml").as_bytes()),
     ("Keyboard.qml", include_str!("../bar/Keyboard.qml").as_bytes()),
     ("KeyboardModule.qml", include_str!("../bar/KeyboardModule.qml").as_bytes()),
@@ -618,6 +620,9 @@ pub struct Machine {
     /// which the sound panel reads and switches a card's profile with: a
     /// Bluetooth headset between headphones and headset.
     pub profiles: bool,
+    /// Whether `pw-metadata` and `pw-dump` (PipeWire) are there, which the
+    /// sound panel sends an app to a device of its own with.
+    pub routes: bool,
     /// What the battery and the notification panel's settings need, for the page to say what is missing.
     pub laptop: Laptop,
     /// udisks' udisksctl, which the notification panel's drives work with.
@@ -809,6 +814,7 @@ impl Machine {
             lock,
             sound_player: first(SOUND_PLAYERS),
             profiles: paths::which("pw-dump").is_some() && paths::which("wpctl").is_some(),
+            routes: paths::which("pw-metadata").is_some() && paths::which("pw-dump").is_some(),
             laptop,
             udisks: paths::which("udisksctl").is_some(),
         }
@@ -1052,6 +1058,7 @@ pub fn settings_json(settings: &BarSettings, machine: &Machine) -> serde_json::V
     out["level_popup"] = json!(settings.level_popup);
     out["sound_panel"] = json!(settings.sound_panel);
     out["profile_tools"] = json!(machine.profiles);
+    out["route_tools"] = json!(machine.routes);
     out["wifi_app"] = json!(machine.wifi_app.clone().unwrap_or_default());
     out
 }
@@ -1840,6 +1847,7 @@ mod tests {
             lock: Some("hyprlock".into()),
             sound_player: Some("pw-play".into()),
             profiles: true,
+            routes: true,
             laptop: Laptop::default(),
             udisks: true,
         };
@@ -1866,6 +1874,7 @@ mod tests {
         assert_eq!(j["volume_tiger"], "orange");
         assert_eq!(j["sound_panel"], true, "the bar's own panel unless turned off");
         assert_eq!(j["profile_tools"], true, "the headset switch, with pw-dump and wpctl there");
+        assert_eq!(j["route_tools"], true, "each app's own device, with pw-metadata there");
         assert_eq!(j["wifi_app"], "iwgtk");
         assert_eq!(j["power"]["lock"], "hyprlock");
         assert_eq!(j["power"]["reboot"], "systemctl reboot");

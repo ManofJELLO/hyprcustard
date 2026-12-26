@@ -3,6 +3,13 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## Unreleased
+
+- **Each app on its own output.** With more than one output, the bar's sound panel now says where each
+  app plays. Click that to send it to another, such as music to the speakers and a call to the headset;
+  an app that records gets the same for microphones. The choice is remembered for the next time the app
+  plays, holds when a headset drops out and comes back, and Default undoes it.
+
 ## 0.51.0
 
 - **Colors for Claude Code.** The Colors page can write Claude Code a theme from your scheme. Its own

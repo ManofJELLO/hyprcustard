@@ -9,7 +9,8 @@ import Quickshell.Widgets
 // The bar's sound panel, in the bar's style: the output and the input, each
 // with its volume and a choice of device when there is more than one, a
 // Bluetooth headset's headphones or headset switch, and the apps playing or
-// recording, each with its own volume. Right-click on
+// recording, each with its own volume and, when there is more than one
+// device, where it plays or what it records from. Right-click on
 // the volume opens it under the volume (unless the Bar page has it run a
 // mixer instead), and so does `qs ipc -p <this folder> call sound toggle`.
 //
@@ -27,7 +28,10 @@ PanelWindow {
     // The middle of the volume module on its screen, or -1: the right side.
     property real atX: -1
 
-    // The rows, as they were when the panel opened: [{ id, node }].
+    // The rows, as they were when the panel opened: [{ node }], and for an
+    // app { node, sink, routed }: whether it plays to an output (or records
+    // from one) rather than from an input, and whether there was more than
+    // one device for it, so its row has the line that says which.
     property var outputs: []
     property var inputs: []
     property var apps: []
@@ -55,7 +59,15 @@ PanelWindow {
     Timer {
         id: dumpSoon
         interval: 400
-        onTriggered: if (Config.profileTools && Config.soundPanel) dump.running = true
+        onTriggered: {
+            if (!Config.soundPanel || !(Config.profileTools || Config.routeTools))
+                return;
+            // One already under way may have missed what changed.
+            if (dump.running)
+                dumpSoon.restart();
+            else
+                dump.running = true;
+        }
     }
     onAudioChanged: dumpSoon.restart()
     Component.onCompleted: dumpSoon.restart()
@@ -67,6 +79,8 @@ PanelWindow {
         } catch (e) {
             return;
         }
+        if (Config.routeTools)
+            root.sendBack(all);
         const out = [];
         for (const o of all) {
             if (o.type !== "PipeWire:Interface:Device" || !o.info)
@@ -98,6 +112,37 @@ PanelWindow {
         root.bluetooth = out;
     }
 
+    // The names of the devices seen, by serial.
+    property var serials: ({})
+    // An app is sent to a device by its serial, and one that comes back (a
+    // headset turned on again, or switched to its microphone and back) has a
+    // new one, which WirePlumber matches with the app only the next time the
+    // app plays. So send the apps still asking for the old one to the new.
+    function sendBack(all) {
+        const now = {}, devices = {};
+        for (const o of all) {
+            const p = o.type === "PipeWire:Interface:Node" && o.info ? o.info.props || {} : {};
+            if (!/^Audio\/(Sink|Source|Duplex)/.test(p["media.class"] || "") || !p["node.name"])
+                continue;
+            now[p["object.serial"]] = p["node.name"];
+            devices[p["node.name"]] = p["object.serial"];
+        }
+        const seen = Object.assign({}, root.serials, now);
+        root.serials = seen;
+        for (const o of all) {
+            if (o.type !== "PipeWire:Interface:Metadata" || (o.props || {})["metadata.name"] !== "default")
+                continue;
+            for (const m of o.metadata || []) {
+                const old = String(m.value);
+                if (m.key !== "target.object" || now[old] !== undefined || seen[old] === undefined)
+                    continue;
+                const back = devices[seen[old]];
+                if (back !== undefined)
+                    root.ask(m.subject, back);
+            }
+        }
+    }
+
     // A profile's kind, by the names PipeWire's Bluetooth support gives
     // them: a2dp-sink… and bap-sink… play only (headphones);
     // headset-head-unit… and the duplex ones have the microphone too
@@ -126,6 +171,98 @@ PanelWindow {
         dumpSoon.restart();
     }
 
+    // What was asked for each app, by its node's id: { object, node }, from
+    // PipeWire's "target.object" and "target.node". WirePlumber goes by them,
+    // and remembers an app's for the next time it plays. Followed while the
+    // panel is open, since another mixer may change them too.
+    property var targets: ({})
+    property bool targetsRead: false
+    Process {
+        running: root.open && Config.routeTools
+        command: ["pw-metadata", "-m"]
+        onStarted: {
+            root.targets = {};
+            root.targetsRead = false;
+        }
+        stdout: SplitParser {
+            onRead: line => root.readTarget(line)
+        }
+    }
+
+    function readTarget(line) {
+        root.targetsRead = true;
+        const m = line.match(/^(update|remove): id:(\d+) (?:all keys|key:'([^']*)'(?: value:'(.*)' type:)?)/);
+        if (!m)
+            return;
+        const key = { "target.object": "object", "target.node": "node" }[m[3]];
+        if (m[3] !== undefined && !key)
+            return;
+        const all = Object.assign({}, root.targets);
+        const one = Object.assign({}, all[m[2]]);
+        if (m[1] === "update")
+            one[key] = m[4];
+        else if (key)
+            delete one[key];
+        if (m[1] === "remove" && !key)
+            delete all[m[2]];
+        else
+            all[m[2]] = one;
+        root.targets = all;
+    }
+
+    function isTrue(v) { return v === true || v === "true" || v === "1"; }
+    // Whether an app's stream goes to an output, or listens to what one
+    // plays (a visualizer, a screen recorder), rather than to an input.
+    function toSink(n) {
+        return (n.type & PwNodeType.AudioInStream) !== PwNodeType.AudioInStream
+            || root.isTrue((n.properties || {})["stream.capture.sink"]);
+    }
+    function defaultOf(sink) { return sink ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource; }
+    // An app may say that it is not to be moved.
+    function movable(n) {
+        const p = n.properties || {};
+        return !root.isTrue(p["node.dont-move"]) && !root.isTrue(p["node.dont-reconnect"]);
+    }
+
+    // The device chosen for an app, or null: the default, which is also
+    // where it goes while the chosen one is not there. As WirePlumber works
+    // it out: what was asked for, else what the app itself asks for.
+    function targetOf(n) {
+        const p = n.properties || {};
+        const asked = root.isTrue(p["node.dont-move"]) ? {} : (root.targets[n.id] || {});
+        let want = asked.object, byId = false;
+        if (want === undefined && asked.node !== undefined) {
+            want = asked.node;
+            byId = true;
+        }
+        if (want === undefined)
+            want = p["target.object"];
+        if (want === undefined) {
+            want = p["node.target"];
+            byId = true;
+        }
+        if (want === undefined || want === null || String(want) === "" || String(want) === "-1")
+            return null;
+        want = String(want);
+        const all = root.devices(root.toSink(n));
+        if (!/^\d+$/.test(want))
+            return all.find(d => d.name === want) ?? null;
+        return all.find(d => String(byId ? d.id : (d.properties || {})["object.serial"]) === want) ?? null;
+    }
+
+    // Send an app to a device, or back to the default (null), now and the
+    // next time it plays. By the device's serial: WirePlumber saves the
+    // choice only for one given so.
+    function sendTo(n, device) {
+        const serial = device ? (device.properties || {})["object.serial"] : -1;
+        if (root.audio.indexOf(n) < 0 || serial === undefined)
+            return;
+        root.ask(n.id, serial);
+    }
+    function ask(id, serial) {
+        Quickshell.execDetached(["pw-metadata", "--", String(id), "target.object", String(serial), "Spa:Id"]);
+    }
+
     // Every audio node PipeWire has now.
     readonly property var audio: Pipewire.nodes.values.filter(n => n && n.audio)
     function devices(sink) { return root.audio.filter(n => !n.isStream && n.isSink === sink); }
@@ -139,11 +276,18 @@ PanelWindow {
     }
 
     // Bound while the panel is open, so their names and volumes are known.
-    PwObjectTracker { objects: root.open || root.visible ? root.audio : [] }
+    // The apps are bound before it opens too: whether one listens to an
+    // output, which decides if its row has a second line, is only known then.
+    PwObjectTracker {
+        objects: root.open || root.visible ? root.audio
+               : Config.soundPanel && Config.routeTools ? root.streams() : []
+    }
 
     readonly property int pad: Theme.panelRoom
     readonly property int gap: 14
     readonly property int rowHeight: Math.round(Theme.fontSize * 2.5)
+    // An app's second line: where it plays.
+    readonly property int routeHeight: Math.round(Theme.fontSize * 2)
     readonly property int labelHeight: Math.round(Theme.fontSize * 2.1)
     readonly property int sectionGap: 10
     readonly property int hintHeight: Math.round(Theme.fontSize * 1.7)
@@ -163,7 +307,8 @@ PanelWindow {
         return root.sectionHeight(root.outputs.length) + root.sectionGap
              + (root.btRows.length > 0 ? root.btHeight(root.btRows.length) + root.sectionGap : 0)
              + root.sectionHeight(root.inputs.length) + root.sectionGap
-             + root.labelHeight + Math.max(1, root.apps.length) * root.rowHeight;
+             + root.labelHeight + Math.max(1, root.apps.length) * root.rowHeight
+             + root.apps.filter(r => r.routed).length * root.routeHeight;
     }
 
     function toggleAt(screen, x) {
@@ -190,9 +335,17 @@ PanelWindow {
 
     function take() {
         const rows = list => list.map(n => ({ node: n }));
+        chooser.open = false;
         root.outputs = rows(root.devices(true));
         root.inputs = rows(root.devices(false));
-        root.apps = rows(root.streams());
+        root.apps = root.streams().map(n => {
+            const sink = root.toSink(n);
+            return {
+                node: n,
+                sink: sink,
+                routed: Config.routeTools && (sink ? root.outputs : root.inputs).length > 1
+            };
+        });
         root.btRows = root.bluetooth.map(b => b.key);
         root.frozenHeight = Math.min(root.maxHeight,
                                      2 * root.pad + 2 * root.gap + 2 * root.rowHeight + 8 + root.listHeight());
@@ -270,7 +423,10 @@ PanelWindow {
         focus: true
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Escape) {
-                root.hide();
+                if (chooser.open)
+                    chooser.open = false;
+                else
+                    root.hide();
                 event.accepted = true;
             }
         }
@@ -522,77 +678,110 @@ PanelWindow {
     }
 
     // One of a section's devices, chosen when it is the default.
-    component DeviceRow: Item {
+    component DeviceRow: SoundChoice {
         id: dev
-        property var panel: null
         required property var modelData
         property bool sink: true
         readonly property var node: modelData.node
-        readonly property bool gone: !dev.panel || dev.panel.audio.indexOf(modelData.node) < 0
-        readonly property bool chosen: !dev.gone && dev.node === (dev.sink ? Pipewire.defaultAudioSink
-                                                                            : Pipewire.defaultAudioSource)
         property string kept: ""
         readonly property string live: dev.gone ? "" : dev.panel?.nameOf(dev.node)
         onLiveChanged: if (dev.live !== "") dev.kept = dev.live
         Component.onCompleted: dev.kept = dev.live
 
-        width: parent ? parent.width : 0
-        height: dev.panel?.rowHeight
-        opacity: dev.gone ? 0.45 : 1
+        label: dev.kept
+        gone: !dev.panel || dev.panel.audio.indexOf(dev.node) < 0
+        chosen: !dev.gone && dev.node === dev.panel.defaultOf(dev.sink)
+        onPicked: {
+            if (dev.chosen)
+                return;
+            if (dev.sink)
+                Pipewire.preferredDefaultAudioSink = dev.node;
+            else
+                Pipewire.preferredDefaultAudioSource = dev.node;
+        }
+    }
+
+    // Where an app plays, or what it records from, as the second line of its
+    // row: a click opens the list to choose from.
+    component RouteLine: Item {
+        id: route
+        property var panel: null
+        property var node: null
+        property bool sink: true
+        property bool gone: false
+        // Its list is open.
+        property bool open: false
+        // An app that may not be moved: its line only says where it is, by
+        // what it is linked to, since it stays there when the default changes.
+        readonly property bool plain: !route.gone && !route.panel?.movable(route.node)
+        // (Not PwNodeLinkTracker: it takes an app for a device, and finds none.)
+        readonly property var linked: {
+            const l = route.plain ? Pipewire.linkGroups.values.find(g => g && (g.source === route.node
+                                                                              || g.target === route.node)) : null;
+            return !l ? null : l.source === route.node ? l.target : l.source;
+        }
+        readonly property var target: route.gone ? null : route.panel?.targetOf(route.node)
+        readonly property bool active: !route.gone && !route.plain
+        readonly property string live: route.gone || !route.panel?.targetsRead ? ""
+            : route.plain ? route.panel.nameOf(route.linked)
+            : route.target ? route.panel.nameOf(route.target)
+            : "Default · " + route.panel.nameOf(route.panel.defaultOf(route.sink))
+        property string kept: ""
+        onLiveChanged: if (route.live !== "") route.kept = route.live
+        Component.onCompleted: route.kept = route.live
+        signal pressed()
+
+        height: route.panel?.routeHeight ?? 0
 
         Item {
-            anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
+            anchors { fill: parent; topMargin: 1; bottomMargin: 3 }
             Rectangle {
-                visible: !Config.shaped && (dev.chosen || devHover.hovered)
+                visible: !Config.shaped && !route.plain
                 anchors.fill: parent
                 radius: 2
-                color: dev.chosen ? Theme.glass(Theme.selection)
-                                  : Qt.rgba(Theme.selection.r, Theme.selection.g, Theme.selection.b,
-                                            Config.opacity * 0.6)
-            }
-            Rectangle {
-                visible: dev.chosen && !Config.shaped
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: 3
-                color: Theme.aqua
+                color: routeHover.hovered || route.open ? Qt.rgba(Theme.selection.r, Theme.selection.g, Theme.selection.b,
+                                                    Config.opacity * 0.6)
+                                          : Theme.glass(Theme.hardBackground)
             }
             Neu {
-                visible: Config.shaped && (dev.chosen || devHover.hovered)
+                visible: Config.shaped && !route.plain
                 anchors.fill: parent
-                sunk: (dev.chosen || devHover.hovered) !== Theme.raiseChosen
+                sunk: (routeHover.hovered || route.open) !== Theme.raiseChosen
                 depth: Theme.depthSmall
                 radius: 6
-                lit: dev.chosen
             }
             Text {
                 anchors {
                     left: parent.left
-                    leftMargin: 12
-                    right: parent.right
-                    rightMargin: 12
+                    leftMargin: route.plain ? 0 : 10
+                    right: arrow.left
+                    rightMargin: 8
                     verticalCenter: parent.verticalCenter
                 }
-                text: dev.kept + (dev.gone ? " (gone)" : "")
+                text: route.kept
                 elide: Text.ElideRight
-                color: dev.chosen && Config.brutal ? Theme.ink
-                     : dev.chosen && Config.shaped ? Theme.aqua : Theme.foreground
+                color: route.target && !route.plain ? Theme.foreground : Theme.dim
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize - 1
+            }
+            Text {
+                id: arrow
+                visible: route.active
+                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                text: Config.glyphs ? String.fromCodePoint(0xf0140) : "▾"
+                color: Theme.dim
                 font.family: Theme.font
                 font.pixelSize: Theme.fontSize
             }
-            HoverHandler {
-                id: devHover
-                enabled: !dev.gone
-                cursorShape: Qt.PointingHandCursor
-            }
-            TapHandler {
-                enabled: !dev.gone && !dev.chosen
-                onTapped: {
-                    if (dev.sink)
-                        Pipewire.preferredDefaultAudioSink = dev.node;
-                    else
-                        Pipewire.preferredDefaultAudioSource = dev.node;
-                }
-            }
+        }
+        HoverHandler {
+            id: routeHover
+            enabled: route.active
+            cursorShape: Qt.PointingHandCursor
+        }
+        TapHandler {
+            enabled: route.active
+            onTapped: route.pressed()
         }
     }
 
@@ -604,7 +793,7 @@ PanelWindow {
         property string title: ""
         property var rows: []
         property bool sink: true
-        readonly property var node: section.sink ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource
+        readonly property var node: section.panel?.defaultOf(section.sink) ?? null
 
         width: parent ? parent.width : 0
 
@@ -692,6 +881,8 @@ PanelWindow {
                 // are not cut off at its edges otherwise.
                 clip: contentHeight > height
                 boundsBehavior: Flickable.StopAtBounds
+                // Under the open list of devices, nothing lights up.
+                enabled: !chooser.open
 
                 Column {
                     id: body
@@ -771,45 +962,62 @@ PanelWindow {
                             onLiveIconChanged: if (app.liveIcon !== "") app.icon = app.liveIcon
 
                             width: body.width
-                            height: root.rowHeight
+                            height: root.rowHeight + (app.modelData.routed ? root.routeHeight : 0)
                             opacity: app.gone ? 0.45 : 1
 
-                            IconImage {
-                                id: appIcon
-                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                                implicitSize: Math.round(Theme.fontSize * 1.4)
-                                source: app.icon
-                                visible: app.icon !== ""
-                                asynchronous: true
-                            }
-                            Text {
-                                id: appName
-                                anchors {
-                                    left: parent.left
-                                    leftMargin: Math.round(Theme.fontSize * 1.4) + 8
-                                    verticalCenter: parent.verticalCenter
+                            Item {
+                                id: top
+                                width: parent.width
+                                height: root.rowHeight
+                                IconImage {
+                                    id: appIcon
+                                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                    implicitSize: Math.round(Theme.fontSize * 1.4)
+                                    source: app.icon
+                                    visible: app.icon !== ""
+                                    asynchronous: true
                                 }
-                                width: root.nameWidth
-                                text: (Config.glyphs && !app.gone && root.recording(app.node)
-                                       ? String.fromCodePoint(0xf036c) + " " : "")
-                                      + (app.kept !== "" ? app.kept : "An app")
-                                      + (app.gone ? " (gone)" : "")
-                                elide: Text.ElideRight
-                                color: Theme.foreground
-                                font.family: Theme.font
-                                font.pixelSize: Theme.fontSize
+                                Text {
+                                    id: appName
+                                    anchors {
+                                        left: parent.left
+                                        leftMargin: Math.round(Theme.fontSize * 1.4) + 8
+                                        verticalCenter: parent.verticalCenter
+                                    }
+                                    width: root.nameWidth
+                                    text: (Config.glyphs && !app.gone && root.recording(app.node)
+                                           ? String.fromCodePoint(0xf036c) + " " : "")
+                                          + (app.kept !== "" ? app.kept : "An app")
+                                          + (app.gone ? " (gone)" : "")
+                                    elide: Text.ElideRight
+                                    color: Theme.foreground
+                                    font.family: Theme.font
+                                    font.pixelSize: Theme.fontSize
+                                }
+                                VolumeRow {
+                                    panel: root
+                                    anchors {
+                                        left: appName.right
+                                        leftMargin: 10
+                                        right: parent.right
+                                        verticalCenter: parent.verticalCenter
+                                    }
+                                    node: app.node
+                                    mic: !app.gone && root.recording(app.node)
+                                    active: !app.gone
+                                }
                             }
-                            VolumeRow {
+                            RouteLine {
+                                id: line
+                                visible: app.modelData.routed
                                 panel: root
-                                anchors {
-                                    left: appName.right
-                                    leftMargin: 10
-                                    right: parent.right
-                                    verticalCenter: parent.verticalCenter
-                                }
+                                anchors { top: top.bottom; left: parent.left; right: parent.right }
+                                anchors.leftMargin: Math.round(Theme.fontSize * 1.4) + 8
                                 node: app.node
-                                mic: !app.gone && root.recording(app.node)
-                                active: !app.gone
+                                sink: app.gone ? app.modelData.sink : root.toSink(app.node)
+                                gone: app.gone
+                                open: chooser.open && chooser.node === app.node
+                                onPressed: chooser.show(app.node, line.sink, app, line)
                             }
                         }
                     }
@@ -837,6 +1045,12 @@ PanelWindow {
                     label: "Show"
                     onPressed: root.take()
                 }
+            }
+
+            SoundChooser {
+                id: chooser
+                anchors.fill: parent
+                panel: root
             }
         }
     }

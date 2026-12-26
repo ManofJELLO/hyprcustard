@@ -792,10 +792,14 @@ Item {
                     hint: page.choice.sound_panel !== false
                           ? "The bar's own panel, in its style: the output and the input with their "
                             + "devices, a Bluetooth headset's headphones or headset switch, and each app "
-                            + "playing or recording with its own volume."
+                            + "playing or recording with its own volume and, when there is more than one "
+                            + "device, which one it uses."
                             + (page.bar.profileTools ? ""
                                : " The headset switch needs pw-dump and wpctl (the pipewire and "
                                  + "wireplumber packages).")
+                            + (page.bar.routeTools ? ""
+                               : " Choosing a device for each app needs pw-metadata and pw-dump "
+                                 + "(the pipewire package).")
                           : "Runs the mixer below."
                     Dropdown {
                         width: 260

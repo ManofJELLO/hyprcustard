@@ -815,6 +815,7 @@ impl Session {
             "nerdFont": machine.nerd_font,
             "mixerFound": machine.mixer,
             "profileTools": machine.profiles,
+            "routeTools": machine.routes,
             "bluetoothFound": machine.bluetooth,
             "wifiAppFound": machine.wifi_app,
             "terminalFound": machine.terminal,

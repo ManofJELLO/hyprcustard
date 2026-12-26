@@ -1936,3 +1936,504 @@ fn the_clipboard_history_lists_copies_and_puts_one_back() {
     let bad: Vec<&str> = text.lines().filter(|l| l.contains("Launcher.qml")).collect();
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// A PipeWire and WirePlumber of the test's own, with made-up devices and no
+/// hardware (WirePlumber's `policy` profile looks for none), and what plays
+/// on it. Stopped when dropped.
+struct Sound {
+    children: Vec<Child>,
+    dir: tempfile::TempDir,
+    bus: String,
+}
+
+impl Drop for Sound {
+    fn drop(&mut self) {
+        for child in self.children.iter_mut().rev() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Sound {
+    fn start(bus: &Bus) -> Sound {
+        let dir = tempfile::tempdir().unwrap();
+        let conf = dir.path().join("config/pipewire/pipewire.conf.d");
+        std::fs::create_dir_all(&conf).unwrap();
+        for d in ["run", "state", "data"] {
+            std::fs::create_dir_all(dir.path().join(d)).unwrap();
+        }
+        // A microphone is PipeWire's test tone: a null sink called a source
+        // fails to start, and Quickshell connects anew on such an error.
+        let node = |name: &str, says: &str, class: &str| {
+            let factory =
+                if class == "Audio/Sink" { "support.null-audio-sink" } else { "audiotestsrc" };
+            format!(
+                "{{ factory = adapter args = {{ factory.name = {factory} \
+                 node.name = \"{name}\" node.description = \"{says}\" media.class = {class} \
+                 audio.position = [ FL FR ] object.linger = true }} }}\n"
+            )
+        };
+        let text = [
+            node("speakers", "Desk Speakers", "Audio/Sink"),
+            node("headset", "Test Headset", "Audio/Sink"),
+            node("tv", "A Television With A Very Long Name Digital Stereo (HDMI 2)", "Audio/Sink"),
+            node("mic_a", "Webcam Mic", "Audio/Source"),
+            node("mic_b", "Headset Mic", "Audio/Source"),
+        ];
+        std::fs::write(
+            conf.join("10-test.conf"),
+            format!(
+                "context.spa-libs = {{ audiotestsrc = audiotestsrc/libspa-audiotestsrc }}\n\
+                 context.objects = [\n{}]\n",
+                text.concat()
+            ),
+        )
+        .unwrap();
+        // Ten minutes of nothing, to play.
+        let bytes = 48_000u32 * 2 * 600;
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF");
+        wav.extend((36 + bytes).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend(1u16.to_le_bytes());
+        wav.extend(1u16.to_le_bytes());
+        wav.extend(48_000u32.to_le_bytes());
+        wav.extend(96_000u32.to_le_bytes());
+        wav.extend(2u16.to_le_bytes());
+        wav.extend(16u16.to_le_bytes());
+        wav.extend(b"data");
+        wav.extend(bytes.to_le_bytes());
+        wav.resize(wav.len() + bytes as usize, 0);
+        std::fs::write(dir.path().join("silence.wav"), wav).unwrap();
+
+        let mut sound = Sound { children: Vec::new(), dir, bus: bus.address.clone() };
+        sound.run("pipewire", &[]);
+        std::thread::sleep(Duration::from_secs(1));
+        sound.run("wireplumber", &["-p", "policy"]);
+        wait_for(8, || {
+            sound.nodes().iter().any(|n| n["info"]["props"]["node.name"] == "mic_b").then_some(())
+        })
+        .expect("the devices are there");
+        std::thread::sleep(Duration::from_millis(800));
+        sound
+    }
+
+    fn command(&self, program: &str) -> Command {
+        let mut c = Command::new(program);
+        c.env("PIPEWIRE_RUNTIME_DIR", self.dir.path().join("run"))
+            .env("XDG_CONFIG_HOME", self.dir.path().join("config"))
+            .env("XDG_STATE_HOME", self.dir.path().join("state"))
+            .env("XDG_DATA_HOME", self.dir.path().join("data"))
+            .env("DBUS_SESSION_BUS_ADDRESS", &self.bus)
+            .env("DBUS_SYSTEM_BUS_ADDRESS", &self.bus)
+            .env_remove("PIPEWIRE_REMOTE")
+            .env_remove("PULSE_SERVER")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        c
+    }
+
+    fn run(&mut self, program: &str, args: &[&str]) {
+        let child = self.command(program).args(args).spawn();
+        self.children.push(child.unwrap_or_else(|e| panic!("start {program}: {e}")));
+    }
+
+    /// Start an app that plays or records, under `name`, with more of a
+    /// stream's properties.
+    fn app(&mut self, program: &str, name: &str, props: &str) {
+        let props = format!("{{ application.name = \"{name}\" node.name = \"{name}\" {props} }}");
+        let file = if program == "pw-play" { "silence.wav" } else { "recorded.wav" };
+        let file = self.dir.path().join(file).display().to_string();
+        self.run(program, &["-P", &props, &file]);
+    }
+
+    fn stop_last(&mut self) {
+        let mut child = self.children.pop().unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    /// Take a device away.
+    fn unplug(&self, device: &str) {
+        let all = self.nodes();
+        let node = all.iter().find(|n| n["info"]["props"]["node.name"] == device);
+        let id = node.unwrap_or_else(|| panic!("{device} is there"))["id"].to_string();
+        assert!(self.command("pw-cli").args(["destroy", &id]).status().unwrap().success());
+    }
+
+    /// A device turns up, or comes back: the same name, with a new serial.
+    fn plug(&self, device: &str, says: &str) {
+        let props = format!(
+            "{{ factory.name = support.null-audio-sink node.name = \"{device}\" \
+             node.description = \"{says}\" media.class = Audio/Sink \
+             audio.position = [ FL FR ] object.linger = true }}"
+        );
+        let made = self.command("pw-cli").args(["create-node", "adapter", &props]).status();
+        assert!(made.unwrap().success());
+    }
+
+    fn app_id(&self, app: &str) -> String {
+        let all = self.nodes();
+        all.iter().find(|n| n["info"]["props"]["node.name"] == app).unwrap()["id"].to_string()
+    }
+
+    /// A device's serial, by the name people see.
+    fn serial(&self, says: &str) -> String {
+        let all = self.nodes();
+        let node = all.iter().find(|n| n["info"]["props"]["node.description"] == says).unwrap();
+        node["info"]["props"]["object.serial"].to_string()
+    }
+
+    fn set_default(&self, device: &str) {
+        let all = self.nodes();
+        let node = all.iter().find(|n| n["info"]["props"]["node.name"] == device).unwrap();
+        let id = node["id"].to_string();
+        assert!(self.command("wpctl").args(["set-default", &id]).status().unwrap().success());
+    }
+
+    fn nodes(&self) -> Vec<serde_json::Value> {
+        let out = self.command("pw-dump").stdout(Stdio::piped()).output().unwrap();
+        serde_json::from_slice(&out.stdout).unwrap_or_default()
+    }
+
+    /// The device an app's stream is linked to.
+    fn device_of(&self, app: &str) -> Option<String> {
+        let all = self.nodes();
+        let name = |id: &serde_json::Value| {
+            let n = all.iter().find(|n| &n["id"] == id)?;
+            Some(n["info"]["props"]["node.name"].as_str()?.to_string())
+        };
+        all.iter().filter(|n| n["type"] == "PipeWire:Interface:Link").find_map(|l| {
+            let from = name(&l["info"]["output-node-id"])?;
+            let to = name(&l["info"]["input-node-id"])?;
+            if from == app {
+                Some(to)
+            } else if to == app {
+                Some(from)
+            } else {
+                None
+            }
+        })
+    }
+
+    #[track_caller]
+    fn plays_on(&self, app: &str, device: &str) {
+        let mut last = None;
+        let there = wait_for(5, || {
+            last = self.device_of(app);
+            (last.as_deref() == Some(device)).then_some(())
+        });
+        assert!(there.is_some(), "{app} is on {last:?}, not {device}");
+    }
+}
+
+/// With more than one output, each app in the sound panel says where it
+/// plays, and a click on that opens a list to choose from: the sound goes
+/// there, stays there the next time the app plays, and Default gives it back.
+/// Real clicks, on a PipeWire of the test's own.
+///
+/// An app follows its device when that goes and comes back, one that may not
+/// be moved says where it really is, and a long list opens at the one in use.
+#[test]
+#[ignore = "starts a nested Hyprland, Quickshell and PipeWire"]
+fn an_app_is_sent_to_a_device_of_its_own() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let program = bar::program().expect("Quickshell is installed");
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("config");
+    let config = dir.path().join("nested.lua");
+    std::fs::write(
+        &config,
+        "hl.monitor({ output = \"WAYLAND-1\", disabled = true })\n\
+         hl.monitor({ output = \"\", mode = \"1600x900\", position = \"0x0\", scale = 1 })\n\
+         hl.config({ misc = { background_color = \"rgba(808080ff)\", disable_hyprland_logo = true,\n\
+                              disable_splash_rendering = true } })\n",
+    )
+    .unwrap();
+    // What an app's second line says: after its name, its mute and percent.
+    let route = |all: &str, app: &str| {
+        let at = all.lines().position(|l| l.contains(app)).expect("the app is listed");
+        all.lines().nth(at + 3).unwrap().split('|').next().unwrap().to_string()
+    };
+    let scheme = named::builtins().iter().find(|n| n.id == "nord").unwrap().scheme();
+    let machine = Machine { nerd_font: true, routes: true, ..Default::default() };
+    let bus = private_bus();
+    let nested = start_hyprland(&config);
+    for style in ["neumorphic", "acrylic", "neubrutalism", "flat"] {
+        let mut sound = Sound::start(&bus);
+        // One that may not be moved, one that listens to an output, one that
+        // records, and one that plays, last in the list.
+        sound.app("pw-play", "Fixed", "node.dont-reconnect = true");
+        sound.app("pw-record", "Visualizer", "stream.capture.sink = true");
+        sound.app("pw-record", "Recorder", "");
+        sound.app("pw-play", "Music", "");
+        for (app, device) in [
+            ("Fixed", "speakers"),
+            ("Visualizer", "speakers"),
+            ("Recorder", "mic_a"),
+            ("Music", "speakers"),
+        ] {
+            sound.plays_on(app, device);
+        }
+
+        let settings = BarSettings { style: style.into(), ..Default::default() };
+        bar::install(&home, &settings, &machine, &scheme).unwrap();
+        let shell = bar::dir(&home).join("shell.qml");
+        let text = std::fs::read_to_string(&shell).unwrap();
+        let end = text.rfind('}').unwrap();
+        // Finds what is on the panel by its text, and clicks it.
+        std::fs::write(
+            &shell,
+            format!(
+                r#"import QtTest
+{}
+    Item {{
+        id: finder
+        TestCase {{ id: tc; when: false }}
+        function all(item) {{
+            if (!item.visible || item.opacity === 0) return [];
+            let out = typeof item.text === "string" && item.text !== "" ? [item] : [];
+            for (const c of item.children) out = out.concat(all(c));
+            return out;
+        }}
+    }}
+    IpcHandler {{
+        target: "test"
+        // Scrolls the panel to its foot.
+        function foot(): void {{
+            const find = item => {{
+                if (item.contentY !== undefined) return item;
+                for (const c of item.children) {{ const f = find(c); if (f) return f; }}
+                return null;
+            }};
+            const list = find(soundWindow.contentItem);
+            list.contentY = Math.max(0, list.contentHeight - list.height);
+        }}
+        function texts(): string {{
+            return finder.all(soundWindow.contentItem).map(t => {{
+                const p = t.mapToItem(null, 0, 0);
+                return [t.text, Math.round(p.x), Math.round(p.y)].join("|");
+            }}).join("\n");
+        }}
+        // The first `text` after the one that has `after` in it, or the
+        // last on the panel.
+        function click(after: string, text: string): string {{
+            const found = finder.all(soundWindow.contentItem);
+            const from = after === "" ? 0 : found.findIndex(t => t.text.indexOf(after) >= 0);
+            const hits = found.slice(Math.max(0, from)).filter(t => t.text === text);
+            const it = after === "" ? hits[hits.length - 1] : hits[0];
+            if (from < 0 || !it) return "none";
+            tc.mouseClick(it, it.width / 2, it.height / 2);
+            return "ok";
+        }}
+    }}
+}}
+"#,
+                &text[..end]
+            ),
+        )
+        .unwrap();
+        let log_path = dir.path().join(format!("qs-{style}.log"));
+        let log = std::fs::File::create(&log_path).unwrap();
+        let mut qs = sound
+            .command(program.to_str().unwrap())
+            .arg("-p")
+            .arg(bar::dir(&home))
+            .env("WAYLAND_DISPLAY", &nested.socket)
+            .env("HYPRLAND_INSTANCE_SIGNATURE", &nested.sig)
+            .env("QT_QPA_PLATFORM", "wayland")
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .expect("start Quickshell");
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let call = |args: &[&str]| {
+                let out = Command::new(&program)
+                    .args(["ipc", "--pid", &qs.id().to_string(), "call"])
+                    .args(args)
+                    .env("WAYLAND_DISPLAY", &nested.socket)
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "{args:?}: {out:?}");
+                String::from_utf8_lossy(&out.stdout).trim().to_string()
+            };
+            let texts = || {
+                std::thread::sleep(Duration::from_millis(500));
+                call(&["test", "texts"])
+            };
+            let click = |after: &str, text: &str| {
+                assert_eq!(
+                    call(&["test", "click", after, text]),
+                    "ok",
+                    "{style}: {after} {text} in\n{}",
+                    call(&["test", "texts"])
+                );
+                std::thread::sleep(Duration::from_millis(500));
+            };
+            // Where the panel's own texts are, without the list over it.
+            let shown = |name: &str| {
+                let all = texts();
+                shot(&nested.socket, &format!("sound-{name}-{style}"));
+                all
+            };
+            wait_for(6, || (!bar_layers(&nested.sig).is_empty()).then_some(()))
+                .expect("the bar is up");
+            std::thread::sleep(Duration::from_millis(1500));
+            call(&["sound", "open"]);
+            std::thread::sleep(Duration::from_millis(700));
+            let before = shown("panel");
+            let count = |all: &str, text: &str| {
+                all.lines().filter(|l| l.split('|').next() == Some(text)).count()
+            };
+            assert_eq!(count(&before, "Default · Desk Speakers"), 2, "{style}:\n{before}");
+            assert_eq!(count(&before, "Default · Webcam Mic"), 1, "{style}:\n{before}");
+
+            // The app that may not be moved has no list.
+            click("Fixed", "Desk Speakers");
+            assert_eq!(texts(), before, "{style}: Fixed opens nothing");
+
+            // The list opens over the panel: nothing in
+            // the panel has moved.
+            click("Music", "Default · Desk Speakers");
+            let open = shown("list");
+            assert!(open.starts_with(&before), "{style}: moved:\n{before}\n\n{open}");
+            assert_eq!(count(&open, "Default"), 1, "{style}:\n{open}");
+            // A click elsewhere closes it, and does no more than that.
+            click("Output", "Test Headset");
+            assert_eq!(texts(), before, "{style}: closed again");
+            sound.plays_on("Music", "speakers");
+
+            click("Music", "Default · Desk Speakers");
+            click("", "Test Headset");
+            sound.plays_on("Music", "headset");
+            sound.plays_on("Visualizer", "speakers");
+            let moved = shown("moved");
+            assert_eq!(count(&moved, "Test Headset"), 2, "{style}: its line says so\n{moved}");
+            assert_eq!(count(&moved, "Default"), 0, "{style}: the list has closed\n{moved}");
+
+            // One that listens to an output is given outputs, one that
+            // records, inputs.
+            click("Visualizer", "Default · Desk Speakers");
+            click("", "Test Headset");
+            sound.plays_on("Visualizer", "headset");
+            click("Recorder", "Default · Webcam Mic");
+            click("", "Headset Mic");
+            sound.plays_on("Recorder", "mic_b");
+
+            // It stays where it is when the default changes, and says so.
+            sound.set_default("tv");
+            sound.plays_on("Fixed", "speakers");
+            let fixed = texts();
+            assert_eq!(route(&fixed, "Fixed"), "Desk Speakers", "{style}:\n{fixed}");
+            sound.set_default("speakers");
+            call(&["sound", "close"]);
+        }));
+        let again = result.is_ok().then(|| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                // The next time it plays, it goes where it was sent.
+                std::thread::sleep(Duration::from_millis(1500));
+                sound.stop_last();
+                sound.app("pw-play", "Music", "");
+                sound.plays_on("Music", "headset");
+                let call = |args: &[&str]| {
+                    let out = Command::new(&program)
+                        .args(["ipc", "--pid", &qs.id().to_string(), "call"])
+                        .args(args)
+                        .env("WAYLAND_DISPLAY", &nested.socket)
+                        .output()
+                        .unwrap();
+                    std::thread::sleep(Duration::from_millis(700));
+                    String::from_utf8_lossy(&out.stdout).trim().to_string()
+                };
+                call(&["sound", "open"]);
+                let all = call(&["test", "texts"]);
+                // The output, the visualizer's and the music's.
+                assert_eq!(
+                    all.lines().filter(|l| l.starts_with("Test Headset|")).count(),
+                    3,
+                    "{style}: read when it opens\n{all}"
+                );
+                assert_eq!(call(&["test", "click", "Music", "Test Headset"]), "ok");
+                shot(&nested.socket, &format!("sound-chosen-{style}"));
+                assert_eq!(call(&["test", "click", "", "Default"]), "ok");
+                sound.plays_on("Music", "speakers");
+
+                // Sent to a device that goes and comes back, it follows.
+                assert_eq!(call(&["test", "click", "Music", "Default · Desk Speakers"]), "ok");
+                assert_eq!(call(&["test", "click", "", "Test Headset"]), "ok");
+                sound.plays_on("Music", "headset");
+                std::thread::sleep(Duration::from_millis(800));
+                call(&["sound", "close"]);
+                sound.unplug("headset");
+                sound.plays_on("Music", "speakers");
+                std::thread::sleep(Duration::from_millis(800));
+                sound.plug("headset", "Test Headset");
+                sound.plays_on("Music", "headset");
+                // Given back while the device is away, it does not.
+                sound.unplug("headset");
+                sound.plays_on("Music", "speakers");
+                std::thread::sleep(Duration::from_millis(800));
+                call(&["sound", "open"]);
+                assert_eq!(call(&["test", "click", "Music", "Default · Desk Speakers"]), "ok");
+                std::thread::sleep(Duration::from_millis(500));
+                assert_eq!(call(&["test", "click", "", "Default"]), "ok");
+                sound.plug("headset", "Test Headset");
+                std::thread::sleep(Duration::from_millis(1500));
+                sound.plays_on("Music", "speakers");
+                call(&["sound", "close"]);
+
+                // More devices than the list has room for.
+                for i in 0..24 {
+                    sound.plug(&format!("extra{i}"), &format!("Extra {i}"));
+                }
+                std::thread::sleep(Duration::from_millis(1500));
+                call(&["sound", "open"]);
+                call(&["test", "foot"]);
+                assert_eq!(call(&["test", "click", "Music", "Default · Desk Speakers"]), "ok");
+                std::thread::sleep(Duration::from_millis(500));
+                assert_eq!(call(&["test", "click", "", "Default"]), "ok");
+                let last = {
+                    let all = call(&["test", "texts"]);
+                    let mut names = all.lines().map(|l| l.split('|').next().unwrap());
+                    names.rfind(|n| n.starts_with("Extra ")).unwrap().to_string()
+                };
+                let id = sound.app_id("Music");
+                let serial = sound.serial(&last);
+                let sent = sound
+                    .command("pw-metadata")
+                    .args([&id, "target.object", &serial, "Spa:Id"])
+                    .status();
+                assert!(sent.unwrap().success());
+                std::thread::sleep(Duration::from_millis(700));
+                assert_eq!(call(&["test", "click", "Music", &last]), "ok");
+                std::thread::sleep(Duration::from_millis(500));
+                shot(&nested.socket, &format!("sound-long-{style}"));
+                let all = call(&["test", "texts"]);
+                let y = |l: &str| l.split('|').nth(2).unwrap().parse::<i64>().unwrap();
+                // The list's row for it, which comes last, is above the
+                // app's own row: not below the list's edge.
+                let row = all.lines().rfind(|l| l.starts_with(&format!("{last}|"))).unwrap();
+                let music = all.lines().find(|l| l.contains("Music")).unwrap();
+                assert!(y(row) > 0 && y(row) < y(music), "{style}: {row} by {music}");
+            }))
+        });
+        let _ = qs.kill();
+        let _ = qs.wait();
+        let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+        for r in [Some(result), again].into_iter().flatten() {
+            if let Err(e) = r {
+                eprintln!("{text}");
+                std::panic::resume_unwind(e);
+            }
+        }
+        let bad: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("ERROR") || (l.contains("WARN") && l.contains(".qml")))
+            .collect();
+        assert!(bad.is_empty(), "{style}: QML problems:\n{}", bad.join("\n"));
+        wait_for(5, || bar_layers(&nested.sig).is_empty().then_some(()));
+    }
+}

@@ -125,6 +125,8 @@ Singleton {
     readonly property bool soundPanel: get("sound_panel", true)
     // pw-dump and wpctl, for the sound panel's headphones or headset switch.
     readonly property bool profileTools: get("profile_tools", false)
+    // pw-metadata and pw-dump, for its choice of device for each app.
+    readonly property bool routeTools: get("route_tools", false)
     readonly property string bluetoothApp: get("bluetooth", "")
     // A Wi-Fi app the machine has (nm-connection-editor, iwgtk, nmtui…), for
     // what the wireless panel does not do itself.

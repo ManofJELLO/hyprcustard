@@ -733,7 +733,11 @@ missing.
   and the input with their volumes and, when there is more than one, a choice of device; a
   Bluetooth headset's **Headphones** (full sound, no mic) or **Headset** (mic on, call quality)
   switch, for one that connects the wrong way (needs `pw-dump` and `wpctl`, from pipewire and
-  wireplumber); and each app playing or recording with its own volume and mute. It keeps still while open: an app
+  wireplumber); and each app playing or recording with its own volume and mute. With more than one
+  device, each app also says where it plays (or what it records from): click that to send it to
+  another, such as music to the speakers and a call to the headset (needs `pw-metadata` and
+  `pw-dump`, from pipewire). WirePlumber remembers it for the next time that app plays, an app
+  sent to a headset goes back to it when the headset does, and **Default** gives it back. It keeps still while open: an app
   or a device that turns up is counted at the bottom (**Show** adds it), and one that goes stays
   grayed in its place. **Open** your mixer from it for anything more, or have right-click run
   the mixer instead. Also `qs ipc -p ~/.config/quickshell/hyprcustard call sound toggle`.
