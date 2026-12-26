@@ -3,7 +3,7 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
-## Unreleased
+## 0.52.0
 
 - **Each app on its own output.** With more than one output, the bar's sound panel now says where each
   app plays. Click that to send it to another, such as music to the speakers and a call to the headset;
