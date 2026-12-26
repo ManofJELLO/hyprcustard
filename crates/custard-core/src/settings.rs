@@ -58,6 +58,9 @@ pub struct Settings {
     /// Floating windows at a usable size ([`crate::floats`]) have been
     /// turned on once by the app. After that it is the user's choice alone.
     pub floats_offered: bool,
+    /// The `theme` value Claude Code's settings had before the app's, as
+    /// written there and empty for none, to put back on the way out.
+    pub claude_theme_was: Option<String>,
     /// How opaque the acrylic style's window is, 0.3 to 0.95: the rest is
     /// the desktop behind it, which Hyprland blurs when its blur is on.
     pub acrylic_opacity: f64,
@@ -185,6 +188,7 @@ impl Default for Settings {
             style: STYLES[0].to_string(),
             style_own: Vec::new(),
             floats_offered: false,
+            claude_theme_was: None,
             acrylic_opacity: ACRYLIC_OPACITY,
             caret: false,
             fsc: crate::fsc::FscSettings::default(),

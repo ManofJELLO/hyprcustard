@@ -14,6 +14,7 @@
 //! can wear.
 
 pub mod adopt;
+pub mod claude;
 pub mod extract;
 pub mod follow;
 pub mod gtk_theme;

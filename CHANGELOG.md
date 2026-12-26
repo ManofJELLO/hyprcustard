@@ -3,6 +3,17 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 0.51.0
+
+- **Colors for Claude Code.** The Colors page can write Claude Code a theme from your scheme. Its own
+  ANSI themes mark selected text in the terminal's blue, under code in bright blue, and a scheme gave
+  both the same color, so selected code vanished. The theme gives selected text a background it
+  reads on, sets the accents, and follows each new scheme. Press Add it for me to use it; in a
+  session that is already open, choose hyprcustard with `/theme`.
+- **A deeper blue in the terminal.** Many terminal programs put text on plain blue, which was too light
+  to read it on. In kitty, Ghostty and Starship plain blue is now deeper; bright blue is as it was.
+  Text in plain blue, such as folders in `ls`, is darker with it. Apply your scheme again to get it.
+
 ## 0.50.0
 
 - **Windows float at a usable size.** Switching a tiled window to floating used to give it the size

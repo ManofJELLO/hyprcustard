@@ -108,7 +108,7 @@ impl Mode {
         let n: Vec<f64> = words.map_while(|w| w.parse().ok()).collect();
         let [clock, width, _, _, across, height, _, _, down, ..] = n[..] else { return None };
         let dots = across * down;
-        (dots > 0.0).then(|| Mode {
+        (dots > 0.0).then_some(Mode {
             width: width as i64,
             height: height as i64,
             rate: clock * 1_000_000.0 / dots,

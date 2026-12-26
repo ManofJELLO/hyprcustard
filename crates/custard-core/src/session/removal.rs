@@ -69,6 +69,7 @@ fn by_a_line(id: &str) -> bool {
             | "qt5ct"
             | "kvantum"
             | "starship"
+            | "claude"
             | "quickshell"
             | "bar"
             | "dunst"
@@ -168,6 +169,13 @@ impl Session {
                 crate::uninstall::drop_lines(&own, |l| l == line)
             } else if matches!(t.id, "qt6ct" | "qt5ct") {
                 toolkits::ini_set(&text, "Appearance", &[("custom_palette", "false")])
+            } else if t.id == "claude" {
+                let theme = std::fs::read_to_string(&t.file).unwrap_or_default();
+                colors::claude::drop_theme(
+                    &text,
+                    self.settings.claude_theme_was.as_deref(),
+                    &theme,
+                )?
             } else {
                 if !matches!(t.id, "hyprland" | "bar") {
                     kept.push(format!(
@@ -180,7 +188,9 @@ impl Session {
             };
             if after != text {
                 if after != own {
-                    what.push(if t.replaces {
+                    what.push(if t.id == "claude" {
+                        "Claude Code back on the theme it had".into()
+                    } else if t.replaces {
                         format!(
                             "{}'s line that loads its colors (your old one is in the backups)",
                             t.name

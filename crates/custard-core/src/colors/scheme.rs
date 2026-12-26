@@ -104,11 +104,17 @@ pub struct Scheme {
 /// from each accent, as a contrast ratio.
 const SELECTION_APART: f64 = 1.6;
 
+/// The least a terminal's plain blue reads at on the background.
+const BLUE_READS: f64 = 3.0;
+
+/// The contrast colored text should have on a [`Scheme::highlight`].
+const HIGHLIGHT_READS: f64 = 3.0;
+
 impl Scheme {
     /// A terminal's selection: its background and its text.
     ///
     /// It is the secondary container where that stands apart from both the
-    /// background and every accent. At higher contrast Material lifts that
+    /// background and every accent, the terminal's deeper blue included. At higher contrast Material lifts that
     /// container to the accents' own tone, and a word in an accent color
     /// then looks the same as a selected one. The selection moves to the tone
     /// furthest from both instead, in the same hue.
@@ -117,8 +123,11 @@ impl Scheme {
         let text = self.role("on_secondary_container").to_string();
         let ground = tone_of(self.role("surface"));
         // base03 is comments; 08 and up are the accents.
-        let words: Vec<f64> =
-            std::iter::once(3).chain(8..16).map(|n| tone_of(self.base(n))).collect();
+        let words: Vec<f64> = std::iter::once(3)
+            .chain(8..16)
+            .map(|n| tone_of(self.base(n)))
+            .chain([tone_of(&self.deep_blue())])
+            .collect();
         let apart = |t: f64| {
             words.iter().map(|w| ratio_of_tones(t, *w)).fold(ratio_of_tones(t, ground), f64::min)
         };
@@ -136,6 +145,108 @@ impl Scheme {
             .unwrap_or(if reads("#ffffff") >= reads("#000000") { "#ffffff" } else { "#000000" })
             .to_string();
         (ground, text)
+    }
+
+    /// A terminal's sixteen colors, in its palette's order.
+    ///
+    /// The bright ones are the accents, and so are the plain ones but blue.
+    /// Terminal programs use blue as a background, under plain text or
+    /// bright colors, more than any other, so it is a deeper one.
+    pub fn terminal(&self) -> [String; 16] {
+        let mut out =
+            [0x0, 0x8, 0xB, 0xA, 0xD, 0xE, 0xC, 0x5, 0x3, 0x8, 0xB, 0xA, 0xD, 0xE, 0xC, 0x7]
+                .map(|n| self.base(n).to_string());
+        out[4] = self.deep_blue();
+        out
+    }
+
+    /// The blue accent moved toward the background, to where text on it
+    /// reads as well as it does as text, but still as text: at
+    /// [`BLUE_READS`] or what it had, if that was less.
+    fn deep_blue(&self) -> String {
+        let blue = self.base(0xD);
+        let Some(color) = parse(blue) else { return blue.to_string() };
+        let (ground, text) = (tone_of(self.role("surface")), tone_of(self.role("on_surface")));
+        let was = tone_of(blue);
+        let least = ratio_of_tones(was, ground).min(BLUE_READS);
+        let step = if ground < was { -1.0 } else { 1.0 };
+        let mut deep = was;
+        while ratio_of_tones(deep, text) < ratio_of_tones(deep, ground)
+            && ratio_of_tones(deep + step, ground) >= least
+        {
+            deep += step;
+        }
+        if deep == was {
+            return blue.to_string();
+        }
+        let hct = Hct::new(color);
+        hex(Hct::from(hct.get_hue(), hct.get_chroma(), deep).into())
+    }
+
+    /// A background for selected text that keeps its own colors, as Claude
+    /// Code draws it: the terminal's selection where the text and every
+    /// accent read on it, or else, in the same hue, the tone the accents read
+    /// best on that suits plain text and stands apart from the background.
+    pub fn highlight(&self) -> String {
+        let was = self.selection().0;
+        let ground = tone_of(self.role("surface"));
+        let text = tone_of(self.role("on_surface"));
+        let reads = |t: f64| {
+            (8..16)
+                .map(|n| ratio_of_tones(t, tone_of(self.base(n))))
+                .fold(ratio_of_tones(t, text), f64::min)
+        };
+        // From the background toward the text: past it, a dark scheme's would
+        // be a black hole.
+        let fits = |t: f64, apart: f64| {
+            (t > ground) == (text > ground)
+                && ratio_of_tones(t, ground) >= apart
+                && ratio_of_tones(t, text) >= 4.5
+        };
+        let Some(color) = parse(self.role("secondary_container")) else { return was };
+        if fits(tone_of(&was), SELECTION_APART) && reads(tone_of(&was)) >= HIGHLIGHT_READS {
+            return was;
+        }
+        // A palette with soft text has less room between the two; the softest
+        // cannot have both, so there the text gets what is left.
+        let best = [SELECTION_APART, 1.4, 1.2]
+            .into_iter()
+            .find_map(|apart| {
+                (0..=100)
+                    .map(f64::from)
+                    .filter(|t| fits(*t, apart))
+                    .max_by(|a, b| reads(*a).total_cmp(&reads(*b)))
+            })
+            .or_else(|| {
+                (0..=100)
+                    .map(f64::from)
+                    .filter(|t| {
+                        (*t > ground) == (text > ground) && ratio_of_tones(*t, ground) >= 1.2
+                    })
+                    .max_by(|a, b| ratio_of_tones(*a, text).total_cmp(&ratio_of_tones(*b, text)))
+            });
+        let hct = Hct::new(color);
+        best.map_or(was, |t| hex(Hct::from(hct.get_hue(), hct.get_chroma(), t).into()))
+    }
+
+    /// `color` moved toward the text color until it reads on `on` at
+    /// `least`, or is as far as the text itself.
+    pub fn toward_text(&self, color: &str, on: &str, least: f64) -> String {
+        let Some(from) = parse(color) else { return color.to_string() };
+        let (on, text) = (tone_of(on), tone_of(self.role("on_surface")));
+        let mut tone = tone_of(color);
+        if ratio_of_tones(tone, on) >= least && (tone > on) == (text > on) {
+            return color.to_string();
+        }
+        while ratio_of_tones(tone, on) < least || (tone > on) != (text > on) {
+            if (text - tone).abs() <= 1.0 {
+                tone = text;
+                break;
+            }
+            tone += (text - tone).signum();
+        }
+        let hct = Hct::new(from);
+        hex(Hct::from(hct.get_hue(), hct.get_chroma(), tone).into())
     }
 
     /// A role's color, or black for a name the scheme does not have.
@@ -1374,6 +1485,56 @@ mod tests {
         assert_eq!(parse("#gggggg"), None);
     }
 
+    /// Plain blue is a background in terminal programs, and still a text
+    /// color.
+    #[test]
+    fn a_terminals_blue_can_be_written_on() {
+        let made = [true, false].into_iter().flat_map(|dark| {
+            [0.0, 0.5, 1.0].map(|c| from_seed("t", parse("#3366cc").unwrap(), "content", dark, c))
+        });
+        let named = crate::colors::named::builtins().into_iter().map(|n| n.scheme());
+        for s in made.chain(named) {
+            let colors = s.terminal();
+            assert_eq!(colors[12], s.base(0xD), "the bright one is the accent");
+            let r = |a: &str, b: &str| ratio_of_tones(tone_of(a), tone_of(b));
+            let (ground, text) = (s.role("surface"), s.role("on_surface"));
+            let what = format!("{} dark {}: {} to {}", s.name, s.dark, colors[12], colors[4]);
+            assert!(r(&colors[4], ground) >= 2.9, "{what} as text");
+            // As good under text as it is as text, or as deep as it may go.
+            let even = r(&colors[4], text) >= r(&colors[4], ground) * 0.95;
+            assert!(even || r(&colors[4], ground) < 3.15, "{what} under text");
+            assert!(r(&colors[4], text) >= 2.2, "{what} under text");
+        }
+    }
+
+    /// Selected text keeps its color in some apps, so it must read there.
+    #[test]
+    fn text_reads_on_a_highlight() {
+        let made =
+            ["#88938e", "#d79921", "#3366cc", "#a03050", "#406040"].iter().flat_map(|seed| {
+                STYLES.iter().flat_map(move |(style, _, _)| {
+                    [true, false].into_iter().flat_map(move |dark| {
+                        [-0.5, 0.0, 0.5, 1.0]
+                            .map(|c| from_seed("t", parse(seed).unwrap(), style, dark, c))
+                    })
+                })
+            });
+        let named = crate::colors::named::builtins().into_iter().map(|n| n.scheme());
+        for s in made.chain(named) {
+            let ground = s.highlight();
+            let r = |c: &str| ratio_of_tones(tone_of(c), tone_of(&ground));
+            let what = format!("{} dark {}: {ground}", s.name, s.dark);
+            assert!(r(s.role("surface")) >= 1.35, "{what} on the background");
+            assert!(r(s.role("on_surface")) >= 4.5, "{what} under text");
+            for n in 8..16 {
+                // Some palettes' accents are faint on their own background.
+                let there = ratio_of_tones(tone_of(s.base(n)), tone_of(s.role("surface")));
+                let least = (there / 1.7).min(2.0);
+                assert!(r(s.base(n)) >= least, "{what} under base {n} {}", s.base(n));
+            }
+        }
+    }
+
     /// A word in an accent color must not look selected.
     #[test]
     fn a_selection_stands_apart_from_the_accents() {
@@ -1388,11 +1549,41 @@ mod tests {
                         for n in std::iter::once(3).chain(8..16) {
                             assert!(r(s.base(n)) >= 1.3, "{what} on base {n} {}", s.base(n));
                         }
+                        assert!(r(&s.terminal()[4]) >= 1.3, "{what} on plain blue");
                         assert!(r(s.role("surface")) >= 1.3, "{what} on the background");
                         assert!(r(&text) >= 4.5, "{what} under {text}");
                     }
                 }
             }
+        }
+        for n in crate::colors::named::builtins() {
+            let s = n.scheme();
+            let ground = s.selection().0;
+            let r = ratio_of_tones(tone_of(&s.terminal()[4]), tone_of(&ground));
+            assert!(r >= 1.3, "{}: {ground} on plain blue {}", n.name, s.terminal()[4]);
+        }
+    }
+
+    /// A palette whose text is soft has no room for a highlight that is far
+    /// from both, and still must not get a black one.
+    #[test]
+    fn a_soft_palettes_highlight_stays_on_its_side() {
+        let solarized = [
+            "fdf6e3", "eee8d5", "93a1a1", "839496", "657b83", "586e75", "073642", "002b36",
+            "dc322f", "cb4b16", "b58900", "859900", "2aa198", "268bd2", "6c71c4", "d33682",
+        ];
+        for dark in [false, true] {
+            let mut base = solarized.map(|c| format!("#{c}"));
+            if dark {
+                base[..8].reverse();
+            }
+            let s = from_base16("Solarized", dark, &base);
+            let ground = s.highlight();
+            let (t, bg, text) =
+                (tone_of(&ground), tone_of(s.role("surface")), tone_of(s.role("on_surface")));
+            assert!((t > bg) == (text > bg), "dark {dark}: {ground}");
+            assert!(ratio_of_tones(t, bg) >= 1.19, "dark {dark}: {ground} on the background");
+            assert!(ratio_of_tones(t, text) >= 3.8, "dark {dark}: {ground} under text");
         }
     }
 }

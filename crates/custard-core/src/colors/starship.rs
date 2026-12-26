@@ -75,7 +75,7 @@ pub fn config_path(config_home: &Path) -> PathBuf {
 }
 
 /// The colors file: the palette on its own, as a TOML table.
-pub fn render(scheme: &Scheme, header: &str, terminal: &[usize; 16]) -> String {
+pub fn render(scheme: &Scheme, header: &str) -> String {
     let mut out = String::from(header);
     out.push_str(&format!("[palettes.{PALETTE}]\n"));
     // Under the table's header, so the copy in starship.toml leaves it out.
@@ -86,8 +86,8 @@ pub fn render(scheme: &Scheme, header: &str, terminal: &[usize; 16]) -> String {
     for (k, v) in scheme.named() {
         out.push_str(&format!("{} = \"{v}\"\n", k.to_ascii_lowercase()));
     }
-    for (name, n) in ANSI.iter().zip(terminal) {
-        out.push_str(&format!("{name} = \"{}\"\n", scheme.base(*n)));
+    for (name, color) in ANSI.iter().zip(scheme.terminal()) {
+        out.push_str(&format!("{name} = \"{color}\"\n"));
     }
     out
 }
@@ -260,11 +260,8 @@ mod tests {
     use super::*;
     use crate::colors::named::builtins;
 
-    const TERMINAL: [usize; 16] =
-        [0x0, 0x8, 0xB, 0xA, 0xD, 0xE, 0xC, 0x5, 0x3, 0x8, 0xB, 0xA, 0xD, 0xE, 0xC, 0x7];
-
     fn colors() -> String {
-        render(&builtins()[0].scheme(), "# Colors from hyprcustard: Gruvbox Dark.\n", &TERMINAL)
+        render(&builtins()[0].scheme(), "# Colors from hyprcustard: Gruvbox Dark.\n")
     }
 
     /// The shape of the gruvbox-rainbow preset Starship ships.
@@ -338,7 +335,7 @@ style = \"bg:color_orange fg:color_fg0\"
             .replace("mine = '208'", "mine = '208'\nextra = \"#123456\"");
         let nord = builtins().into_iter().find(|n| n.scheme().name.contains("Nord")).unwrap();
         let header = "# Colors from hyprcustard: Nord.\n";
-        let again = splice(&changed, &render(&nord.scheme(), header, &TERMINAL)).unwrap();
+        let again = splice(&changed, &render(&nord.scheme(), header)).unwrap();
         let doc: DocumentMut = again.parse().unwrap();
         let p = palette_table(&doc, PALETTE).unwrap();
         let s = nord.scheme();
@@ -350,7 +347,7 @@ style = \"bg:color_orange fg:color_fg0\"
         assert!(again.contains("# Colors from hyprcustard: Nord.\n"));
         assert!(!again.contains("Gruvbox Dark.\n[palettes.hyprcustard]"));
         // A third time changes nothing.
-        let third = splice(&again, &render(&s, header, &TERMINAL)).unwrap();
+        let third = splice(&again, &render(&s, header)).unwrap();
         assert_eq!(third, again);
     }
 

@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use super::claude;
 use super::gtk_theme;
 use super::pins::{self, Pin};
 use super::scheme::Scheme;
@@ -307,6 +308,25 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
             fix: String::new(),
             replaces: false,
         },
+        Target {
+            id: "claude",
+            name: "Claude Code",
+            installed: claude::installed(),
+            config: claude::config(config_home),
+            file: claude::file(config_home),
+            line: format!("\"theme\": \"{}\"", claude::THEME),
+            place: "in",
+            wired: false,
+            usage: "A theme for Claude Code: its accents, and a background for selected text that \
+                    the text reads on. Everything else follows the terminal. Sessions already \
+                    using the theme follow a new scheme at once; in one opened before, choose \
+                    hyprcustard with /theme, or start it again. If you set CLAUDE_CONFIG_DIR, set it for \
+                    your whole session, not only in your shell, or this writes to ~/.claude."
+                .into(),
+            warning: String::new(),
+            fix: String::new(),
+            replaces: false,
+        },
     ];
     let palette = umbriel_palette(config_home);
     list.push(Target {
@@ -331,6 +351,8 @@ pub fn all_in(config_home: &Path, hypr_config: &Path, desk: &Desktop) -> Vec<Tar
     for t in &mut list {
         if t.id == "starship" {
             t.wired = starship::wired(&std::fs::read_to_string(&t.config).unwrap_or_default());
+        } else if t.id == "claude" {
+            t.wired = claude::wired(&std::fs::read_to_string(&t.config).unwrap_or_default());
         // These say for themselves whether they are wired: Papirus by the
         // icon theme in use, whose `line` is a theme's name, not a line.
         } else if !t.line.is_empty() && !matches!(t.id, "qt6ct" | "qt5ct" | "kvantum" | "papirus") {
@@ -728,8 +750,7 @@ pub fn render(id: &str, scheme: &Scheme, alphas: impl Into<Alphas>) -> String {
     let named = scheme.named();
     let alpha = |hex: &str| format!("{hex}{:02x}", (opacity.clamp(0.0, 1.0) * 255.0).round() as u8);
     let r = |name: &str| scheme.role(name).to_string();
-    let b = |n: usize| scheme.base(n).to_string();
-    let terminal = [0x0, 0x8, 0xB, 0xA, 0xD, 0xE, 0xC, 0x5, 0x3, 0x8, 0xB, 0xA, 0xD, 0xE, 0xC, 0x7];
+    let terminal = scheme.terminal();
     let header = |c: &str| {
         format!(
             "{c} Colors from hyprcustard: {}.\n\
@@ -885,8 +906,8 @@ pub fn render(id: &str, scheme: &Scheme, alphas: impl Into<Alphas>) -> String {
             ] {
                 out.push_str(&format!("{k} {v}\n"));
             }
-            for (i, n) in terminal.iter().enumerate() {
-                out.push_str(&format!("color{i} {}\n", b(*n)));
+            for (i, c) in terminal.iter().enumerate() {
+                out.push_str(&format!("color{i} {c}\n"));
             }
             if let Some(o) = alphas.terminals {
                 // Read as kitty starts, so a reload can change the opacity.
@@ -908,8 +929,8 @@ pub fn render(id: &str, scheme: &Scheme, alphas: impl Into<Alphas>) -> String {
             ] {
                 out.push_str(&format!("{k} = {v}\n"));
             }
-            for (i, n) in terminal.iter().enumerate() {
-                out.push_str(&format!("palette = {i}={}\n", b(*n)));
+            for (i, c) in terminal.iter().enumerate() {
+                out.push_str(&format!("palette = {i}={c}\n"));
             }
             if let Some(o) = alphas.terminals {
                 out.push_str(&format!("background-opacity = {o:.2}\n"));
@@ -921,14 +942,15 @@ pub fn render(id: &str, scheme: &Scheme, alphas: impl Into<Alphas>) -> String {
             // Umbriel's stop order: accent_primary, accent_secondary,
             // warning, error; each `r g b a` in 0..1.
             let mut out = header("#");
-            for hex in [r("primary"), r("tertiary"), b(0xA), r("error")] {
+            for hex in [r("primary"), r("tertiary"), scheme.base(0xA).to_string(), r("error")] {
                 let Some(c) = super::scheme::parse(&hex) else { continue };
                 let f = |v: u8| crate::model::trim_float(f32::from(v) / 255.0);
                 out.push_str(&format!("{} {} {} 1\n", f(c.red), f(c.green), f(c.blue)));
             }
             out
         }
-        "starship" => starship::render(scheme, &header("#"), &terminal),
+        "claude" => claude::render(scheme),
+        "starship" => starship::render(scheme, &header("#")),
         "gtk3" | "gtk4" => toolkits::gtk_css(scheme, id == "gtk4", &header(" *")),
         "qt6ct" => format!("{}{}", header(";"), toolkits::qt_palette(scheme, 22)),
         "qt5ct" => format!("{}{}", header(";"), toolkits::qt_palette(scheme, 21)),
@@ -1090,6 +1112,18 @@ pub fn wire(target: &Target, keep: usize) -> Result<Option<PathBuf>> {
         };
         let text = crate::paths::read_or_empty(&target.config)?;
         let next = starship::splice(&text, &colors)?;
+        let backup = crate::paths::backup(&target.config, keep)?;
+        crate::paths::write_atomic(&target.config, &next)?;
+        return Ok(backup);
+    }
+    if target.id == "claude" {
+        if !target.file.is_file() {
+            return Err(Error::other(
+                "there is no Claude Code theme to use yet: apply a scheme first",
+            ));
+        }
+        let text = crate::paths::read_or_empty(&target.config)?;
+        let next = claude::use_theme(&text)?;
         let backup = crate::paths::backup(&target.config, keep)?;
         crate::paths::write_atomic(&target.config, &next)?;
         return Ok(backup);
@@ -1312,6 +1346,22 @@ mod tests {
     }
 
     #[test]
+    fn claude_code_is_put_on_its_theme() {
+        let (_dir, list) = setup();
+        let t = target(&list, "claude");
+        assert!(!t.wired);
+        assert!(wire(t, 1).is_err(), "no theme to use yet");
+        assert!(!t.config.exists());
+        write(t, &gruvbox(), 1.0).unwrap();
+        std::fs::write(&t.config, "{ \"model\": \"opus\", \"theme\": \"dark-ansi\" }\n").unwrap();
+        wire(t, 1).unwrap();
+        let text = std::fs::read_to_string(&t.config).unwrap();
+        assert_eq!(text, "{ \"model\": \"opus\", \"theme\": \"custom:hyprcustard\" }\n");
+        assert!(claude::wired(&text));
+        assert!(std::fs::read_to_string(&t.file).unwrap().contains("\"base\": \"dark-ansi\""));
+    }
+
+    #[test]
     fn every_target_renders_every_name_its_format_carries() {
         let s = gruvbox();
         for id in ["hyprland", "waybar", "rofi"] {
@@ -1331,7 +1381,7 @@ mod tests {
         assert!(render("ghostty", &s, see_through).ends_with("background-opacity = 0.80\n"));
         assert!(kitty.contains("color1 #fb4934") && kitty.contains("color15 #fbf1c7"));
         let ghostty = render("ghostty", &s, 1.0);
-        assert!(ghostty.contains("palette = 4=#83a598"));
+        assert!(ghostty.contains("palette = 12=#83a598"));
         let toolkit = render("hyprtoolkit", &s, 1.0);
         assert!(toolkit.contains("accent = rgba(83a598ff)\n"), "{toolkit}");
         assert!(

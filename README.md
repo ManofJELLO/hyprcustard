@@ -48,7 +48,7 @@ What you can do with it:
 * **Wallpaper**: browse your wallpapers and put one up, through the wallpaper program you
   already use.
 * **Colors**: one color scheme, from a palette, your wallpaper or a color you pick, written for
-  Hyprland, Waybar, Quickshell, Rofi, Dunst, kitty, Ghostty, Starship, GTK and Qt apps, and
+  Hyprland, Waybar, Quickshell, Rofi, Dunst, kitty, Ghostty, Starship, Claude Code, GTK and Qt apps, and
   hyprtoolkit apps such as hyprpwcenter. It can keep
   following your wallpaper as it changes.
 * **Icons and cursors**: choose an icon theme and a cursor theme for every app at once.
@@ -435,8 +435,9 @@ they came, and leaves your list of apps alone.
 | Hyprland | border and shadow colors |
 | Waybar, Rofi, Quickshell | named colors for your style to use |
 | Dunst | backgrounds, text and frames |
-| kitty, Ghostty | the terminal palette, cursor and selection |
+| kitty, Ghostty | the terminal palette, cursor and selection. Plain blue is deeper than bright blue, so that text can be read on it |
 | Starship | the prompt's colors |
+| Claude Code | a theme with its accents, and a background for selected text that the text reads on; the rest follows the terminal |
 | GTK 3 and GTK 4 apps | window, accent and libadwaita colors |
 | Qt apps | the whole Qt palette, through qt6ct, qt5ct or Kvantum |
 | Papirus icons | a copy of Papirus with its folders in the scheme's accent |
@@ -448,6 +449,9 @@ config loads it, and your configs are yours, so for each app the page shows whet
 the one line it needs, and an **Add it for me** button. The button backs the config up first.
 Quickshell is the exception: its file is a QML singleton beside your `shell.qml`, so there is
 no line to add. Use `HyprcustardColors.primary` and the other names in your shell's QML.
+Claude Code reads which theme to use as it starts, so in a session that is already open, choose
+hyprcustard with `/theme`. The theme goes in `~/.claude`, or in `$CLAUDE_CONFIG_DIR` if that is set for
+your whole session and not only in your shell.
 
 After **Apply**, running apps reload where they can: Hyprland, Waybar, Quickshell, kitty, Ghostty,
 Dunst and hyprtoolkit apps change at once, and Rofi on its next open. hyprtoolkit apps also follow

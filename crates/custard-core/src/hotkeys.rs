@@ -1005,7 +1005,7 @@ pub fn list(live: &[Live]) -> Vec<Group> {
             None => 0,
         });
         let key = |j: usize| key_name(&rows[j].live.key, rows[j].live.code);
-        let together = match family.first().and_then(&step) {
+        let together = match family.first().and_then(step) {
             Some(Step::Number(first)) if family.len() >= 3 => {
                 let run = family
                     .iter()

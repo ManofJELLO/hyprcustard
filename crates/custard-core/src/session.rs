@@ -2678,6 +2678,12 @@ impl Session {
             let others = self.edit_others(take_colors)?;
             paths::all_writable(others.iter().map(|(part, _)| part.path.as_path()))?;
         }
+        if t.id == "claude" {
+            // Known before it is replaced, to put back on the way out.
+            let text = std::fs::read_to_string(&t.config).unwrap_or_default();
+            self.settings.claude_theme_was = Some(colors::claude::theme_of(&text));
+            self.settings.save()?;
+        }
         let backup = colors::targets::wire(t, self.settings.backups_to_keep)?;
         // Their palette is out of the way only now.
         if t.id == "umbriel" {
@@ -2707,6 +2713,11 @@ impl Session {
             format!("Set {} to the hyprcustard colors in {config}", t.id)
         } else if t.id == "starship" {
             format!("Pointed Starship at the hyprcustard palette in {config}")
+        } else if t.id == "claude" {
+            format!(
+                "Set Claude Code to the hyprcustard theme in {config}; in a session that is \
+                 open, choose it with /theme"
+            )
         } else if t.id == "papirus" {
             format!(
                 "Made {} the icon theme for GTK, Qt and gsettings; apps opened from now on \
@@ -5722,6 +5733,24 @@ mod tests {
         // Saving again writes nothing of the app's back.
         s.save().unwrap();
         assert!(!std::fs::read_to_string(&cfg).unwrap().contains("HyprCustard look"));
+    }
+
+    #[test]
+    fn taking_the_app_out_gives_claude_code_its_theme_back() {
+        let _lock = colors::follow::SNAPSHOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (_dir, _cfg, mut s) = rule_session("hl.config({})\n");
+        let apps = paths::apps_config_home();
+        let (config, theme) = (colors::claude::config(&apps), colors::claude::file(&apps));
+        std::fs::create_dir_all(theme.parent().unwrap()).unwrap();
+        std::fs::write(&theme, colors::claude::render(&colors::named::builtins()[0].scheme()))
+            .unwrap();
+        for mine in ["{ \"theme\": \"light-daltonized\", \"a\": 1 }\n", "{\n  \"a\": 1\n}\n"] {
+            std::fs::write(&config, mine).unwrap();
+            s.command("colors.wire", &json!({ "id": "claude" })).unwrap();
+            assert!(colors::claude::wired(&std::fs::read_to_string(&config).unwrap()));
+            s.command("app.removeAll", &json!({})).unwrap();
+            assert_eq!(std::fs::read_to_string(&config).unwrap(), mine);
+        }
     }
 
     /// One file that cannot be written leaves them all, and following the
