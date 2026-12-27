@@ -53,17 +53,15 @@ pub const WINDOW_CLASS: &str = "dev.fsc.FishsticksAndCustard";
 /// class, and the window rule is not for that.
 const POPUP_TITLE: &str = "^(Custard Fish|Fishsticks & Custard)$";
 
-/// The managed block's markers. They keep the assistant's old name: they are
-/// how the block is found in configs that already have it, as [`MOVED`] is
-/// how the lines it replaced are.
+/// The managed block's markers.
 pub const MARKERS: Markers = Markers {
-    begin: "-- >>> Fishsticks & Custard (managed by hyprcustard) >>>",
-    end: "-- <<< Fishsticks & Custard (managed by hyprcustard) <<<",
+    begin: "-- >>> Custard Fish (managed by hyprcustard) >>>",
+    end: "-- <<< Custard Fish (managed by hyprcustard) <<<",
     name: "Custard Fish",
 };
 
 /// What a handed-over line starts with, after its indentation.
-pub const MOVED: &str = "-- [moved to the Fishsticks & Custard block] ";
+pub const MOVED: &str = "-- [moved to the Custard Fish block] ";
 
 // ---------------------------------------------------------------------------
 // Start and keys
