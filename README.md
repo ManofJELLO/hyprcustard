@@ -81,7 +81,7 @@ What you can do with it:
 * **Window shaders**: if you use the [HyprWindowShade](https://github.com/ManofJELLO/HyprWindowShade)
   plugin, set up its shaders on windows, their borders, bars and launchers, tune them with
   sliders, and preview them on a real window before you save.
-* **Voice assistant**: install and set up [Fishsticks & Custard](https://github.com/ManofJELLO/fishsticks-and-custard),
+* **Voice assistant**: install and set up [Custard Fish](https://github.com/ManofJELLO/custard-fish),
   which answers through Claude Code or another agent, and give it keys.
 
 hyprcustard edits your config in clearly marked blocks of its own, backs up every file before
@@ -101,7 +101,7 @@ The app itself comes in three styles, and so do its bar, its Qt style and its GT
 - [First steps](#first-steps) · [How saving works](#how-saving-works) · [What it changes in your files](#what-it-changes-in-your-files)
 - [Overview](#overview)
 - Appearance: [Themes](#themes) · [Wallpaper](#wallpaper) · [Colors](#colors) · [Look](#look) · [Animation](#animation) · [Window rules](#window-rules) · [Title bars](#title-bars) · [Effects](#effects) · [Shaders](#shaders) · [Icons](#icons) · [GTK and Qt](#gtk-and-qt)
-- Desktop: [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys) · [Default apps](#default-apps) · [Fishsticks & Custard](#fishsticks--custard)
+- Desktop: [Bar](#bar) · [Notifications](#notifications) · [Lock and idle](#lock-and-idle) · [Keys](#keys) · [Default apps](#default-apps) · [Custard Fish](#custard-fish)
 - System: [Displays](#displays) · [Sound](#sound) · [Date and time](#date-and-time) · [Behavior](#behavior) · [Input](#input) · [Plugins](#plugins) · [Settings](#settings)
 - [Command line](#command-line) · [Undoing things](#undoing-things) · [Good to know](#good-to-know) · [Reporting a problem](#reporting-a-problem)
 
@@ -203,7 +203,7 @@ Each of these is optional, and only matters for the page that uses it:
 | The Keys page | `hyprshot`, `grimblast`, or `grim` with `slurp` for screenshots, and `wl-clipboard` to copy them; `wpctl` (wireplumber) or `pactl` for volume. The playback and brightness keys go through the bar, or `playerctl` and `brightnessctl` without it. |
 | Clipboard history | `cliphist` (on Arch it brings `wl-clipboard`, which puts a chosen entry back on the clipboard). Keeping what you copied after its app closes needs nothing more. |
 | Border shaders | HyprWindowShade 0.30 or newer |
-| The Fishsticks & Custard page | Fishsticks & Custard (`fishsticks-and-custard`) |
+| The Custard Fish page | Custard Fish (`custard-fish`) |
 
 Hyprland doesn't have to be running. Without it you can still edit your config and shaders,
 but nothing is shown live and the list of open windows is empty.
@@ -231,7 +231,7 @@ There are four kinds of page, and each says which it is at the top:
   button at the top writes it to your config. The header counts what is waiting, and closing
   the window with something unsaved asks first.
 * **Has its own Save**: Shaders (**Save shader** writes the one file you are looking at), and
-  the settings on the Fishsticks page.
+  the settings on the Custard Fish page.
 * **Waits for Apply**: Displays. **Apply** shows your changes on the screens and asks whether to
   keep them; only then are they written.
 * **Saves at once**: Wallpaper, Colors, Icons, GTK and Qt, Bar, Notifications, Lock and idle,
@@ -256,7 +256,7 @@ between two marker comments of its own, like this:
 There is one block for each feature you use: **look** (Look, Behavior, Window rules and Animation),
 **HyprWindowShade** (shader rules), **wallpaper**, **colors**, **cursor**, **bar**, **keys** (the
 bar's launcher and power menu), **hotkeys** (the desktop keys on the Keys page), **desktop** (what you add from the Overview), **terminal** (`TERMINAL`, from Default apps), **displays**, **autostart** and
-**Fishsticks & Custard**. Everything above and below them stays exactly as you wrote it.
+**Fishsticks & Custard** (Custard Fish, by its old name). Everything above and below them stays exactly as you wrote it.
 **What gets written** on the Effects page shows the HyprWindowShade block before it is written.
 
 * **Don't edit inside a block by hand.** The app rewrites it on the next save. If you delete a
@@ -324,7 +324,7 @@ follows it changes too.
 
 * **Colors**: the scheme in use, and the way to the [Colors](#colors) page.
 * **Style**: **Neumorphic**, **Neubrutalism** or **Frosted acrylic**, for this app, the bar, title
-  bars, Qt apps that use Custard and Fishsticks & Custard's popup. Switch one off and it keeps the
+  bars, Qt apps that use Custard and Custard Fish's popup. Switch one off and it keeps the
   style it has. GTK apps take the shapes too when they use Custard, which the
   [GTK and Qt](#gtk-and-qt) page sets up, for GTK 3, GTK 4 and libadwaita apps.
 * **Fonts**: the desktop's **interface** and **monospace** fonts, set for Qt and GTK apps at
@@ -930,12 +930,12 @@ Only the types you chose for change; the rest of the file stays as it is.
   page]` mark, with a backup first, and turning it on takes the mark off again, so nothing that
   starts with your session is out of sight.
 
-## Fishsticks & Custard
+## Custard Fish
 
-[Fishsticks & Custard](https://github.com/ManofJELLO/fishsticks-and-custard) is a voice
-assistant that answers through Claude Code or another agent. This page installs it, downloads its
-speech models, starts it with Hyprland, sets its keys, and edits its settings: the agent, its
-window and its voice. Its keys talk to it while held, ask about the screen, dictate into the app
+[Custard Fish](https://github.com/ManofJELLO/custard-fish), called Fishsticks & Custard up to its
+version 0.31, is a voice assistant that answers through Claude Code or another agent. This page
+installs it, downloads its speech models, starts it with Hyprland, sets its keys, and edits its
+settings: the agent, its window and its voice. Its keys talk to it while held, ask about the screen, dictate into the app
 you are in while held, read the selected text aloud, and more. Once installed it is updated with
 the rest of your system, by pacman.
 

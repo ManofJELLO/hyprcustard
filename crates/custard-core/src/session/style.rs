@@ -24,7 +24,7 @@ const PARTS: &[(&str, &str, &str)] = &[
     ("bar", "The bar and its menus", "bar"),
     ("titlebars", "Title bars", "titlebars"),
     ("qt", "Qt apps (Custard)", "toolkits"),
-    ("fsc", "Fishsticks & Custard's popup", "fsc"),
+    ("fsc", "Custard Fish's popup", "fsc"),
 ];
 
 /// What a style is called.

@@ -140,7 +140,7 @@ live:
 dots-live:
 	scripts/dots-live $(DOTS)
 
-# Before every release: the HyprWindowShade and Fishsticks & Custard people
+# Before every release: the HyprWindowShade and Custard Fish people
 # actually get, against what hyprcustard writes for them and mirrors of them.
 # Lists what is gone, changed or new, and fails until each is adjusted or
 # acknowledged. See scripts/upstream-check and crates/custard-core/src/upstream.rs.
@@ -169,7 +169,7 @@ shaders:
 
 # Write style/spec.toml's numbers into the window's and the bar's Theme.qml
 # and qtstyle/spec.h. A test fails while they differ from the spec.
-# Fishsticks & Custard draws its popup in the same styles from a copy of its
+# Custard Fish draws its popup in the same styles from a copy of its
 # own: FSC=<its checkout> writes that too, with the shader. Until it has been
 # done and released, `make upstream-check` says so.
 style-spec:

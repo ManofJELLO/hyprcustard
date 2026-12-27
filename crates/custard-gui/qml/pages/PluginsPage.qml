@@ -71,7 +71,7 @@ Item {
     Connections {
         target: App.backend
 
-        // The Fishsticks & Custard page runs its jobs through the same
+        // The Custard Fish page runs its jobs through the same
         // signals; their output is its own.
         function onHyprpmStarted(label) {
             if (App.jobOwner !== "hyprpm")

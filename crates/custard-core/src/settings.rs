@@ -69,7 +69,7 @@ pub struct Settings {
     /// with a hard shadow in neubrutalism, a softly lit accent in neumorphic.
     /// Off by default.
     pub caret: bool,
-    /// The Fishsticks & Custard page's start and key choices.
+    /// The Custard Fish page's start and key choices.
     pub fsc: crate::fsc::FscSettings,
     /// The Keys page's desktop keys.
     pub keys: crate::desktop_keys::KeySettings,

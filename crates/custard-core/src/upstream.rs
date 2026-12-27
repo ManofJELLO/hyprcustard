@@ -1,4 +1,4 @@
-//! hyprcustard against the latest HyprWindowShade and Fishsticks & Custard.
+//! hyprcustard against the latest HyprWindowShade and Custard Fish.
 //!
 //! hyprcustard writes rules, Lua calls and config keys that belong to those
 //! two projects, and mirrors their names, defaults and choices in its own
@@ -89,7 +89,7 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     ("voice", "takes a voice; the page's Voice setting and FSC's tray cover it"),
     ("mic", "takes a microphone's name; the page's Microphone setting and FSC's tray cover it"),
     ("speak", "takes when to speak; the page's Speak replies setting and FSC's tray cover it"),
-    ("settings", "opens hyprcustard itself, from FSC's tray"),
+    ("settings", "opens hyprcustard itself, or FSC's own settings window without it"),
     // FSC 0.11: setup for any desktop. On Hyprland the FSC page does both,
     // in its own managed block.
     ("autostart", "the FSC page's \"Start fscd with Hyprland\" switch does it"),
@@ -118,6 +118,10 @@ const FSC_ACK_COMMANDS: &[(&str, &str)] = &[
     ("apply-update", "Windows only, and run by fscd itself as it quits"),
     // FSC 0.16.8.
     ("log", "prints the log to a terminal; nothing for a key to do"),
+    // FSC 0.33 and 0.34.
+    ("analyze", "times this computer once; FSC does it by itself, and its tray's Analyze PC again"),
+    ("restart", "the page's own Restart button does it, for older versions of FSC too"),
+    ("speed", "takes a percentage; the page's speaking speed setting and FSC's tray cover it"),
     // FSC 0.17.
     ("set-agent", "hidden: for the Windows installer, with fscd not running"),
 ];
@@ -304,14 +308,14 @@ fn rust_enums(source: &str, default_rule: &str) -> BTreeMap<String, Vec<String>>
 }
 
 // ---------------------------------------------------------------------------
-// Fishsticks & Custard
+// Custard Fish
 // ---------------------------------------------------------------------------
 
 #[test]
 #[ignore = "needs an FSC checkout; run `make upstream-check`"]
 fn fishsticks_and_custard() {
     let root = checkout("HYPRCUSTARD_UPSTREAM_FSC");
-    let mut r = Report::new("Fishsticks & Custard");
+    let mut r = Report::new("Custard Fish");
 
     fsc_config(&root, &mut r);
     fsc_commands(&root, &mut r);
@@ -613,6 +617,33 @@ fn fsc_desktop(root: &Path, r: &mut Report) {
                 .replace(&voice, "{voice}")
         })
         .collect();
+    // Supertonic's, which are in a folder of their own.
+    if !models.contains(&format!("SUPERTONIC: &str = \"{}\"", fsc::SUPERTONIC_DIR)) {
+        r.changed(format!("Supertonic's folder is not {}", fsc::SUPERTONIC_DIR));
+    }
+    let list = |text: &str, from: &str, to: &str| -> BTreeSet<String> {
+        let after = text.split_once(from).map_or("", |(_, a)| a);
+        caps1(r#""([^"]+)""#, after.split_once(to).map_or("", |(b, _)| b))
+    };
+    let voices = read(root, "crates/fsc-core/src/voices.rs");
+    let own = |l: &[&str]| -> BTreeSet<String> { l.iter().map(|s| s.to_string()).collect() };
+    for (what, theirs, mine) in [
+        ("files", list(&models, "let models = [", "]"), own(fsc::SUPERTONIC_FILES)),
+        (
+            "voices",
+            list(&voices, "SUPERTONIC_STYLES: [&str; 10] = [", "]"),
+            own(fsc::SUPERTONIC_STYLES),
+        ),
+        ("languages", list(&voices, "    supertonic!(\"cs\"", ")"), {
+            let mut l = own(fsc::SUPERTONIC_LANGUAGES);
+            l.remove("cs");
+            l
+        }),
+    ] {
+        if theirs != mine {
+            r.changed(format!("Supertonic's {what} are {theirs:?}, the page has {mine:?}"));
+        }
+    }
     for m in mine.difference(&theirs) {
         r.gone(format!("model file {m}: the page counts it, FSC no longer downloads it"));
     }

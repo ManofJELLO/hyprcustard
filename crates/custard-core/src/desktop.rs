@@ -793,7 +793,7 @@ impl Finder<'_> {
     }
 
     fn assistant(&self, p: &mut Part) {
-        const FSC: &str = "Fishsticks & Custard";
+        const FSC: &str = "Custard Fish";
         if self.scan.runs("fscd") {
             p.filled(FSC, Tone::Ok, "running");
         } else if self.scan.has("fsc") {

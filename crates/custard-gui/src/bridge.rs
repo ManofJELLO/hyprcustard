@@ -276,7 +276,7 @@ pub mod qobject {
         #[cxx_name = "hyprpmOpenTerminal"]
         fn hyprpm_open_terminal(self: Pin<&mut Backend>, op: &QString, argument: &QString);
 
-        /// Start a Fishsticks & Custard job: `install`, `remove`, `models` or
+        /// Start a Custard Fish job: `install`, `remove`, `models` or
         /// `selftest`. It reports through the same signals as a hyprpm
         /// operation, with `jobOwner` set to `fsc`.
         #[qinvokable]
@@ -1071,7 +1071,7 @@ impl qobject::Backend {
         self.start_job(op.run(), "hyprpm");
     }
 
-    /// Start a Fishsticks & Custard job.
+    /// Start a Custard Fish job.
     pub fn fsc_run(mut self: Pin<&mut Self>, op: &QString) {
         if self.as_ref().rust().hyprpm_busy {
             let m = QString::from(&format!(

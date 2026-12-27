@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import dev.hyprcustard.gui
 
-// Fishsticks & Custard, the voice assistant: install it, start it with
+// Custard Fish, the voice assistant: install it, start it with
 // Hyprland, bind its keys, and edit its config.
 //
 // Start and keys are written to their own block in hyprland.lua as soon as
@@ -212,9 +212,9 @@ Item {
             // ---------------------------------------------------------------
             Card {
                 Layout.fillWidth: true
-                title: "Fishsticks & Custard"
+                title: "Custard Fish"
                 subtitle: "A voice assistant that answers through Claude Code or another agent. Say "
-                          + "“fishsticks and custard”, press its key, or click its tray icon."
+                          + "its wake phrase, press its key, or click its tray icon."
 
                 Flow {
                     width: parent.width
@@ -336,7 +336,7 @@ Item {
                         danger: true
                         visible: page.installed && page.facts.pacman
                         enabled: !page.busy
-                        onClicked: App.confirm("Remove Fishsticks & Custard?",
+                        onClicked: App.confirm("Remove Custard Fish?",
                                                "pacman removes the package. Its config, memory and "
                                                + "speech models in your home folder stay, and so do "
                                                + "the repository and key.",

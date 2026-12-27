@@ -41,7 +41,7 @@ optdepends=('hyprland: the compositor this configures'
             'playerctl: the playback keys when the bar is not running'
             'hyprshot: the screenshot keys (grimblast, or grim with slurp, will do as well)'
             'slurp: picking an area for a screenshot with grim'
-            'fishsticks-and-custard: the voice assistant the Fishsticks & Custard page sets up')
+            'custard-fish: the voice assistant the Custard Fish page sets up')
 provides=("$_name=${pkgver%%.r*}")
 conflicts=("$_name" "$_name-bin")
 # makepkg's link-time optimization compiles the Qt bridge's C++ into GCC's

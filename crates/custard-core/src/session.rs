@@ -119,7 +119,7 @@ struct Desk {
     /// `QT_STYLE_OVERRIDE`: where it is set, and what the Qt rows say.
     qt_style: colors::qt_style::Override,
     qt_style_advice: colors::qt_style::Advice,
-    /// The Fishsticks & Custard page: lines in the Hyprland config that run
+    /// The Custard Fish page: lines in the Hyprland config that run
     /// it, the ones handed over, and the managed block.
     fsc_lines: Vec<crate::fsc::Line>,
     fsc_moved: Vec<usize>,
@@ -320,7 +320,7 @@ pub struct Session {
     theme_wallpaper: Option<Value>,
     /// What the theme applied last replaced.
     before_theme: Option<themes::Before>,
-    /// Changes to Fishsticks & Custard's config staged on its page and not
+    /// Changes to Custard Fish's config staged on its page and not
     /// yet written: name to value, or null to go back to FSC's default. Kept
     /// here rather than in the page so the header and the quit check can
     /// count them, like shader drafts.
@@ -427,9 +427,11 @@ impl Session {
     ///   ([`crate::model::lua_env`]). Hyprland reloads the file at once, but
     ///   with values it already has it changes nothing until the next login,
     ///   which then exports them.
-    /// - What the bar, colors, wallpaper, desktop and Fishsticks & Custard
+    /// - What the bar, colors, wallpaper, desktop and Custard Fish
     ///   blocks start at login starts in a unit of its own under uwsm
     ///   ([`crate::uwsm::at_login`]), from the next login on.
+    /// - Custard Fish's window rule is kept off its settings window
+    ///   ([`crate::fsc::renew`]).
     pub fn update_own_blocks(&mut self) {
         let path = self.settings.resolved_config_path();
         // No config, or one that cannot be read, is reported by `load`.
@@ -442,7 +444,7 @@ impl Session {
             (&colors::follow::MARKERS, crate::uwsm::renew_at_login),
             (&crate::walls::startup::MARKERS, crate::uwsm::renew_at_login),
             (&crate::desktop::MARKERS, crate::uwsm::renew_at_login),
-            (&crate::fsc::MARKERS, crate::uwsm::renew_at_login),
+            (&crate::fsc::MARKERS, crate::fsc::renew),
         ];
         let mut next = text.clone();
         for (markers, renew) in blocks {
@@ -5458,7 +5460,7 @@ mod tests {
         assert_eq!(std::fs::metadata(&cfg).unwrap().modified().unwrap(), before);
     }
 
-    /// The Fishsticks & Custard block 0.46.0 left out learns uwsm too, with
+    /// The Custard Fish block 0.46.0 left out learns uwsm too, with
     /// its keys after the start kept as they are.
     #[test]
     fn an_older_fishsticks_block_learns_uwsm() {

@@ -1,4 +1,4 @@
-//! The Fishsticks & Custard page's half of the session.
+//! The Custard Fish page's half of the session.
 //!
 //! Its start and key choices live in the app's settings and are written to
 //! a managed block of their own in the Hyprland config, at once rather than
@@ -68,7 +68,7 @@ impl Session {
                 });
                 if !fsc::managed(&text) && theirs > 0 {
                     return Err(Error::other(
-                        "Your config already starts Fishsticks & Custard or binds its keys. \
+                        "Your config already starts Custard Fish or binds its keys. \
                          Take those lines over first, so nothing runs twice",
                     ));
                 }
@@ -77,12 +77,9 @@ impl Session {
                 self.settings.fsc = next;
                 self.settings.save()?;
                 Ok(Some(if fsc::managed(&written) {
-                    format!(
-                        "Fishsticks & Custard's start and keys are in {}",
-                        paths::contract(&path)
-                    )
+                    format!("Custard Fish's start and keys are in {}", paths::contract(&path))
                 } else {
-                    "Fishsticks & Custard's block is gone from your config".into()
+                    "Custard Fish's block is gone from your config".into()
                 }))
             }
             "fsc.handOver" => {
@@ -114,7 +111,7 @@ impl Session {
                     "your config".to_string()
                 };
                 Ok(Some(format!(
-                    "{} {} in {place} {} commented out, and the Fishsticks & Custard block does \
+                    "{} {} in {place} {} commented out, and the Custard Fish block does \
                      what {} did. Give them back restores them",
                     moved,
                     if moved == 1 { "line" } else { "lines" },
@@ -128,7 +125,7 @@ impl Session {
                 let written = fsc::give_back(&text)?;
                 let others = self.edit_others(|t, _| fsc::give_back(t))?;
                 self.write_split(&path, &text, &written, &others)?;
-                Ok(Some("Your own Fishsticks & Custard lines are back as they were".into()))
+                Ok(Some("Your own Custard Fish lines are back as they were".into()))
             }
             "fsc.stage" => {
                 let field = payload

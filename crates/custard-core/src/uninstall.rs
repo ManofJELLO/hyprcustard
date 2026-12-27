@@ -38,7 +38,7 @@ pub const BLOCKS: [(&Markers, &str); 13] = [
     (&crate::desktop::MARKERS, "what you added on the Overview page"),
     (&crate::desktop_keys::MARKERS, "your desktop keys"),
     (&crate::default_apps::MARKERS, "the terminal your programs are told of"),
-    (&crate::fsc::MARKERS, "Fishsticks & Custard's block"),
+    (&crate::fsc::MARKERS, "Custard Fish's block"),
 ];
 
 /// What taking hyprcustard out of one file of the Hyprland config does.

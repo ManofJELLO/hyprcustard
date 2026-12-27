@@ -1,6 +1,6 @@
-//! Fishsticks & Custard: the voice assistant, from one page.
+//! Custard Fish: the voice assistant, from one page.
 //!
-//! Fishsticks & Custard is two programs: `fscd`, the assistant itself, and
+//! Custard Fish is two programs: `fscd`, the assistant itself, and
 //! `fsc`, which tells a running `fscd` what to do and is what key bindings
 //! call. Setting it up by hand takes four steps: trust its signing key and
 //! add its pacman repository, install it, start `fscd` with Hyprland and bind
@@ -29,28 +29,37 @@ use crate::paths;
 use crate::walls::startup::{lines_outside_blocks, lua_string, movable, split_keep};
 
 /// The package, and the pacman repository it comes from.
-pub const PACKAGE: &str = "fishsticks-and-custard";
+pub const PACKAGE: &str = "custard-fish";
+/// What both were called up to 0.31, when it was Fishsticks & Custard. The
+/// repository is still served under this name too, with the same packages.
+pub const OLD_PACKAGE: &str = "fishsticks-and-custard";
 /// The project's page.
-pub const HOME_PAGE: &str = "https://github.com/ManofJELLO/fishsticks-and-custard";
+pub const HOME_PAGE: &str = "https://github.com/ManofJELLO/custard-fish";
 /// The key the packages are signed with. A downloaded key is checked
 /// against this before pacman is told to trust it.
 pub const KEY_FINGERPRINT: &str = "3286286EB33C3D8E9B47D6EF0A83688698B6FA30";
 /// Where the signing key is published.
-pub const KEY_URL: &str = "https://raw.githubusercontent.com/ManofJELLO/fishsticks-and-custard/main/packaging/arch/fishsticks-and-custard.asc";
+pub const KEY_URL: &str =
+    "https://raw.githubusercontent.com/ManofJELLO/custard-fish/main/packaging/arch/custard-fish.asc";
 /// The repository's `Server` line.
-pub const REPO_SERVER: &str =
-    "https://github.com/ManofJELLO/fishsticks-and-custard/releases/download/repo";
+pub const REPO_SERVER: &str = "https://github.com/ManofJELLO/custard-fish/releases/download/repo";
 /// pacman's own config.
 pub const PACMAN_CONF: &str = "/etc/pacman.conf";
 /// The popup's window class (its GTK application id), which the window rule
 /// matches.
 pub const WINDOW_CLASS: &str = "dev.fsc.FishsticksAndCustard";
 
-/// The managed block's markers.
+/// The popup's title, now and up to 0.31. Its settings window has the same
+/// class, and the window rule is not for that.
+const POPUP_TITLE: &str = "^(Custard Fish|Fishsticks & Custard)$";
+
+/// The managed block's markers. They keep the assistant's old name: they are
+/// how the block is found in configs that already have it, as [`MOVED`] is
+/// how the lines it replaced are.
 pub const MARKERS: Markers = Markers {
     begin: "-- >>> Fishsticks & Custard (managed by hyprcustard) >>>",
     end: "-- <<< Fishsticks & Custard (managed by hyprcustard) <<<",
-    name: "Fishsticks & Custard",
+    name: "Custard Fish",
 };
 
 /// What a handed-over line starts with, after its indentation.
@@ -235,7 +244,7 @@ impl FscSettings {
 /// The managed block's body.
 pub fn body(s: &FscSettings) -> String {
     let mut out = String::from(
-        "-- Fishsticks & Custard, set up on hyprcustard's Fishsticks & Custard page.\n\
+        "-- Custard Fish, set up on hyprcustard's Custard Fish page.\n\
          -- Change it there; edits made here are replaced.\n",
     );
     if s.autostart {
@@ -243,12 +252,11 @@ pub fn body(s: &FscSettings) -> String {
         out.push_str(&crate::uwsm::at_login(&[("fscd", None)]));
     }
     if s.window_rule {
-        let class = WINDOW_CLASS.replace('.', r"\\.");
         out.push_str(&format!(
-            "hl.window_rule({{\n    name  = \"fsc-window\",\n    \
-             match = {{ class = \"^({class})$\" }},\n    \
+            "hl.window_rule({{\n    name  = \"fsc-window\",\n{}    \
              float = true,\n    pin   = true,\n    \
              move  = \"(monitor_w*0.5-window_w*0.5) 80\",\n}})\n",
+            rule_match(true),
         ));
     }
     for k in s.keys.iter().filter(|k| k.enabled && !k.key.is_empty()) {
@@ -265,6 +273,23 @@ pub fn body(s: &FscSettings) -> String {
         }
     }
     out
+}
+
+/// The window rule's `match` line. Before 1.0 it had no title.
+fn rule_match(titled: bool) -> String {
+    let class = WINDOW_CLASS.replace('.', r"\\.");
+    let title = if titled { format!(", title = \"{POPUP_TITLE}\"") } else { String::new() };
+    format!("    match = {{ class = \"^({class})$\"{title} }},\n")
+}
+
+/// `inner`, the block's lines as an older version wrote them, brought up to
+/// this one: the start at login ([`crate::uwsm::renew_at_login`]), and the
+/// window rule kept to the popup. `None` when nothing changes.
+pub fn renew(inner: &str) -> Option<String> {
+    let started = crate::uwsm::renew_at_login(inner);
+    let text = started.as_deref().unwrap_or(inner);
+    let ruled = text.replace(&rule_match(false), &rule_match(true));
+    (ruled != inner).then_some(ruled)
 }
 
 /// Whether the managed block is there.
@@ -485,7 +510,7 @@ pub fn take_lines(text: &str, file: &str) -> Result<String> {
         lines.iter().filter(|l| !l.movable).map(|l| l.number.to_string()).collect();
     if !stuck.is_empty() {
         return Err(Error::other(format!(
-            "{} {} of {file} runs Fishsticks & Custard alongside other code, so it \
+            "{} {} of {file} runs Custard Fish alongside other code, so it \
              cannot be commented out on its own. Put it on a line of its own, or remove it \
              yourself, and try again",
             if stuck.len() == 1 { "Line" } else { "Lines" },
@@ -723,6 +748,33 @@ pub const LANGUAGES: &[(&str, &[(&str, &str)])] = &[
     ("id", &[("", "id_ID-news_tts-medium")]),
 ];
 
+/// The languages Supertonic's voices speak (0.37). They are named like
+/// Piper's, `en-F1-supertonic`.
+pub(crate) const SUPERTONIC_LANGUAGES: &[&str] = &[
+    "cs", "da", "de", "en", "es", "fi", "fr", "hi", "hu", "id", "it", "ko", "nl", "pl", "pt", "ro",
+    "ru", "sv", "tr", "uk", "vi",
+];
+/// Supertonic's voices.
+pub(crate) const SUPERTONIC_STYLES: &[&str] =
+    &["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"];
+/// Supertonic's files, beside one `.json` for each voice: one download for
+/// all of its voices, in a folder of its own.
+pub(crate) const SUPERTONIC_FILES: &[&str] = &[
+    "vector_estimator.onnx",
+    "vocoder.onnx",
+    "text_encoder.onnx",
+    "duration_predictor.onnx",
+    "unicode_indexer.json",
+];
+/// Their folder, in the models' own.
+pub(crate) const SUPERTONIC_DIR: &str = "supertonic-3";
+
+/// Which of Supertonic's voices `voice` names: `en-F1-supertonic` is `F1`.
+fn supertonic(voice: &str) -> Option<&str> {
+    let (lang, style) = voice.strip_suffix("-supertonic")?.split_once('-')?;
+    (SUPERTONIC_LANGUAGES.contains(&lang) && SUPERTONIC_STYLES.contains(&style)).then_some(style)
+}
+
 /// A language of [`LANGUAGES`] by code; Norwegian answers to nb and nn.
 fn language(
     code: &str,
@@ -744,8 +796,10 @@ pub fn locale() -> String {
 
 /// The Piper voice FSC speaks with, as its `VoiceConfig::voice` works it
 /// out: `piper_voice` when set, unless it is for another of the listed
-/// languages; else the language's usual one. An empty `language` follows
-/// the locale ("de_DE.UTF-8"), whose region picks a regional voice.
+/// languages; else the language's usual one. Supertonic's voices speak many
+/// languages, so one of those stays, in the language spoken. An empty
+/// `language` follows the locale ("de_DE.UTF-8"), whose region picks a
+/// regional voice.
 pub fn voice_for(language_setting: &str, piper_voice: &str, locale: &str) -> String {
     let base = locale.split(['.', '@']).next().unwrap_or("").trim();
     let (loc_lang, region) = match base {
@@ -776,6 +830,9 @@ pub fn voice_for(language_setting: &str, piper_voice: &str, locale: &str) -> Str
     let chosen_lang = chosen.split(['_', '-']).next().unwrap_or("");
     if !chosen.is_empty() && (!listed || chosen_lang == lang.0) {
         return chosen.to_string();
+    }
+    if let Some(style) = supertonic(chosen).filter(|_| SUPERTONIC_LANGUAGES.contains(&lang.0)) {
+        return format!("{}-{style}-supertonic", lang.0);
     }
     let voices = lang.1;
     voices
@@ -817,12 +874,14 @@ pub fn needed_models_in(config: &Map<String, Value>, locale: &str) -> Vec<String
     };
     let voice = voice_for(&get("voice", "language"), &get("voice", "piper_voice"), locale);
     let whisper = get("voice", "whisper_model");
-    let mut out = vec![
-        format!("ggml-{whisper}.bin"),
-        "silero_vad.onnx".into(),
-        format!("{voice}.onnx"),
-        format!("{voice}.onnx.json"),
-    ];
+    let mut out = vec![format!("ggml-{whisper}.bin"), "silero_vad.onnx".into()];
+    if supertonic(&voice).is_some() {
+        out.extend(SUPERTONIC_FILES.iter().map(|f| format!("{SUPERTONIC_DIR}/{f}")));
+        out.extend(SUPERTONIC_STYLES.iter().map(|s| format!("{SUPERTONIC_DIR}/{s}.json")));
+    } else {
+        out.push(format!("{voice}.onnx"));
+        out.push(format!("{voice}.onnx.json"));
+    }
     // The wake phrase's own model and the one for the CPU, as FSC's
     // `wake_path` and `cpu_path`: only when smaller than the main one.
     // `slow_cpu_model` is not among them: FSC fetches it itself on the few
@@ -901,9 +960,13 @@ fn version() -> Option<String> {
 /// left to the user's package manager, with the rest of their system; the
 /// page offers no button for them.
 ///
-/// Arguments: fingerprint, key URL, repository, server, pacman.conf.
+/// The repository under its old name serves the same packages, so it is
+/// left as it is.
+///
+/// Arguments: fingerprint, key URL, repository, server, pacman.conf, the
+/// repository's old name.
 const INSTALL: &str = r#"set -eu
-fpr="$1"; key_url="$2"; repo="$3"; server="$4"; conf="$5"
+fpr="$1"; key_url="$2"; repo="$3"; server="$4"; conf="$5"; old="$6"
 if pacman-key --list-keys "$fpr" >/dev/null 2>&1; then
     echo "The packaging key is already trusted."
 else
@@ -923,6 +986,8 @@ else
 fi
 if grep -qx "[[:space:]]*\[$repo\][[:space:]]*" "$conf"; then
     echo "$conf already has [$repo]."
+elif grep -qx "[[:space:]]*\[$old\][[:space:]]*" "$conf"; then
+    echo "$conf already has [$old], $repo's old name."
 else
     echo "Adding [$repo] to $conf (a copy of it is kept as $conf.hyprcustard.bak)"
     sudo -A cp "$conf" "$conf.hyprcustard.bak"
@@ -930,6 +995,15 @@ else
 fi
 echo "Installing $repo, and upgrading the system with it"
 sudo -A pacman -Syu --needed --noconfirm "$repo"
+"#;
+
+/// Remove the package, by whichever name it is installed: pacman removes a
+/// package by its own name only.
+///
+/// Arguments: the package, its old name.
+const REMOVE: &str = r#"set -eu
+name=$(pacman -Qq "$1" 2>/dev/null) || name=$(pacman -Qq "$2")
+sudo -A pacman -Rns --noconfirm "$name"
 "#;
 
 /// A job the page can run: `install`, `remove`, `models` or `selftest`.
@@ -941,16 +1015,11 @@ pub fn job(op: &str) -> Result<Run> {
     };
     Ok(match op {
         "install" => sh(
-            "Installing Fishsticks & Custard",
+            "Installing Custard Fish",
             INSTALL,
-            &[KEY_FINGERPRINT, KEY_URL, PACKAGE, REPO_SERVER, PACMAN_CONF],
+            &[KEY_FINGERPRINT, KEY_URL, PACKAGE, REPO_SERVER, PACMAN_CONF, OLD_PACKAGE],
         ),
-        "remove" => Run {
-            label: "Removing Fishsticks & Custard".into(),
-            args: ["sudo", "-A", "pacman", "-Rns", "--noconfirm", PACKAGE]
-                .map(String::from)
-                .to_vec(),
-        },
+        "remove" => sh("Removing Custard Fish", REMOVE, &[PACKAGE, OLD_PACKAGE]),
         "models" => Run {
             label: "Downloading the speech models".into(),
             args: vec!["fsc".into(), "fetch-models".into()],
@@ -959,7 +1028,7 @@ pub fn job(op: &str) -> Result<Run> {
             label: "Testing speech: Piper speaks, whisper listens".into(),
             args: vec!["fscd".into(), "--self-test".into()],
         },
-        other => return Err(Error::other(format!("unknown Fishsticks & Custard job `{other}`"))),
+        other => return Err(Error::other(format!("unknown Custard Fish job `{other}`"))),
     })
 }
 
@@ -970,7 +1039,7 @@ pub fn my_voice(action: &str) -> Result<String> {
         return Err(Error::other(format!("fsc my-voice cannot {action}")));
     }
     if crate::procs::named("fscd").is_empty() {
-        return Err(Error::other("Start Fishsticks & Custard first: it does this itself"));
+        return Err(Error::other("Start Custard Fish first: it does this itself"));
     }
     let out = std::process::Command::new("fsc")
         .arg("my-voice")
@@ -982,10 +1051,10 @@ pub fn my_voice(action: &str) -> Result<String> {
     if out.status.success() {
         let text = say(&out.stdout);
         Ok(match action {
-            "learn" => "Read the passage in Fishsticks & Custard's popup aloud, for about 20 \
+            "learn" => "Read the passage in Custard Fish's popup aloud, for about 20 \
                         seconds, from where you usually talk to it"
                 .into(),
-            _ if text.is_empty() => "Fishsticks & Custard forgot your voice".into(),
+            _ if text.is_empty() => "Custard Fish forgot your voice".into(),
             _ => upper_first(&text),
         })
     } else {
@@ -1170,7 +1239,7 @@ pub const FIELDS: &[Field] = &[
     f("voice", "whisper_model", "Speech recognition model", "A whisper.cpp model; Download models fetches it", Kind::Text, "\"large-v3-turbo-q5_0\""),
     f("voice", "language", "Language", "Spoken and heard. Empty follows your desktop's. en, de, fr, es, it, pt, nl, pl, sv, da, no, fi, cs, ru, uk, tr, hu or ro; another code, such as ja or auto, is heard in that language with English for the rest. FSC's tray switches it too", Kind::Text, "\"\""),
     f("voice", "gpu", "Recognize on the GPU", "whisper on Vulkan", Kind::Bool, "true"),
-    f("voice", "piper_voice", "Voice", "Empty is the language's usual one. Any voice from huggingface.co/rhasspy/piper-voices, such as en_US-amy-medium; one for another language gives way to that one's. FSC's tray lists them", Kind::Text, "\"\""),
+    f("voice", "piper_voice", "Voice", "Empty is the language's usual one. Any voice from huggingface.co/rhasspy/piper-voices, such as en_US-amy-medium, or Supertonic's F1 to F5 and M1 to M5, such as en-F1-supertonic (FSC 0.37 and newer); one for another language gives way to that one's. FSC's tray lists them", Kind::Text, "\"\""),
     f("voice", "speech_rate", "Speaking speed", "Above 1 is faster", Kind::Float(0.5, 2.0), "1.0"),
     f("voice", "volume", "Voice volume", "1 is as the voice comes. Saying \"louder\" or \"quieter\" changes it", Kind::Float(0.25, 2.5), "1.0"),
     f("voice", "speak", "Speak replies", "voice: to spoken questions only. always. never", Kind::Choice(&["voice", "always", "never"]), "\"voice\""),
@@ -1190,7 +1259,7 @@ pub const FIELDS: &[Field] = &[
     f("voice", "conversation", "Conversation mode", "After a spoken reply, listen again until the popup closes", Kind::Bool, "true"),
     f("voice", "hang_up_after_secs", "Hang up after", "Seconds of silence in a conversation; 0 waits for the popup to close", Kind::Int(0, 3600), "60"),
     f("voice", "wake_word", "Wake phrase", "Listen for it whenever the mic is free", Kind::Bool, "true"),
-    f("voice", "wake_phrase", "The phrase", "", Kind::Text, "\"fishsticks and custard\""),
+    f("voice", "wake_phrase", "The phrase", "Say it to wake it. FSC 0.31 and older wake to \"fishsticks and custard\" unless another is set here", Kind::Text, "\"custard fish\""),
     f("voice", "wake_model", "Wake phrase model", "A small whisper.cpp model that listens for the phrase, so it is noticed sooner; what you ask is heard by the speech recognition model. Empty uses that one for both. Download models fetches it", Kind::Text, "\"small-q8_0\""),
     f("voice", "cpu_model", "Model without a GPU", "Used instead of the speech recognition model when there is no GPU or a slow one, Recognize on the GPU is off, or the GPU fails: a big model takes many seconds on the CPU. Only a smaller one counts; empty keeps the speech recognition model. Download models fetches it", Kind::Text, "\"small-q8_0\""),
     f("voice", "slow_cpu_model", "Model for a slow CPU", "Used instead of the model without a GPU when the processor is slow with that one too, which FSC times as it starts. It mishears more. Only a smaller one counts; empty never uses it. FSC downloads it by itself if this computer needs it", Kind::Text, "\"base-q8_0\""),
@@ -1670,7 +1739,10 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
         s.window_rule = true;
         let on = apply("x = 1\n", &s).unwrap();
         assert!(on.starts_with("x = 1\n") && managed(&on));
-        assert!(on.contains("class = \"^(dev\\\\.fsc\\\\.FishsticksAndCustard)$\""));
+        assert!(on.contains(
+            "match = { class = \"^(dev\\\\.fsc\\\\.FishsticksAndCustard)$\", \
+             title = \"^(Custard Fish|Fishsticks & Custard)$\" },\n"
+        ));
         assert!(on.contains("hl.bind(\"ALT + A\", hl.dsp.exec_cmd(\"fsc type\"))"));
         assert_eq!(apply(&on, &s).unwrap(), on, "the same settings twice are one block");
         let off = FscSettings {
@@ -1757,7 +1829,7 @@ hl.bind(\"SUPER + X\", hl.dsp.exec_cmd(\"fsc ask hello\"))
 
     /// The user's real file, comments and all.
     const FSC_CONFIG: &str = "\
-# Fishsticks & Custard. All keys and defaults: packaging/config.example.toml in the repo.
+# Custard Fish. All keys and defaults: packaging/config.example.toml in the repo.
 
 [voice]
 # Listen on the webcam mic; replies play on the default output (the Nothing Ear
@@ -1869,10 +1941,38 @@ input_device = \"C920\"
         assert_eq!(needed_models_in(&c, "en_US.UTF-8")[2], "fr_FR-siwis-medium.onnx");
     }
 
+    /// Supertonic's voices share one download, which has no file by the
+    /// voice's name.
+    #[test]
+    fn a_supertonic_voice_needs_supertonics_files() {
+        assert_eq!(voice_for("", "en-F1-supertonic", "en_US.UTF-8"), "en-F1-supertonic");
+        // It speaks the other language too, but not every one.
+        assert_eq!(voice_for("de", "en-M2-supertonic", ""), "de-M2-supertonic");
+        assert_eq!(voice_for("no", "en-M2-supertonic", ""), "no_NO-talesyntese-medium");
+        // Not one of its voices.
+        assert_eq!(voice_for("de", "en-F9-supertonic", ""), "de_DE-thorsten-medium");
+        let mut c = Map::new();
+        c.insert("voice.piper_voice".into(), json!("en-F1-supertonic"));
+        let needed = needed_models_in(&c, "en_US.UTF-8");
+        assert!(needed.contains(&"supertonic-3/vocoder.onnx".to_string()), "{needed:?}");
+        assert!(needed.contains(&"supertonic-3/F1.json".to_string()), "{needed:?}");
+        assert!(!needed.iter().any(|f| f.contains("-supertonic")), "{needed:?}");
+    }
+
+    #[test]
+    fn an_older_window_rule_is_kept_to_the_popup() {
+        let s = FscSettings { window_rule: true, ..FscSettings::default() };
+        let now = body(&s);
+        let old = now.replace(&rule_match(true), &rule_match(false));
+        assert!(old.contains("FishsticksAndCustard)$\" },\n"), "{old}");
+        assert_eq!(renew(&old).as_deref(), Some(now.as_str()));
+        assert_eq!(renew(&now), None);
+    }
+
     #[test]
     fn a_commented_out_repository_does_not_count() {
-        assert!(has_repo("[core]\n\n[fishsticks-and-custard]\nServer = x\n", PACKAGE));
-        assert!(!has_repo("#[fishsticks-and-custard]\n", PACKAGE));
+        assert!(has_repo("[core]\n\n[custard-fish]\nServer = x\n", PACKAGE));
+        assert!(!has_repo("#[custard-fish]\n", PACKAGE));
     }
 
     /// The install script, run with stand-ins for curl, gpg, pacman-key and
@@ -1912,6 +2012,7 @@ input_device = \"C920\"
                     "https://r",
                 ])
                 .arg(&conf)
+                .arg(OLD_PACKAGE)
                 .env("PATH", path)
                 .output()
                 .unwrap()
@@ -1928,5 +2029,41 @@ input_device = \"C920\"
         assert!(calls.contains(&format!("sudo -A pacman-key --lsign-key {KEY_FINGERPRINT}")));
         assert!(calls.contains(&format!("sudo -A pacman -Syu --needed --noconfirm {PACKAGE}")));
         assert!(has_repo(&std::fs::read_to_string(&conf).unwrap(), PACKAGE));
+
+        // Set up before the new name: the repository is there already.
+        let before = format!("[{OLD_PACKAGE}]\nServer = x\n");
+        std::fs::write(&conf, &before).unwrap();
+        assert!(run(KEY_FINGERPRINT).status.success());
+        assert_eq!(std::fs::read_to_string(&conf).unwrap(), before);
+        let calls = std::fs::read_to_string(&log).unwrap();
+        assert!(calls.contains(&format!("sudo -A pacman -Syu --needed --noconfirm {PACKAGE}")));
+    }
+
+    /// pacman knows a package it has by its own name only, old or new.
+    #[test]
+    fn remove_names_the_package_that_is_installed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let stub = |name: &str, body: &str| {
+            let p = dir.path().join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        stub("sudo", "echo \"$*\"");
+        let run = |installed: &str| {
+            stub("pacman", &format!("[ \"$2\" = \"{installed}\" ] && echo \"$2\""));
+            let path = format!("{}:{}", dir.path().display(), std::env::var("PATH").unwrap());
+            let job = job("remove").unwrap();
+            let out = std::process::Command::new(&job.args[0])
+                .args(&job.args[1..])
+                .env("PATH", path)
+                .output()
+                .unwrap();
+            (out.status.success(), String::from_utf8_lossy(&out.stdout).trim().to_string())
+        };
+        for name in [PACKAGE, OLD_PACKAGE] {
+            assert_eq!(run(name), (true, format!("-A pacman -Rns --noconfirm {name}")));
+        }
+        assert_eq!(run("neither"), (false, String::new()), "nothing is removed");
     }
 }

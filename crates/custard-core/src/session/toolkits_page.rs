@@ -308,7 +308,7 @@ impl Session {
                 if self.settings.font_by_style.iter().any(|f| f == "interface")
                     && self.style_font_to_fsc()?
                 {
-                    changed.push("Fishsticks & Custard's popup".into());
+                    changed.push("Custard Fish's popup".into());
                 }
                 if changed.is_empty() {
                     return Ok(Some("Nothing needed changing".into()));

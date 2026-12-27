@@ -72,7 +72,7 @@ ApplicationWindow {
         { key: "lock", label: "Lock and idle", hint: "While you are away", section: "Desktop", saves: "now" },
         { key: "keys", label: "Keys", hint: "Hotkeys, startup", section: "Desktop", saves: "mixed" },
         { key: "apps", label: "Default apps", hint: "What opens what", section: "Desktop", saves: "now" },
-        { key: "fishsticks", label: "Fishsticks", hint: "Voice assistant", section: "Desktop", saves: "mixed" },
+        { key: "fishsticks", label: "Custard Fish", hint: "Voice assistant", section: "Desktop", saves: "mixed" },
         { key: "displays", label: "Displays", hint: "Screens, night light", section: "System", saves: "mixed" },
         { key: "sound", label: "Sound", hint: "Speakers and microphone", section: "System", saves: "now" },
         { key: "time", label: "Date and time", hint: "Time zone and clock", section: "System", saves: "now" },
@@ -224,7 +224,7 @@ ApplicationWindow {
                        + (App.dirtyShaders === 1 ? " has" : " have")
                        + " changes that were never written to the file.")
         if (App.dirtyFsc > 0)
-            parts.push("Fishsticks has " + App.plural(App.dirtyFsc, "setting")
+            parts.push("Custard Fish has " + App.plural(App.dirtyFsc, "setting")
                        + " not saved to its config.")
         if (App.dirtyDisplays > 0)
             parts.push("The Displays page has changes to " + App.plural(App.dirtyDisplays, "screen")
@@ -341,7 +341,7 @@ ApplicationWindow {
                 }
                 Badge {
                     visible: App.dirtyFsc > 0
-                    text: "Fishsticks " + App.plural(App.dirtyFsc, "setting") + " unsaved"
+                    text: "Custard Fish " + App.plural(App.dirtyFsc, "setting") + " unsaved"
                     tint: Theme.warn
                 }
                 Badge {

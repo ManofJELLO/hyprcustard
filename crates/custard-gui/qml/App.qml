@@ -40,7 +40,7 @@ QtObject {
     // config, `dirtyShaders` is how many .glsl files have staged edits.
     readonly property bool dirty: state.dirty === true
     readonly property int dirtyShaders: state.dirtyShaders || 0
-    // Fishsticks & Custard settings staged on its page, for its config.toml.
+    // Custard Fish settings staged on its page, for its config.toml.
     readonly property int dirtyFsc: state.dirtyFsc || 0
     // Screens with changes staged on the Displays page.
     readonly property int dirtyDisplays: (state.displays || ({})).dirty || 0
@@ -154,7 +154,7 @@ QtObject {
     readonly property string jobOwner: app.backend ? app.backend.jobOwner : ""
     readonly property var fsc: state.fsc || ({})
 
-    // A Fishsticks & Custard job: install, remove, models or selftest. It
+    // A Custard Fish job: install, remove, models or selftest. It
     // reports through the hyprpm signals, with jobOwner "fsc".
     function fscRun(op) {
         if (app.backend)

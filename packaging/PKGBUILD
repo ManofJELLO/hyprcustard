@@ -37,7 +37,7 @@ optdepends=('hyprland: the compositor this configures'
             'playerctl: the playback keys when the bar is not running'
             'hyprshot: the screenshot keys (grimblast, or grim with slurp, will do as well)'
             'slurp: picking an area for a screenshot with grim'
-            'fishsticks-and-custard: the voice assistant the Fishsticks & Custard page sets up')
+            'custard-fish: the voice assistant the Custard Fish page sets up')
 # The AUR's binary package and the local checkout's build are the same app:
 # installing one replaces the other.
 conflicts=('hyprcustard-bin' 'hyprcustard-git')
