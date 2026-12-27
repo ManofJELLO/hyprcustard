@@ -3,6 +3,12 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 1.0.1
+
+- The README is a setup guide now: installing hyprcustard, the programs it works with, and setting up
+  a desktop step by step. What each page does in detail is in `docs/guide.md`.
+- Custard Fish's block in your Hyprland config goes by its new name too.
+
 ## 1.0.0
 
 The first full release: a desktop you assemble on your own Hyprland config, from the bar, launcher
