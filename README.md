@@ -15,6 +15,9 @@ end-4's dots, ML4W or Caelestia. Those have their own tools for the same setting
 would set hyprcustard's changes back. If your config comes from one of them, the app says so
 when it opens.
 
+hyprcustard is an independent project. It is not affiliated with or endorsed by Hyprland or its
+developers.
+
 ![The Look page](docs/look.png)
 
 What you can do with it:
