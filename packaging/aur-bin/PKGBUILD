@@ -1,7 +1,7 @@
 # Maintainer: Eric Trantina
 #
 # The AUR package. It installs the binary attached to the GitHub release
-# rather than building one, which for an alpha that moves this often is the
+# rather than building one, which for an app that moves this often is the
 # difference between an update taking seconds and taking minutes.
 #
 # The -bin suffix is not optional: the AUR requires it of any package that

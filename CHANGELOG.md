@@ -3,6 +3,21 @@
 What each release changes, for people using hyprcustard. The release
 workflow puts each version's section on its GitHub release.
 
+## 1.0.0
+
+The first full release: a desktop you assemble on your own Hyprland config, from the bar, launcher
+and notifications to the lock screen, wallpaper, colors and themes, with everything it does undone
+on request. What is new since 0.52.0:
+
+- **Fishsticks & Custard is Custard Fish now**, and so is its page. Say "custard fish" to wake it;
+  the old phrase still works. Your keys, settings and start at login stay as they are, and an
+  update from pacman replaces the old package. Fixed for the new versions of it:
+  - Remove on its page failed, because the package has a new name.
+  - Its new settings window is no longer floated, pinned and moved with its popup. A window rule
+    you already have is updated the next time you open hyprcustard.
+  - With one of its new Supertonic voices chosen, the page always said speech models were missing.
+- The README says that hyprcustard is an independent project, not affiliated with Hyprland.
+
 ## 0.52.0
 
 - **Each app on its own output.** With more than one output, the bar's sound panel now says where each

@@ -150,7 +150,7 @@ entry. Put both programs somewhere on your `PATH`, and the desktop entry in
 Qt Quick Controls) and ffmpeg.
 
 The download is built on Arch Linux against the Qt version Arch has at the time (Qt 6.12 for
-0.41). It uses parts of Qt that change between Qt versions, so it may not start on a
+1.0). It uses parts of Qt that change between Qt versions, so it may not start on a
 distribution with an older Qt. If it doesn't, [build it yourself](#building-it-yourself)
 against your own Qt.
 
@@ -182,7 +182,7 @@ same time.
   holding only its settings would leave Hyprland without your keybinds) and says so at the top
   of the window. With no config at all, it can start one from Hyprland's own example.
 
-  Each release is tested against the Hyprland of its day (0.57 for hyprcustard 0.41).
+  Each release is tested against the Hyprland of its day (0.57 for hyprcustard 1.0).
   Hyprland often renames settings between versions, so on a newer Hyprland the app says, once,
   that it hasn't been tested there.
 * **ffmpeg**, to read wallpapers for colors and make wallpaper previews.
